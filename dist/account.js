@@ -47,6 +47,7 @@
     apiNext = 0,
     apiGate = Promise.resolve(),
     durationCache = new Map(),
+    officialIds = new Set(), // songs known to have no page in the shop
     catalogueController = null,
     catalogueState = null,
     catalogueKey = '';
@@ -121,13 +122,8 @@
           : value.user.name
         : vault.list().length
           ? '选择账号'
-          : '登录',
-      face = value?.user.avatar;
-    $('accountBtn').innerHTML =
-      (face
-        ? `<img class="account-button-face" src="${hooks.esc(face)}" alt="" referrerpolicy="no-referrer">`
-        : '<svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>') +
-      `<span>${hooks.esc(name)}</span>`;
+          : '登录';
+    $('accountBtn').innerHTML = page.group() + `<span>${hooks.esc(name)}</span>`;
     $('accountBtn').title = '舞立方账号：切换、登录与账号功能';
     $('accountBtn').classList.toggle('signed-in', !!value && !value.expired);
   }
@@ -300,7 +296,11 @@
         return;
       }
       if (my.tab === 'scores') {
-        await scores(run);
+        await bestScores();
+        return;
+      }
+      if (my.tab === 'recent') {
+        await recentPlays(run);
         return;
       }
       if (my.tab === 'resources') {
@@ -511,7 +511,7 @@
       audio.load();
     });
   }
-  async function hydrateCards(items, kind, containerId, redraw) {
+  async function hydrateCards(items, kind, containerId) {
     stopEnrichment();
     const controller = (enrichmentController = new AbortController()),
       run = viewRun,
@@ -535,10 +535,7 @@
         const id = A.musicId(item);
         if (id) {
           const info = await detailQueue.get(id, { signal });
-          if (kind === 'scores' || kind === 'orders') {
-            const resolved = A.recordMetadata(item, info);
-            Object.assign(item, resolved.item);
-          } else Object.assign(item, A.mergeMetadata(item, info), { MusicID: id });
+          Object.assign(item, A.mergeMetadata(item, info), { MusicID: id });
         }
         const duration = await readDuration(item, signal);
         if (duration !== null) item.__duration = duration;
@@ -546,20 +543,40 @@
       } catch (err) {
         if (signal.aborted) break;
         fail++;
-        if (kind === 'scores' || kind === 'orders') item.__source = 'unknown';
         item.__detailError = '部分资料未加载，可点详情重试';
       }
       if (signal.aborted || run !== viewRun || !$(containerId)) break;
       const old = $(containerId).querySelector(`[data-card-index="${index}"]`);
-      if (redraw) redraw();
-      else if (old) {
-        old.outerHTML = card(item, index, kind);
+      if (old) {
+        swapCard(old, card(item, index, kind));
         bindCards($(containerId), items, kind);
       }
       done++;
       update();
     }
     if (enrichmentController === controller) enrichmentController = null;
+  }
+  /* Puts a newly drawn card in the place of an old one. Pictures already on screen are carried over, and a
+     different picture is loaded first; a new <img> would leave a hole in the card until it has loaded. */
+  function swapCard(old, html) {
+    const box = document.createElement('template');
+    box.innerHTML = html.trim();
+    const next = box.content.firstElementChild;
+    for (const kind of ['song-cover', 'song-title-art']) {
+      const before = old.querySelector('img.' + kind),
+        after = next.querySelector('img.' + kind);
+      if (!before || !after) continue;
+      const url = after.getAttribute('src');
+      if (before.getAttribute('src') !== url) {
+        const loader = new Image();
+        loader.referrerPolicy = 'no-referrer';
+        loader.onload = () => before.setAttribute('src', url);
+        loader.src = url;
+      }
+      after.replaceWith(before);
+    }
+    old.replaceWith(next);
+    return next;
   }
   function bindCards(container, items, kind) {
     container.querySelectorAll('.song-title-art').forEach(
@@ -796,8 +813,17 @@
         })
         .join(
           '',
-        )}</ul></details><p class="field-hint">仅转换接口返回的文件；转换后的原生 ZIP 及媒体保存在本机，不上传你的编辑修改。账号有效期不会改变谱面作者的使用要求。</p><progress id="musicLoadProgress" max="1" value="0" hidden></progress>`;
+        )}</ul></details><p class="field-hint">仅转换接口返回的文件；转换后的原生 ZIP 及媒体保存在本机，不上传你的编辑修改。账号有效期不会改变谱面作者的使用要求。</p><progress id="musicLoadProgress" max="1" value="0" hidden></progress><section id="musicFeedback" class="music-feedback"></section>`;
       status('');
+      if (active())
+        root.DCAccountFeedback.render({
+          box: $('musicFeedback'),
+          musicId: id,
+          request,
+          esc: hooks.esc,
+          isCurrent: () => run === viewRun,
+        });
+      else $('musicFeedback').innerHTML = '<p class="field-hint">登录后可以查看玩家评分与评论。</p>';
       $('musicBack').onclick = render;
       const durationController = (enrichmentController = new AbortController());
       readDuration(info, durationController.signal).then((n) => {
@@ -887,36 +913,113 @@
     }
   }
 
-  async function scores(run) {
-    content().innerHTML = `<div class="score-tools"><button id="scoreRecent">最近游玩</button><i></i><select id="scoreIndex" aria-label="曲库分类">${R.SONG_GROUPS.map((name, i) => `<option value="${i + 1}">${name}</option>`).join('')}</select><input id="scoreSongId" inputmode="numeric" placeholder="歌曲 ID（可选）" aria-label="成绩歌曲ID"><button id="scoreRank">最佳成绩</button></div><div id="scoreBody"></div>`;
-    const load = async (recent) => {
+  /* 最近游玩: the last thirty plays, always the whole list. */
+  async function recentPlays(run) {
+    const rows = A.list(await request('/api/User/GetLastPlay')).slice(0, 30);
+    if (run !== viewRun) return;
+    content().innerHTML = `<div class="account-list-heading"><h4>最近 ${rows.length} 次游玩</h4><button id="listRefresh">刷新</button></div>${R.recentSummary(rows)}<div id="recordRows" class="play-list"></div>`;
+    $('listRefresh').onclick = render;
+    $('recordRows').innerHTML =
+      rows.map((row, i) => R.playRow(row, i, { esc: hooks.esc })).join('') ||
+      '<p class="empty-state">还没有游玩记录</p>';
+    fillCovers(rows, (row, i) => R.playRow(row, i, { esc: hooks.esc }));
+  }
+  /* 最佳成绩: one card per song with a line for every difficulty played. */
+  async function bestScores() {
+    content().innerHTML = `<form id="scoreForm" class="score-tools"><select id="scoreIndex" aria-label="曲库分类">${R.SONG_GROUPS.map((name, i) => `<option value="${i + 1}" ${my.scoreIndex === i + 1 ? 'selected' : ''}>${name}</option>`).join('')}</select><select id="scoreOwner" aria-label="谱面来源"><option value="0">官谱与自制谱</option><option value="1">只看官谱</option><option value="2">只看自制谱</option></select><input id="scoreQuery" placeholder="曲名，或歌曲 ID" aria-label="搜索曲名或歌曲 ID"><button type="submit">按 ID 查询</button></form><div id="scoreBody"></div>`;
+    let songs = [],
+      at = 1;
+    const draw = () => {
+      if (!$('scoreBody')) return;
+      const query = $('scoreQuery').value.trim().toLowerCase(),
+        owner = Number($('scoreOwner').value),
+        all = songs.filter(
+          (s) =>
+            (!owner || Number(s.OwnerType) === owner) &&
+            (!query || String(s.Name).toLowerCase().includes(query) || String(s.MusicID) === query),
+        );
+      at = Math.max(1, Math.min(at, Math.ceil(all.length / 12)));
+      const page = all.slice((at - 1) * 12, at * 12);
+      $('scoreBody').innerHTML =
+        `<div id="recordRows" class="best-list">${page.map((song, i) => R.songCard(song, i, { esc: hooks.esc })).join('') || '<p class="empty-state">没有符合条件的成绩</p>'}</div>${pager('record', at, all.length)}`;
+      $('recordPrev').onclick = () => {
+        at--;
+        draw();
+      };
+      $('recordNext').onclick = () => {
+        at++;
+        draw();
+      };
+      fillCovers(page, (song, i) => R.songCard(song, i, { esc: hooks.esc }));
+    };
+    const load = async (id = '') => {
       const current = ++pendingRequest;
+      stopEnrichment();
+      $('scoreBody').innerHTML = '<p class="empty-state">读取中…</p>';
       try {
-        $('scoreBody').innerHTML = '<p class="empty-state">读取中…</p>';
-        const data = await request(recent ? '/api/User/GetLastPlay' : '/api/User/GetMyRankNew', {
-          params: recent
-            ? undefined
-            : {
-                musicIndex: $('scoreIndex').value,
-                machineType: 0,
-                ...($('scoreSongId').value.trim()
-                  ? { musicIDList: String(A.positiveId($('scoreSongId').value.trim(), '歌曲 ID')) }
-                  : {}),
-              },
+        const data = await request('/api/User/GetMyRankNew', {
+          params: {
+            musicIndex: $('scoreIndex').value,
+            machineType: 0,
+            ...(id ? { musicIDList: String(A.positiveId(id, '歌曲 ID')) } : {}),
+          },
         });
         if (current !== pendingRequest || !$('scoreBody')) return;
-        renderRecords(data, 'scores', 'scoreBody');
+        songs = R.songs(A.list(data));
+        at = 1;
+        draw();
       } catch (err) {
-        if ($('scoreBody')) $('scoreBody').textContent = err.message;
+        if (current === pendingRequest && $('scoreBody')) $('scoreBody').textContent = err.message;
       }
     };
-    $('scoreRecent').onclick = () => load(true);
-    $('scoreRank').onclick = () => load(false);
-    load(true);
+    $('scoreIndex').onchange = () => {
+      my.scoreIndex = Number($('scoreIndex').value);
+      load();
+    };
+    $('scoreOwner').onchange = $('scoreQuery').oninput = () => {
+      at = 1;
+      draw();
+    };
+    $('scoreForm').onsubmit = (event) => {
+      event.preventDefault();
+      const id = $('scoreQuery').value.trim();
+      if (/^\d+$/.test(id)) load(id);
+      else draw();
+    };
+    await load();
+  }
+  /* Covers of custom charts, one song after the other. Official songs have none, so they are not asked for. */
+  async function fillCovers(rows, view) {
+    stopEnrichment();
+    const controller = (enrichmentController = new AbortController()),
+      { signal } = controller,
+      box = $('recordRows');
+    for (const [index, row] of rows.entries()) {
+      const id = A.musicId(row);
+      if (!id || Number(row.OwnerType) === 1 || officialIds.has(id)) continue;
+      try {
+        const info = await detailQueue.get(id, { signal });
+        if (signal.aborted || !box.isConnected) return;
+        if (!A.isGoods(info)) {
+          officialIds.add(id);
+          row.OwnerType ??= 1;
+        } else Object.assign(row, A.recordMetadata(row, info).item);
+      } catch (err) {
+        if (signal.aborted) return;
+        continue;
+      }
+      const old = box.querySelector(`[data-card-index="${index}"]`);
+      if (old) swapCard(old, view(row, index));
+    }
+    if (enrichmentController === controller) enrichmentController = null;
   }
   function renderDataView(data, kind) {
     const items = A.list(data);
-    if (['favorites', 'published'].includes(kind)) {
+    if (kind === 'favorites') {
+      renderFavorites(items);
+      return;
+    }
+    if (kind === 'published') {
       my.dataPage = 1;
       const draw = () => {
         const page = items.slice((my.dataPage - 1) * 12, my.dataPage * 12);
@@ -943,29 +1046,35 @@
         return;
       }
       content().innerHTML = '<div id="recordBody"></div>';
-      renderRecords(data, kind, 'recordBody');
+      renderOrders(data, 'recordBody');
     }
   }
-  function renderRecords(data, kind, target) {
-    const rows = A.list(data),
-      flat = [];
-    for (const row of rows) {
-      if (!row || typeof row !== 'object') continue;
-      if (Array.isArray(row.ItemRankList) && row.ItemRankList.length) {
-        for (const child of row.ItemRankList) flat.push({ ...row, ...child, ItemRankList: undefined });
-      } else flat.push(row);
-    }
+  /* The official favourites are official songs: a name and a number, no picture and no chart to load. */
+  function renderFavorites(items) {
+    const e = hooks.esc,
+      rows = items
+        .map((item) => ({ id: A.musicId(item), name: A.name(item) }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN-u-co-pinyin'));
+    content().innerHTML = `<div class="account-list-heading"><h4>收藏 <span>${rows.length}</span></h4><button id="listRefresh">刷新</button></div>${rows.length > 8 ? '<input id="favoriteQuery" placeholder="搜索曲名 / ID" aria-label="搜索收藏">' : ''}<ol id="favoriteList" class="favorite-list"></ol><p class="field-hint">这里是在机台或官方应用中收藏的歌曲，官方只提供曲名与编号。</p>`;
+    const draw = () => {
+      const query = ($('favoriteQuery')?.value || '').trim().toLowerCase(),
+        found = rows.filter((r) => (r.name + ' ' + r.id).toLowerCase().includes(query));
+      $('favoriteList').innerHTML =
+        found.map((r) => `<li><b>${e(r.name)}</b><small>#${e(r.id)}</small></li>`).join('') ||
+        `<p class="empty-state">${rows.length ? '没有匹配的歌曲' : '还没有收藏'}</p>`;
+    };
+    if ($('favoriteQuery')) $('favoriteQuery').oninput = draw;
+    $('listRefresh').onclick = render;
+    draw();
+  }
+  function renderOrders(data, target) {
+    const rows = A.list(data);
     let at = 1;
-    const cards = (subset) =>
-      !subset.length
-        ? '<p class="empty-state">暂无记录</p>'
-        : kind === 'orders'
-          ? R.orderCards(subset, { esc: hooks.esc })
-          : R.scoreCards(subset, { esc: hooks.esc, artwork, difficultyTags });
     const draw = () => {
       stopEnrichment();
-      const subset = flat.slice((at - 1) * 12, at * 12);
-      $(target).innerHTML = `<div id="recordRows">${cards(subset)}</div>${pager('record', at, flat.length)}`;
+      const subset = rows.slice((at - 1) * 12, at * 12);
+      $(target).innerHTML =
+        `<div id="recordRows">${subset.length ? R.orderCards(subset, { esc: hooks.esc }) : '<p class="empty-state">暂无记录</p>'}</div>${pager('record', at, rows.length)}`;
       $('recordPrev').onclick = () => {
         at--;
         draw();
@@ -974,11 +1083,6 @@
         at++;
         draw();
       };
-      const songs = subset.filter((row) => Number(row.MusicID) > 0 && Number(row.OwnerType) !== 1);
-      if (songs.length)
-        hydrateCards(songs, kind, 'recordRows', () => {
-          $('recordRows').innerHTML = cards(subset);
-        });
     };
     draw();
   }

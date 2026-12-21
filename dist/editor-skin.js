@@ -19,11 +19,11 @@
       )
         return true;
       if (
-        !inner &&
-        !multi &&
         !hex &&
         prefs.cursorOverride &&
-        root.DCWebSettings?.drawCursor(c, px, py, width, height)
+        root.DCWebSettings?.drawCursor(c, px, py, width, height, {
+          slot: inner ? (multi ? 'innerMulti' : 'inner') : multi ? 'multi' : 'tap',
+        })
       )
         return true;
       const tex = tail ? config.tex3 : multi ? config.tex4 : config.tex,

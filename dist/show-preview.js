@@ -381,9 +381,9 @@
           skin,
         );
       else if (
-        item.inner ||
-        item.multi ||
-        !root.DCWebSettings?.drawCursor(c, x, y, width * motion.head.size, height * motion.head.size)
+        !root.DCWebSettings?.drawCursor(c, x, y, width * motion.head.size, height * motion.head.size, {
+          slot: item.inner ? (item.multi ? 'innerMulti' : 'inner') : item.multi ? 'multi' : 'tap',
+        })
       )
         sprite(
           c,

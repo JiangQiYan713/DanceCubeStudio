@@ -84,7 +84,7 @@
                 pic = imageURL(item),
                 members = A.list(item.ListResource),
                 owned = members.filter((x) => x.HasOwned).length;
-              return `<article class="resource-card" data-resource-group="${category.group}" style="--resource-color:${categoryColors[category.group] || categoryColors.other}"><div class="resource-icon">${pic ? `<img src="${e(pic)}" alt="${e(title(item))}" loading="lazy" referrerpolicy="no-referrer">` : '<span>◈</span>'}</div><div class="resource-info"><small>${e(categories.find((c) => c[0] === category.group)?.[1] || '其他')} · ${e(category.label)}</small><h5>${e(title(item))}</h5><p>${e(item.Intro || item.Description || '')}${item.Balance !== undefined ? ' · 数量 ' + e(item.Balance) : ''}${members.length ? ' · 已拥有 ' + owned + '/' + members.length : ''}</p><div class="resource-actions">${pic ? `<button data-resource-download="${i}">下载贴图</button><a href="${e(pic)}" target="_blank" rel="noopener noreferrer" class="text-button">原图 ↗</a>` : '<span class="field-hint">官方未提供展示图</span>'}${Number(item.ResourceType) === 6 && item.ResourceID ? `<button data-resource-preview="${i}">网页预览</button><button data-resource-apply="${i}">装备到机台</button>` : ''}</div>${members.length ? `<details><summary>套装部件 ${members.length}</summary><div class="suit-parts">${members.map((m) => `<span>${m.HasOwned ? '☑' : '☐'} ${e(title(m))}${imageURL(m) ? ` <a href="${e(imageURL(m))}" target="_blank" rel="noopener noreferrer">贴图 ↗</a>` : ''}</span>`).join('')}</div></details>` : ''}</div></article>`;
+              return `<article class="resource-card" data-resource-group="${category.group}" style="--resource-color:${categoryColors[category.group] || categoryColors.other}"><div class="resource-icon">${pic ? `<img src="${e(pic)}" alt="${e(title(item))}" loading="lazy" referrerpolicy="no-referrer">` : '<span>◈</span>'}</div><div class="resource-info"><small>${e(categories.find((c) => c[0] === category.group)?.[1] || '其他')} · ${e(category.label)}</small><h5>${e(title(item))}</h5><p>${e(item.Intro || item.Description || '')}${item.Balance !== undefined ? ' · 数量 ' + e(item.Balance) : ''}${members.length ? ' · 已拥有 ' + owned + '/' + members.length : ''}</p><div class="resource-actions">${pic ? `<button data-resource-download="${i}">下载贴图</button><a href="${e(pic)}" target="_blank" rel="noopener noreferrer" class="text-button">原图 ↗</a>` : '<span class="field-hint">官方未提供展示图</span>'}${Number(item.ResourceType) === 6 && item.ResourceID ? `<button data-resource-preview="${i}">存为本地光标</button><button data-resource-apply="${i}">装备到机台</button>` : ''}</div>${members.length ? `<details><summary>套装部件 ${members.length}</summary><div class="suit-parts">${members.map((m) => `<span>${m.HasOwned ? '☑' : '☐'} ${e(title(m))}${imageURL(m) ? ` <a href="${e(imageURL(m))}" target="_blank" rel="noopener noreferrer">贴图 ↗</a>` : ''}</span>`).join('')}</div></details>` : ''}</div></article>`;
             })
             .join('')
         : '<div class="empty-state">当前分类暂无已返回的道具</div>';
@@ -155,9 +155,9 @@
                   data: result.data,
                   mime: ext === 'jpg' ? 'image/jpeg' : 'image/' + ext,
                 });
-                status('已用于本站外圈单押单点；等比例显示，多押和长条保留当前皮肤。未修改机台装备。');
+                status('已存入本地光标并使用，可在网页设置 → 光标中调整。未修改机台装备。');
               } catch (err) {
-                status('网页光标预览失败：' + err.message);
+                status('保存光标失败：' + err.message);
               } finally {
                 if (b.isConnected) b.disabled = false;
               }

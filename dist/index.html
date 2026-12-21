@@ -6,18 +6,19 @@
     <meta name="description" content="DanceCube Studio，经典六键与秀谱同屏制谱、实时演出、采音分析与皮肤工作室。" />
     <meta name="theme-color" content="#111016" />
     <title>DanceCube Studio</title>
-    <link rel="stylesheet" href="css/base.css?v=6.4.0" />
-    <link rel="stylesheet" href="css/library.css?v=6.4.0" />
-    <link rel="stylesheet" href="css/account.css?v=6.4.0" />
-    <link rel="stylesheet" href="css/skin.css?v=6.4.0" />
-    <link rel="stylesheet" href="css/recipes.css?v=6.4.0" />
-    <link rel="stylesheet" href="css/rec.css?v=6.4.0" />
-    <link rel="stylesheet" href="css/settings.css?v=6.4.0" />
-    <link rel="stylesheet" href="css/play.css?v=6.4.0" />
-    <link rel="stylesheet" href="css/shell.css?v=6.4.0" />
-    <link rel="stylesheet" href="css/desktop.css?v=6.4.0" />
-    <link rel="stylesheet" href="css/tablet.css?v=6.4.0" />
-    <link rel="stylesheet" href="css/phone.css?v=6.4.0" />
+    <link rel="stylesheet" href="css/base.css?v=6.5.0" />
+    <link rel="stylesheet" href="css/library.css?v=6.5.0" />
+    <link rel="stylesheet" href="css/account.css?v=6.5.0" />
+    <link rel="stylesheet" href="css/skin.css?v=6.5.0" />
+    <link rel="stylesheet" href="css/recipes.css?v=6.5.0" />
+    <link rel="stylesheet" href="css/rec.css?v=6.5.0" />
+    <link rel="stylesheet" href="css/settings.css?v=6.5.0" />
+    <link rel="stylesheet" href="css/play.css?v=6.5.0" />
+    <link rel="stylesheet" href="css/shell.css?v=6.5.0" />
+    <link rel="stylesheet" href="css/desktop.css?v=6.5.0" />
+    <link rel="stylesheet" href="css/tablet.css?v=6.5.0" />
+    <link rel="stylesheet" href="css/phone.css?v=6.5.0" />
+    <link rel="stylesheet" href="css/motion.css?v=6.5.0" />
   </head>
   <body>
     <svg hidden>
@@ -79,6 +80,11 @@
       <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /></symbol>
       <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16" /></symbol>
       <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M12 7v5l3.5 2" />
+      </symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2.5h10V19H3z" /></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" /></symbol>
       <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3" /></symbol>
@@ -93,7 +99,7 @@
       </button>
       <a class="brand" href="./"
         ><svg class="icon" aria-hidden="true"><use href="#i-logo"></use></svg><span>DanceCube <b>Studio</b></span></a
-      ><span class="version">6.4.0</span>
+      ><span class="version">6.5.0</span>
       <div class="slot" data-slot="crumb-top"></div>
       <div class="header-fill"></div>
       <span id="saveState" class="save-state">正在恢复项目…</span>
@@ -119,13 +125,7 @@
               <svg class="icon" aria-hidden="true"><use href="#i-skin"></use></svg><span>皮肤工具</span>
             </button>
             <div class="menu-title">界面主题</div>
-            <div class="theme-group" role="group" aria-label="界面主题">
-              <button data-theme="day" title="白黑 · 日间"><span>日间</span></button
-              ><button data-theme="night" title="黑白 · 夜间"><span>夜间</span></button
-              ><button data-theme="neon" class="active" title="黑紫 · 霓虹"><span>霓虹</span></button
-              ><button data-theme="hacker" title="黑绿 · 黑客"><span>黑客</span></button
-              ><button data-theme="custom" title="自定义色号主题"><span>自定义</span></button>
-            </div>
+            <div class="theme-group" role="group" aria-label="界面主题"></div>
             <div class="menu-title">文档</div>
             <button id="userGuideBtn" class="doc-link" title="用户指南 README.md">
               <svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg><span>指南</span>
@@ -164,6 +164,11 @@
             ><button id="newSongBtn" title="新建歌曲">
               <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg><span>新歌曲</span>
             </button>
+          </div>
+          <div class="library-tools">
+            <button id="libraryManageBtn" title="分组、批量移动、批量导出与导入">整理</button
+            ><button id="librarySortBtn" title="按首字母 / 按添加顺序">排序</button
+            ><button id="libraryFoldBtn" title="展开或收起全部分组">折叠</button>
           </div>
           <div id="songLibrary" role="listbox" aria-label="歌曲列表"></div>
         </section>
@@ -228,6 +233,9 @@
             </div>
             <button id="measureTimingBtn" class="wide">⌁ 本地测量 BPM / Offset</button
             ><button id="timingDraftBtn" class="wide" hidden>审核上次测量候选</button>
+            <button id="realignBtn" class="wide" title="音符保持发声时刻，落到最近且合理的拍线">
+              ⌗ 音符对线 · 按现有 BPMList
+            </button>
             <p class="field-hint">BPM 决定时间，Effect 独立决定预览流速。</p>
             <button id="timingBtn" class="wide">⌁ BPMList与变速设定 <span id="effectCount"></span></button>
           </details>
@@ -435,25 +443,24 @@
                     <option value="1.5">1.5 ×</option>
                     <option value="2">2.0 ×</option>
                   </select></label
-                ><label id="previewSpeedField" class="range-field"
-                  >网页流速 <output id="noteSpeedValue">8.0</output
-                  ><input
+                ><label id="previewSpeedField" class="field"
+                  >网页流速<input
                     id="noteSpeed"
-                    type="range"
+                    type="number"
+                    inputmode="decimal"
                     min="1"
                     max="12"
                     step="0.1"
-                    value="8"
+                    value="5.6"
                     aria-label="经典与秀谱共用网页流速，1至12" /></label
-                ><label class="range-field brightness"
-                  >背景亮度 <output id="brightnessValue">35%</output
-                  ><input id="brightness" type="range" min="0" max="100" value="35"
+                ><label class="field brightness"
+                  >背景亮度 · %<input id="brightness" type="number" inputmode="numeric" min="0" max="100" step="1" value="5"
                 /></label>
                 <details class="preview-side-more">
                   <summary>背景与流速说明</summary>
                   <label><input id="useBackground" type="checkbox" checked /> 使用谱包背景</label
                   ><label id="showBackgroundLabel" hidden><input id="showBackground" type="checkbox" /> 秀谱背景</label>
-                  <div id="effectiveSpeed">网页流速 8</div>
+                  <div id="effectiveSpeed">网页流速 5.6</div>
                   <div id="speedHint">基准到线：3 ÷ 流速</div>
                 </details>
               </aside>
@@ -493,6 +500,17 @@
                   <div class="beat-display">当前拍 <b id="beatPos">0.000</b><span id="currentBpm">215 BPM</span></div>
                   <div class="volume-controls">
                     <button id="metronomeBtn" title="节拍音：预卷四分拍与音符头部">♩ 节拍音</button
+                    ><label class="beat-delay" title="节拍音延迟：听起来比画面晚就调大，比画面早就调小"
+                      ><input
+                        id="beatDelay"
+                        type="number"
+                        inputmode="numeric"
+                        min="-10000"
+                        max="10000"
+                        step="1"
+                        value="0"
+                        aria-label="节拍音延迟 ms"
+                      />ms</label
                     ><label>♪ <input id="volume" type="range" min="0" max="100" value="65" aria-label="音量" /></label>
                   </div>
                 </div>
@@ -555,70 +573,74 @@
       accept=".zip,.msz"
       hidden
     /><input id="skinReplaceFile" type="file" hidden />
-    <script src="core.js?v=6.4.0"></script>
-    <script src="units.js?v=6.4.0"></script>
-    <script src="settings-core.js?v=6.4.0"></script>
-    <script src="beat-sound.js?v=6.4.0"></script>
-    <script src="web-settings.js?v=6.4.0"></script>
-    <script src="project.js?v=6.4.0"></script>
-    <script src="formats.js?v=6.4.0"></script>
-    <script src="rhythm.js?v=6.4.0"></script>
-    <script src="charting.js?v=6.4.0"></script>
-    <script src="mui.js?v=6.4.0"></script>
-    <script src="skin-format.js?v=6.4.0"></script>
-    <script src="skin.js?v=6.4.0"></script>
-    <script src="preview-assets.js?v=6.4.0"></script>
-    <script src="hold-effects.js?v=6.4.0"></script>
-    <script src="preview-shared.js?v=6.4.0"></script>
-    <script src="preview-calibration.js?v=6.4.0"></script>
-    <script src="docs.js?v=6.4.0"></script>
-    <script src="recipes.js?v=6.4.0"></script>
-    <script src="recipes-ui.js?v=6.4.0"></script>
-    <script src="account-core.js?v=6.4.0"></script>
-    <script src="account-store.js?v=6.4.0"></script>
-    <script src="show.js?v=6.4.0"></script>
-    <script src="editor-skin.js?v=6.4.0"></script>
-    <script src="show-editor.js?v=6.4.0"></script>
-    <script src="account-profile.js?v=6.4.0"></script>
-    <script src="account-resources.js?v=6.4.0"></script>
-    <script src="show-preview.js?v=6.4.0"></script>
-    <script src="account-people.js?v=6.4.0"></script>
-    <script src="online-package.js?v=6.4.0"></script>
-    <script src="account-records.js?v=6.4.0"></script>
-    <script src="account-login.js?v=6.4.0"></script>
-    <script src="account-scan.js?v=6.4.0"></script>
-    <script src="account-page.js?v=6.4.0"></script>
-    <script src="account.js?v=6.4.0"></script>
-    <script src="local-library.js?v=6.4.0"></script>
-    <script src="rec-core.js?v=6.4.0"></script>
-    <script src="rec-robust.js?v=6.4.0"></script>
-    <script src="rec-continuity.js?v=6.4.0"></script>
-    <script src="rec-video-meta.js?v=6.4.0"></script>
-    <script src="rec-overlay.js?v=6.4.0"></script>
-    <script src="rec-lab.js?v=6.4.0"></script>
-    <script src="play-core.js?v=6.4.0"></script>
-    <script src="play-calibration.js?v=6.4.0"></script>
-    <script src="play-results.js?v=6.4.0"></script>
-    <script src="play-lab.js?v=6.4.0"></script>
-    <script src="app/state.js?v=6.4.0"></script>
-    <script src="app/ui.js?v=6.4.0"></script>
-    <script src="app/storage.js?v=6.4.0"></script>
-    <script src="app/history.js?v=6.4.0"></script>
-    <script src="app/transport.js?v=6.4.0"></script>
-    <script src="app/device.js?v=6.4.0"></script>
-    <script src="app/editor-view.js?v=6.4.0"></script>
-    <script src="app/preview.js?v=6.4.0"></script>
-    <script src="app/display.js?v=6.4.0"></script>
-    <script src="app/analysis.js?v=6.4.0"></script>
-    <script src="app/library.js?v=6.4.0"></script>
-    <script src="app/editor-input.js?v=6.4.0"></script>
-    <script src="app/tempo.js?v=6.4.0"></script>
-    <script src="app/generator.js?v=6.4.0"></script>
-    <script src="app/controls.js?v=6.4.0"></script>
-    <script src="app/chart-actions.js?v=6.4.0"></script>
-    <script src="app/transfer.js?v=6.4.0"></script>
-    <script src="app/documents.js?v=6.4.0"></script>
-    <script src="app/labs.js?v=6.4.0"></script>
-    <script src="app.js?v=6.4.0"></script>
+    <script src="core.js?v=6.5.0"></script>
+    <script src="units.js?v=6.5.0"></script>
+    <script src="settings-core.js?v=6.5.0"></script>
+    <script src="beat-sound.js?v=6.5.0"></script>
+    <script src="cursors.js?v=6.5.0"></script>
+    <script src="web-settings.js?v=6.5.0"></script>
+    <script src="project.js?v=6.5.0"></script>
+    <script src="formats.js?v=6.5.0"></script>
+    <script src="rhythm.js?v=6.5.0"></script>
+    <script src="charting.js?v=6.5.0"></script>
+    <script src="realign.js?v=6.5.0"></script>
+    <script src="mui.js?v=6.5.0"></script>
+    <script src="skin-format.js?v=6.5.0"></script>
+    <script src="skin.js?v=6.5.0"></script>
+    <script src="preview-assets.js?v=6.5.0"></script>
+    <script src="hold-effects.js?v=6.5.0"></script>
+    <script src="preview-shared.js?v=6.5.0"></script>
+    <script src="preview-calibration.js?v=6.5.0"></script>
+    <script src="docs.js?v=6.5.0"></script>
+    <script src="recipes.js?v=6.5.0"></script>
+    <script src="recipes-ui.js?v=6.5.0"></script>
+    <script src="account-core.js?v=6.5.0"></script>
+    <script src="account-store.js?v=6.5.0"></script>
+    <script src="show.js?v=6.5.0"></script>
+    <script src="editor-skin.js?v=6.5.0"></script>
+    <script src="show-editor.js?v=6.5.0"></script>
+    <script src="account-profile.js?v=6.5.0"></script>
+    <script src="account-resources.js?v=6.5.0"></script>
+    <script src="show-preview.js?v=6.5.0"></script>
+    <script src="account-people.js?v=6.5.0"></script>
+    <script src="online-package.js?v=6.5.0"></script>
+    <script src="account-records.js?v=6.5.0"></script>
+    <script src="account-feedback.js?v=6.5.0"></script>
+    <script src="account-login.js?v=6.5.0"></script>
+    <script src="account-scan.js?v=6.5.0"></script>
+    <script src="account-page.js?v=6.5.0"></script>
+    <script src="account.js?v=6.5.0"></script>
+    <script src="local-library.js?v=6.5.0"></script>
+    <script src="rec-core.js?v=6.5.0"></script>
+    <script src="rec-robust.js?v=6.5.0"></script>
+    <script src="rec-continuity.js?v=6.5.0"></script>
+    <script src="rec-video-meta.js?v=6.5.0"></script>
+    <script src="rec-overlay.js?v=6.5.0"></script>
+    <script src="rec-lab.js?v=6.5.0"></script>
+    <script src="play-core.js?v=6.5.0"></script>
+    <script src="play-calibration.js?v=6.5.0"></script>
+    <script src="play-results.js?v=6.5.0"></script>
+    <script src="play-lab.js?v=6.5.0"></script>
+    <script src="app/state.js?v=6.5.0"></script>
+    <script src="app/ui.js?v=6.5.0"></script>
+    <script src="app/storage.js?v=6.5.0"></script>
+    <script src="app/history.js?v=6.5.0"></script>
+    <script src="app/transport.js?v=6.5.0"></script>
+    <script src="app/device.js?v=6.5.0"></script>
+    <script src="app/editor-view.js?v=6.5.0"></script>
+    <script src="app/preview.js?v=6.5.0"></script>
+    <script src="app/display.js?v=6.5.0"></script>
+    <script src="app/analysis.js?v=6.5.0"></script>
+    <script src="app/library.js?v=6.5.0"></script>
+    <script src="app/song-groups.js?v=6.5.0"></script>
+    <script src="app/editor-input.js?v=6.5.0"></script>
+    <script src="app/tempo.js?v=6.5.0"></script>
+    <script src="app/generator.js?v=6.5.0"></script>
+    <script src="app/controls.js?v=6.5.0"></script>
+    <script src="app/chart-actions.js?v=6.5.0"></script>
+    <script src="app/transfer.js?v=6.5.0"></script>
+    <script src="app/documents.js?v=6.5.0"></script>
+    <script src="app/labs.js?v=6.5.0"></script>
+    <script src="app.js?v=6.5.0"></script>
   </body>
 </html>

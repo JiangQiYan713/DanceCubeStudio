@@ -42,7 +42,10 @@ function make(segments, offset = 0.237) {
       result.segments.map((s) => [s.start, s.end, s.bpm, s.confidence]),
     );
     assert(Math.abs(result.bpm - segments[0].bpm) < 0.4, 'initial BPM from audio');
-    assert(Math.abs(result.firstBeat - 0.237) < 0.02, 'offset phase within 20 ms');
+    // Bar one may start before the first sound; what counts is that the clicks lie on beats.
+    const beat = 60 / result.bpm,
+      phase = (((0.237 - result.firstBeat) % beat) + beat) % beat;
+    assert(Math.min(phase, beat - phase) < 0.006, 'beats meet the clicks within 6 ms');
     if (segments.length === 2) {
       assert(
         result.segments.some((s) => Math.abs(s.bpm - 180) < 0.5),

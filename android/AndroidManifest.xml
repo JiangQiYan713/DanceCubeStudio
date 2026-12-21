@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Updating the app itself. Android asks the user before the first installation, and again for each one. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- No screenOrientation: the site has its own portrait and landscape layouts. -->
+    <!-- No screenOrientation: the site has both layouts, and the page can fix a direction (ScreenBridge). -->
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"

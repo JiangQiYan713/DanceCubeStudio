@@ -89,9 +89,9 @@ function syncUI() {
   $('lineHeight').value = p.lineRatio * 100;
   $('lineValue').textContent = Math.round(p.lineRatio * 100) + '%';
   $('zoomValue').textContent = p.zoom + '%';
-  $('brightnessValue').textContent = p.brightness + '%';
   $('gainValue').textContent = p.waveGain + ' dB';
   $('sensitivityValue').textContent = p.sensitivity + '%';
+  setField('beatDelay', p.beatSound.delay2Ms);
   $('metronomeBtn').classList.toggle('active', p.beatSound.enabled);
   $('duration').textContent = fmt(totalSeconds());
   $('totalTime').textContent = '/ ' + fmt(totalSeconds());
@@ -99,7 +99,6 @@ function syncUI() {
   syncExtraUI();
   const show = isShow();
   $('stageStatus').textContent = show ? 'SHOW · OUTER / INNER / SLIDE' : 'CLASSIC 6K';
-  $('noteSpeedValue').textContent = Number(p.noteSpeed).toFixed(1);
   $('showBackgroundLabel').hidden = !show;
   $('showBackground').checked = !!p.showUseBackground;
   $('useBackground').closest('label').hidden = show;

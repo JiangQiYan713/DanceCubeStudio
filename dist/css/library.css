@@ -117,6 +117,179 @@
   width: 15px;
   height: 15px;
 }
+.library-tools {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 9px;
+}
+.library-tools button {
+  flex: 1 1 auto;
+  padding: 4px 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+/* A group and the songs in it. The body slides between no height and its own. */
+.song-group {
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--panel2) 55%, transparent);
+}
+.song-group.current:not(.open) {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+}
+.song-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 9px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.song-group-head .icon {
+  width: 17px;
+  height: 17px;
+  color: var(--accent);
+}
+.song-group-head b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.song-group-head small {
+  color: var(--muted);
+}
+.song-group-head::after {
+  content: '›';
+  color: var(--muted);
+  transition: transform 0.2s;
+}
+.song-group.open > .song-group-head::after {
+  transform: rotate(90deg);
+}
+.song-group-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.26s cubic-bezier(0.22, 0.8, 0.3, 1),
+    visibility 0.26s;
+}
+.song-group.open > .song-group-body {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+.song-group-body > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 7px;
+}
+.song-group.open > .song-group-body > div {
+  padding-bottom: 7px;
+}
+/* 整理歌曲 */
+.library-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.manager-bar,
+.manager-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.manager-bar > input {
+  flex: 1 1 180px;
+  width: auto;
+}
+.manager-bar > select,
+.manager-move select {
+  width: auto;
+}
+.manager-list {
+  display: grid;
+  gap: 10px;
+  max-height: 52dvh;
+  overflow-y: auto;
+}
+.manager-list section {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.manager-list header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--panel2);
+  border-radius: 10px;
+}
+.manager-list header b,
+.manager-list .manager-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.manager-list .manager-name {
+  border-color: transparent;
+  background: transparent;
+}
+.manager-list header small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.manager-list header button {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+.manager-list input[type='checkbox'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.manager-song {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+}
+.manager-song .song-thumb {
+  width: 34px;
+  height: 34px;
+  aspect-ratio: auto;
+}
+.manager-song > span:last-child {
+  min-width: 0;
+}
+.manager-song b,
+.manager-song small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.manager-song small {
+  color: var(--muted);
+}
+.manager-actions .check-line {
+  margin: 0 auto 0 0;
+}
+.manager-move {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 #songLibrary {
   display: flex;
   flex-direction: column;

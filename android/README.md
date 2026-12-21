@@ -24,7 +24,7 @@
 
 发布新 APK：
 
-1. 构建并签名，文件名以版本号结尾，例如 `DanceCube-Studio-Android-6.4.0.apk`，上传到 GitHub release。
+1. 构建并签名，文件名以版本号结尾，例如 `DanceCube-Studio-Android-6.5.0.apk`，上传到 GitHub release。
 2. `node tools/android-release.cjs <release 标签> <apk 文件>` 生成 `android/release.json`。
 3. 提交并推送到 `main`，已安装的应用随即能检测到。
 
@@ -32,7 +32,7 @@
 
 ## 显示
 
-不锁定方向，跟随系统的自动旋转；手机、平板界面由网站自己选择。应用内默认 60 FPS、关闭预览频谱与在线壁纸，可在网页设置中修改，已保存的设置优先。
+默认跟随系统的自动旋转。网页设置“布局与操作”中的“横屏显示”“横屏时上下翻转”“不横屏时固定竖屏”由 `ScreenBridge` 执行，固定后不受重力感应和系统旋转锁定影响，并在下次启动时沿用。手机、平板界面由网站自己选择。应用内默认 60 FPS、关闭预览频谱与在线壁纸，可在网页设置中修改，已保存的设置优先。
 
 ## 相机
 
@@ -47,7 +47,7 @@ gradle assembleDebug
 DC_KEYSTORE=/绝对路径/key.jks DC_KEY_PASSWORD_FILE=/绝对路径/password.txt gradle assembleRelease
 ```
 
-版本号取自根目录 `VERSION`（6.4.0 → versionCode 60400）。要让用户直接覆盖安装，必须使用与旧 APK 相同的签名密钥（别名 `dancecube`）。密钥与密码不要放进仓库。
+版本号取自根目录 `VERSION`（6.5.0 → versionCode 60500）。要让用户直接覆盖安装，必须使用与旧 APK 相同的签名密钥（别名 `dancecube`）。密钥与密码不要放进仓库。
 
 ## 测试
 
@@ -61,6 +61,6 @@ java -cp out:json.jar studio.dancecube.android.ServerTest          # 离线
 java -cp out:json.jar studio.dancecube.android.ServerTest online   # 真实下载，另测屏蔽 GitHub 的情况
 ```
 
-6.4.0 已构建，但没有在真机上验证。相机扫码、应用内更新、逐层返回、文件导入导出、全屏、旋转和切后台需要真机确认。
+6.5.0 已构建并通过模拟环境（Robolectric）检查，但没有在真机上验证。相机扫码、屏幕方向开关、应用内更新、逐层返回、文件导入导出、全屏、旋转和切后台需要真机确认。
 
 应用代码、下载更新与启动界面由 Claude（Anthropic）编写。

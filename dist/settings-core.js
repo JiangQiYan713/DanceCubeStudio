@@ -29,6 +29,16 @@
     danger: '#e8839e',
     note: '#c4a3ff',
   };
+  /* [id, name, what it looks like: page, panel, accent, second accent]. The colours are in css/base.css. */
+  const THEMES = [
+    ['day', '日间 · 晴白', ['#eef1f7', '#ffffff', '#4456d6', '#7a5af0']],
+    ['night', '夜间 · 深海', ['#0d1117', '#161c25', '#7cc4ff', '#5a8dff']],
+    ['neon', '霓虹 · 紫夜', ['#0f0b1a', '#191329', '#c58bff', '#ff6bc8']],
+    ['hacker', '黑客 · 终端', ['#060a08', '#0d1411', '#45e68c', '#1fb6a0']],
+    ['claude', '自定义 · Claude 纸页', ['#f3efe6', '#fbf9f4', '#b4532f', '#bb6a38']],
+    ['ember', '自定义 · Claude 炉火', ['#1a1714', '#24201c', '#e68a63', '#d9a86c']],
+    ['custom', '自定义色号', null],
+  ];
   const LINES = [
     ['bar', '小节线'],
     ['beat', '1 / 1 拍线'],
@@ -39,6 +49,10 @@
     ['bpm', 'BPM 节点线'],
     ['effect', 'Effect 节点线'],
     ['onset', '采音点标记线'],
+  ];
+  const SOUNDS = [
+    ...['clear', 'electric', 'dull', 'moderate', 'wood', 'rim', 'clap', 'snap', 'hat', 'kick'],
+    ...['cowbell', 'bell', 'drop', 'pixel', 'custom'],
   ];
   const lineDefaults = Object.fromEntries(
     LINES.map(([key]) => [
@@ -98,6 +112,10 @@
     previewOffsets: { outer: 0, inner: 0, spawn: 0, holdFx: 0 },
     cursorOverride: false,
     cursorName: '',
+    cursorSet: '',
+    landscape: false,
+    landscapeFlip: false,
+    portraitLock: false,
     innerApproachRing: true,
   };
   function normalize(input = {}) {
@@ -106,7 +124,7 @@
     for (const [key, value] of Object.entries(COLORS))
       colors[key] = color(input.customColors?.[key]) ? input.customColors[key] : value;
     out.customColors = colors;
-    out.theme = ['day', 'night', 'neon', 'hacker', 'custom'].includes(input.theme) ? input.theme : 'neon';
+    out.theme = THEMES.some(([id]) => id === input.theme) ? input.theme : 'neon';
     const bg = Object.fromEntries(
       Object.entries(DEFAULTS.background).map(([key, value]) => [
         key,
@@ -147,7 +165,8 @@
     out.previewOffsets = {};
     for (const key of Object.keys(DEFAULTS.previewOffsets))
       out.previewOffsets[key] = clamp(finite(input.previewOffsets?.[key], 0), -10000, 10000);
-    for (const key of ['classicShowHolds', 'cursorOverride']) out[key] = input[key] === true;
+    for (const key of ['classicShowHolds', 'cursorOverride', 'landscape', 'landscapeFlip', 'portraitLock'])
+      out[key] = input[key] === true;
     out.innerApproachRing = input.innerApproachRing !== false;
     out.innerNoteOpacity =
       input.innerNoteModel === 'opaque-v1' ? clamp(finite(input.innerNoteOpacity, 100), 0, 100) : 100;
@@ -163,7 +182,7 @@
       base = DEFAULTS.beatSound;
     out.beatSound = {
       enabled: sound.enabled !== false,
-      type: ['clear', 'electric', 'dull', 'moderate', 'custom'].includes(sound.type) ? sound.type : base.type,
+      type: SOUNDS.includes(sound.type) ? sound.type : base.type,
       volume: clamp(finite(sound.volume, base.volume), 0, 100),
       delay1Ms: clamp(finite(sound.delay1Ms, 0), 0, 10000),
       delay2Ms: clamp(finite(sound.delay2Ms, 0), -10000, 10000),
@@ -172,7 +191,9 @@
     };
     out.metronome = out.beatSound.enabled;
     out.cursorName = String(input.cursorName || '').slice(0, 200);
+    out.cursorSet = String(input.cursorSet || '').slice(0, 80);
     out.previewSpeedModel = 'flight-3';
+    out.defaultsRevision = 1;
     for (const [key, options, fallback] of [
       ['deviceMode', ['auto', 'pc', 'phone', 'tablet'], 'auto'],
       ['rulerMode', ['bar', 'beat'], 'bar'],
@@ -188,11 +209,11 @@
       ['rulerSize', 7, 30, 10],
       ['hitFx', 0, 100, 100],
       ['playfieldOpacity', 0, 100, 100],
-      ['noteSpeed', 1, 12, 8],
+      ['noteSpeed', 1, 12, 5.6],
       ['rate', 0.1, 4, 1],
       ['zoom', 1, 400, 100],
       ['volume', 0, 100, 65],
-      ['brightness', 0, 100, 35],
+      ['brightness', 0, 100, 5],
       ['lineRatio', 0.05, 0.95, 0.72],
     ])
       out[key] = clamp(finite(input[key], fallback), min, max);
@@ -276,6 +297,7 @@
     forApp,
     DEFAULTS,
     COLORS,
+    THEMES,
     LINES,
     normalize,
     keyForBeat,

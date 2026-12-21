@@ -281,6 +281,7 @@
       } catch (e) {
         h.toast?.('默认背景或光标暂未缓存，请导出配置备份');
       }
+    await root.DCCursors?.init(h);
     signature = '';
     apply();
     if (!pointerBound) {
@@ -517,29 +518,34 @@
   }
   async function previewCursor(record) {
     await commitPreferences(
-      { ...hooks.settings(), cursorOverride: true, cursorName: record.name || '账号光标' },
+      { ...hooks.settings(), cursorOverride: true, cursorSet: '', cursorName: record.name || '账号光标' },
       { cursor: record },
       {},
       async (value) => {
         hooks.settings().cursorOverride = value.cursorOverride;
+        hooks.settings().cursorSet = '';
         hooks.settings().cursorName = value.cursorName;
       },
     );
     hooks.changed();
     hooks.toast('已应用网页单押光标；多押与长条继续使用皮肤的对应贴图，机台装备未修改');
   }
-  function drawCursor(c, x, y, w, h, alpha = 1) {
-    if (!hooks?.settings().cursorOverride || !cursorImage) return false;
+  /** kind: { slot: 'tap' | 'multi' | 'inner' | 'innerMulti', hold }. False when the skin should draw. */
+  function drawCursor(c, x, y, w, h, { slot = 'tap', hold = false } = {}) {
+    if (!hooks?.settings().cursorOverride) return false;
+    if (hooks.settings().cursorSet) return !!root.DCCursors?.draw(c, slot, x, y, w, h, hold);
+    // One picture from before 6.5.0, or from an imported settings file: outer single taps only.
+    if (!cursorImage || slot !== 'tap' || hold) return false;
     const iw = cursorImage.naturalWidth || cursorImage.width,
       ih = cursorImage.naturalHeight || cursorImage.height,
       ratio = Math.min(w / iw, h / ih);
     c.save();
-    c.globalAlpha *= alpha;
     c.drawImage(cursorImage, x - (iw * ratio) / 2, y - (ih * ratio) / 2, iw * ratio, ih * ratio);
     c.restore();
     return true;
   }
   async function clearMedia() {
+    root.DCCursors?.clear();
     clearURL('cursor');
     backgroundRecord = cursorRecord = cursorImage = cursorPixels = soundRecord = null;
     hooks.beatAudio?.stop();
@@ -575,22 +581,12 @@
     danger: '危险操作',
     note: '音符备用色',
   };
+  /* A choice shown as cards. The select stays the form's field; the cards only operate it. */
+  const cards = (key, choices, kind = '') =>
+    `<div class="choice-cards ${kind}" data-choice-cards="${key}" role="radiogroup">${choices.join('')}</div>`;
   /* Field: [key, label, type, choices | min, max, step]. Every settings page is a list of titled groups. */
   const fields = {
-    theme: [
-      [
-        'theme',
-        '主题',
-        'select',
-        [
-          ['day', '白黑 · 日间'],
-          ['night', '黑白 · 夜间'],
-          ['neon', '黑紫 · 霓虹'],
-          ['hacker', '黑绿 · 黑客'],
-          ['custom', '自定义色号'],
-        ],
-      ],
-    ],
+    theme: [['theme', '主题', 'select', S.THEMES.map(([id, name]) => [id, name])]],
     device: [
       [
         'deviceMode',
@@ -604,6 +600,11 @@
         ],
       ],
       ['mobileShortcuts', '手机 / 平板启用电脑快捷键', 'checkbox'],
+    ],
+    screen: [
+      ['landscape', '横屏显示', 'checkbox'],
+      ['landscapeFlip', '横屏时上下翻转 180°', 'checkbox'],
+      ['portraitLock', '不横屏时固定竖屏', 'checkbox'],
     ],
     ruler: [
       [
@@ -684,6 +685,7 @@
     ['device', '布局与操作'],
     ['editor', '谱面编辑区'],
     ['preview', '预览画面'],
+    ['cursor', '光标'],
     ['sound', '节拍音'],
     ['backup', '备份与恢复'],
   ];
@@ -711,7 +713,17 @@
         `<fieldset class="settings-group" ${id ? `id="${id}"` : ''}><legend>${title}</legend>${body}</fieldset>`;
     const pages = {
       look: () =>
-        group('界面主题', grid(fields.theme)) +
+        group(
+          '界面主题',
+          cards(
+            'theme',
+            S.THEMES.map(([id, name, colors]) => {
+              const [bg, panel, accent, second] =
+                colors || ['bg', 'panel', 'accent', 'accent2'].map((k) => p.customColors[k]);
+              return `<button type="button" data-choice="${id}" role="radio"><span class="theme-sample" style="background:${bg}"><i style="background:${panel}"></i><i style="background:${accent}"></i><i style="background:${second}"></i></span>${e(name)}</button>`;
+            }),
+          ) + `<div hidden>${grid(fields.theme)}</div>`,
+        ) +
         group(
           '自定义主题 · 各区域色号',
           `<div class="settings-grid color-grid">${Object.entries(p.customColors)
@@ -766,6 +778,13 @@
         ),
       device: () =>
         group('界面布局', grid(fields.device)) +
+        group(
+          '屏幕方向',
+          grid(fields.screen) +
+            hint(
+              '横屏显示由应用自己旋转画面：系统锁定旋转时也有效，并且不再跟随重力感应，倾斜设备画面不会乱转。安卓应用需要 6.5.0 或更新版本；浏览器中会进入全屏，iPhone / iPad 的浏览器不支持。',
+            ),
+        ) +
         hint('电脑、平板、手机各有独立布局。自动检测会按屏幕大小与触屏选择，手机横屏、竖屏均可使用。'),
       editor: () =>
         group('刻度与浏览', grid(fields.ruler)) +
@@ -805,40 +824,37 @@
               '以 700 × 808 为基准，数值随全屏 / 局部画面同比缩放。正值远离中心，负值靠近中心；判定时刻不变，极端值可能令音符重叠。',
             ),
         ) +
-        group(
-          '网页外圈光标',
-          `<div class="cursor-setting"><span>${e(p.cursorOverride ? p.cursorName || '账号光标' : '内置 / 当前皮肤')}</span><button type="button" id="clearWebCursor">恢复当前皮肤光标</button></div>` +
-            hint(
-              '可在账号中心 → 道具与装扮 → 皮肤·光标选择“网页预览”。单张贴图只替换外圈单押单点，保持原比例。',
-            ),
-        ) +
         hint(
           '物量：单点 1，假键 0，长条 / 内圈长条 / 整根滑条均为 1 + floor(持续秒数 ÷ 0.2)，滑条再乘堆叠次数。假键以较低的不透明度显示。',
         ),
+      cursor: () => root.DCCursors.page(),
       sound: () =>
         group(
-          '音效',
-          `<div class="settings-grid">${nested('beatSound.enabled', '启用节拍音', 'checkbox')}${nested(
-            'beatSound.type',
-            '音效',
-            'select',
-            [
-              ...(root.DCBeatSound?.TYPES || [
-                ['clear', '清脆'],
-                ['electric', '电波'],
-                ['dull', '沉闷'],
-                ['moderate', '适中'],
-              ]),
-              ['custom', '上传音效'],
-            ],
-          )}${nested('beatSound.volume', '节拍音音量 · %', 'range', 0, 100, 1)}</div><div id="customBeatSoundFields"><label class="field">上传音效 · 最长 10 秒 / 10 MB<input id="webBeatSoundFile" type="file" accept="audio/*,.wav,.ogg,.mp3,.m4a,.flac"><small id="webBeatSoundName">${e(soundRecord?.name || '未上传')}</small></label><div class="settings-grid">${nested('beatSound.autoCalibrate', '上传后自动分析起音并校准', 'checkbox')}${nested('beatSound.delay1Ms', '一级延迟 · 音效文件起音 ms', 'number', 0, 10000, 1)}</div><button type="button" id="analyzeBeatSound">分析并校准一级延迟</button></div>`,
+          '延迟校准',
+          `<div class="settings-grid">${nested('beatSound.enabled', '启用节拍音', 'checkbox')}${nested('beatSound.delay2Ms', '节拍音延迟 · ms', 'number', -10000, 10000, 1)}${nested('beatSound.volume', '节拍音音量 · %', 'number', 0, 100, 1)}</div><div class="button-row delay-steps">${[-10, -1, 1, 10].map((v) => `<button type="button" data-delay-step="${v}">${v > 0 ? '提前 ' : '延后 '}${Math.abs(v)} ms</button>`).join('')}<output id="beatSoundDelayTotal" aria-live="polite"></output></div>` +
+            hint(
+              '听到的节拍音比画面晚，就调大（提前发声）；比画面早就调小。预览的播放栏里也有同一个数值，可以边播边调。',
+            ),
         ) +
         group(
-          '延迟校准',
-          `<div class="settings-grid">${nested('beatSound.delay2Ms', '二级延迟 · 浏览器 / 设备补偿 ms', 'number', -10000, 10000, 1)}</div><div class="modal-actions"><output id="beatSoundDelayTotal" aria-live="polite"></output><button id="auditionBeatSound" type="button">试听音效</button></div>` +
-            hint(
-              '总延迟 = 一级延迟 + 二级延迟。正值提前发声，负值延后发声；内置音效的一级延迟为 0。一级分析测量文件开头的静音，二级请听感调整；不会自动测量扬声器延迟。节拍音经过主音量输出。',
+          '音效 · 点名称选择，点 ▶ 试听',
+          `${cards(
+            'beatSound.type',
+            [...(root.DCBeatSound?.TYPES || []), ['custom', '上传音效']].map(
+              ([id, name]) =>
+                `<div class="sound-cell" data-choice-cell="${id}"><button type="button" data-choice="${id}" role="radio">${e(name)}</button><button type="button" class="sound-try" data-sound-try="${id}" title="试听 ${e(name)}" aria-label="试听 ${e(name)}">▶</button></div>`,
             ),
+            'sounds',
+          )}<div hidden>${nested('beatSound.type', '音效', 'select', [
+            ...(root.DCBeatSound?.TYPES || [
+              ['clear', '清脆'],
+              ['electric', '电波'],
+              ['dull', '沉闷'],
+              ['moderate', '适中'],
+            ]),
+            ['custom', '上传音效'],
+          ])}</div><div id="customBeatSoundFields"><label class="field">上传音效 · 最长 10 秒 / 10 MB<input id="webBeatSoundFile" type="file" accept="audio/*,.wav,.ogg,.mp3,.m4a,.flac"><small id="webBeatSoundName">${e(soundRecord?.name || '未上传')}</small></label><div class="settings-grid">${nested('beatSound.autoCalibrate', '上传后自动分析起音并校准', 'checkbox')}${nested('beatSound.delay1Ms', '文件开头的静音 ms', 'number', 0, 10000, 1)}</div><button type="button" id="analyzeBeatSound">重新分析文件开头</button></div>` +
+            hint('上传的音效会先扣除文件开头的静音，再加上面的延迟。节拍音经过主音量输出。'),
         ) +
         hint(
           '预卷在 [-2,0,4]、[-2,1,4]、[-2,2,4]、[-2,3,4] 各响一次；随后按普通单点、内圈单点和所有长条 / 滑条头部的刻度线发声，同拍去重，假键不发声。暂停、跳转会取消待播音效。',
@@ -867,6 +883,7 @@
         const on = tab.dataset.settingsTab === key;
         tab.classList.toggle('active', on);
         tab.setAttribute('aria-selected', String(on));
+        if (on) tab.scrollIntoView?.({ block: 'nearest', inline: 'center' });
       }
       for (const page of form.querySelectorAll('[data-settings-page]'))
         page.hidden = page.dataset.settingsPage !== key;
@@ -876,6 +893,25 @@
     for (const tab of form.querySelectorAll('[data-settings-tab]'))
       tab.onclick = () => showPage(tab.dataset.settingsTab);
     showPage(openPage);
+    function markChoices() {
+      for (const box of form.querySelectorAll('[data-choice-cards]')) {
+        const value = form.querySelector(`[data-pref="${box.dataset.choiceCards}"]`).value;
+        for (const b of box.querySelectorAll('[data-choice]')) {
+          b.setAttribute('aria-checked', String(b.dataset.choice === value));
+          (b.closest('[data-choice-cell]') || b).classList.toggle('active', b.dataset.choice === value);
+        }
+      }
+    }
+    for (const box of form.querySelectorAll('[data-choice-cards]')) {
+      const select = form.querySelector(`[data-pref="${box.dataset.choiceCards}"]`);
+      for (const b of box.querySelectorAll('[data-choice]'))
+        b.onclick = () => {
+          select.value = b.dataset.choice;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+      select.addEventListener('change', markChoices);
+    }
+    markChoices();
     const status = (s) => {
         const el = $('webSettingsStatus');
         if (el && form.isConnected) el.textContent = s;
@@ -905,11 +941,6 @@
         $('webBackgroundName').textContent = pendingFile.name;
         $('webBackgroundSource').value = 'local';
       }
-    };
-    $('clearWebCursor').onclick = () => {
-      p.cursorOverride = false;
-      p.cursorName = '';
-      status('应用设置后恢复当前皮肤光标');
     };
     function colorValue(el) {
       const original = el.dataset.originalColor;
@@ -974,6 +1005,8 @@
         } catch (err) {
           invalid($('webBackgroundURL'), err.message);
         }
+      // The cursor page changes its settings at once, so they may be newer than this form.
+      for (const key of ['cursorOverride', 'cursorName', 'cursorSet']) p[key] = hooks.settings()[key];
       return S.normalize(p);
     }
     function updateDependencies() {
@@ -1018,8 +1051,14 @@
       const type = form.querySelector('[data-pref="beatSound.type"]').value,
         a = type === 'custom' ? Number(form.querySelector('[data-pref="beatSound.delay1Ms"]').value) || 0 : 0,
         b = Number(form.querySelector('[data-pref="beatSound.delay2Ms"]').value) || 0;
-      $('beatSoundDelayTotal').textContent = '总延迟 ' + +(a + b).toFixed(3) + ' ms';
+      $('beatSoundDelayTotal').textContent = '合计 ' + +(a + b).toFixed(3) + ' ms';
     }
+    for (const b of form.querySelectorAll('[data-delay-step]'))
+      b.onclick = () => {
+        const el = form.querySelector('[data-pref="beatSound.delay2Ms"]');
+        el.value = String(Math.max(-10000, Math.min(10000, (Number(el.value) || 0) + +b.dataset.delayStep)));
+        updateSoundTotal();
+      };
     for (const el of form.querySelectorAll('[data-pref^="beatSound."]'))
       el.addEventListener('input', updateSoundTotal);
     function ensureSoundReady() {
@@ -1078,16 +1117,23 @@
         soundJob = null;
       }
     };
-    $('auditionBeatSound').onclick = async () => {
-      try {
-        ensureSoundReady();
-        if (!hooks.beatAudio) throw Error('此浏览器暂不支持音效试听');
-        await hooks.beatAudio.audition(collect().beatSound, pendingSound || soundRecord);
-        status('试听完成；请播放谱面确认与节拍线对齐');
-      } catch (error) {
-        status(error.message);
-      }
-    };
+    for (const b of form.querySelectorAll('[data-sound-try]'))
+      b.onclick = async () => {
+        try {
+          ensureSoundReady();
+          if (!hooks.beatAudio) throw Error('此浏览器暂不支持音效试听');
+          const type = b.dataset.soundTry;
+          if (type === 'custom' && !(pendingSound || soundRecord)) throw Error('还没有上传音效');
+          b.classList.add('playing');
+          await hooks.beatAudio.audition({ ...collect().beatSound, type }, pendingSound || soundRecord);
+          status('试听：' + b.previousElementSibling.textContent);
+        } catch (error) {
+          status(error.message);
+        } finally {
+          b.classList.remove('playing');
+        }
+      };
+    root.DCCursors.bind(status);
     async function commit(value) {
       ensureSoundReady();
       const local =

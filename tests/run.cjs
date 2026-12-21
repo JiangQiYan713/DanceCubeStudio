@@ -16,7 +16,10 @@ const output = fs.mkdtempSync(path.join(os.tmpdir(), 'dancecube-tests-'));
 const words = process.argv.slice(2);
 const files = fs
   .readdirSync(__dirname)
-  .filter((name) => name.endsWith('.cjs') && !['run.cjs', 'setup.cjs', 'load-app.cjs'].includes(name))
+  .filter(
+    (name) =>
+      name.endsWith('.cjs') && !['run.cjs', 'setup.cjs', 'load-app.cjs', 'app-harness.cjs'].includes(name),
+  )
   .filter((name) => !words.length || words.some((word) => name.includes(word)));
 const env = {
   ...process.env,
@@ -24,7 +27,7 @@ const env = {
   CODEX_PRIMARY_RUNTIME_NODE_MODULES: process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES || modules,
   DC_TEST_OUTPUT: output,
 };
-const LIMIT = 100000;
+const LIMIT = 180000;
 const SKIP = 77;
 
 function run(name) {

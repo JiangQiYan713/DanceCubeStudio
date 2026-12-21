@@ -31,28 +31,71 @@
       time: String(first(item, 'RecordTime', 'PlayTime', 'AddTime') || ''),
     };
   }
-  /* A record names its difficulty slot MusicLev; song lists call the same number MusicLevNew. */
-  function withSlot(item) {
-    const slot = Number(item.MusicLev);
-    return item.MusicLevNew === undefined && slot > 10 ? { ...item, MusicLevNew: slot } : item;
+  /** The difficulty of a record: slot 11–15 classic, 101–105 show. */
+  function tier(item) {
+    const slot = Number(item.MusicLev),
+      show = slot > 100,
+      known = root.DCCore.LEVELS[(slot % 100) - 11] || root.DCCore.LEVELS[(slot % 100) - 1],
+      level = Number(item.MusicLevel);
+    return {
+      name: known ? known.name + (show ? '秀' : '') : show ? '秀谱' : '经典',
+      color: known?.color || '#8f93a3',
+      level: item.MusicLevel != null && Number.isFinite(level) && level >= 0 ? String(level) : '',
+      show,
+    };
   }
   function sourceText(item) {
     if (Number(item.OwnerType) === 1) return '官谱';
-    if (Number(item.OwnerType) === 2 || item.__source === 'custom') return '自制谱';
+    if (Number(item.OwnerType) === 2 || ['custom', 'same-name'].includes(item.__source)) return '自制谱';
     if (item.__source === 'conflict') return '同号商品与成绩曲名不同 · 来源未确认';
-    if (item.__source === 'same-name') return '仅同号同名，来源未确认';
-    return '来源未确认';
+    return '';
   }
-  /* h: { esc, artwork(item), difficultyTags(item) } */
-  function scoreCards(rows, h) {
-    const e = h.esc;
-    return `<div class="account-records score-records">${rows
-      .map((row) => {
-        const item = withSlot(row),
-          s = score(item);
-        return `<article class="score-card">${item.MusicID ? h.artwork(item) : ''}<div class="score-main"><h5>${e(s.title)}</h5><div class="music-levels">${h.difficultyTags(item)}</div><p class="source-status">${e([sourceText(item), s.time.slice(0, 16)].filter(Boolean).join(' · '))}</p>${s.judge.length ? `<dl class="score-judge">${s.judge.map(([label, value]) => `<div><dt>${label}</dt><dd>${shown(value)}</dd></div>`).join('')}</dl>` : ''}</div><div class="score-result"><b>${s.percent === null ? shown(s.score) : s.percent.toFixed(2) + '%'}</b>${s.percent === null ? '' : `<span>${shown(s.score)} 分</span>`}${s.combo === null ? '' : `<span>${shown(s.combo)} 连击</span>`}${s.rank === null || s.rank <= 0 ? '' : `<span>第 ${shown(s.rank)} 名</span>`}</div></article>`;
+  /* A hexagon in the colour of the difficulty: the cover when there is one, else the level itself. */
+  function badge(item, h, text, color) {
+    const cover = Number(item.OwnerType) === 1 || item.__source === 'conflict' ? '' : A.mediaInfo(item).cover;
+    return `<span class="record-hex" style="--tier:${color}"><span>${cover ? `<img class="song-cover" src="${h.esc(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<b>${h.esc(text)}</b>`}</span></span>`;
+  }
+  const chip = (t) =>
+      `<b class="tier-chip" style="--tier:${t.color}">${t.name}${t.level && ' ' + t.level}</b>`,
+    accuracy = (s) => (s.percent === null ? '—' : s.percent.toFixed(2) + '%'),
+    noMiss = (s) => s.judge.some(([name, value]) => name === 'Miss' && value === 0);
+  /* h: { esc } */
+  function playRow(row, index, h) {
+    const e = h.esc,
+      s = score(row),
+      t = tier(row),
+      total = s.judge.reduce((sum, [, v]) => sum + v, 0);
+    return `<article class="play-row" data-card-index="${index}">${badge(row, h, t.level || '♫', t.color)}<div class="play-main"><h5>${e(s.title)}</h5><p>${chip(t)}<small>${e([s.time.slice(5, 16), sourceText(row)].filter(Boolean).join(' · '))}</small></p>${total ? `<div class="judge-bar">${s.judge.map(([name, v]) => (v ? `<i class="${name.toLowerCase()}" style="flex:${v}"></i>` : '')).join('')}</div><dl class="score-judge">${s.judge.map(([name, v]) => `<div class="${name.toLowerCase()}"><dt>${name}</dt><dd>${shown(v)}</dd></div>`).join('')}</dl>` : ''}</div><div class="score-result"><b>${accuracy(s)}</b><span>${shown(s.score)} 分</span><span>${shown(s.combo)} 连击</span>${noMiss(s) ? '<em>全连</em>' : ''}</div></article>`;
+  }
+  function recentSummary(rows) {
+    if (!rows.length) return '';
+    const all = rows.map(score),
+      percents = all.map((s) => s.percent).filter((p) => p !== null),
+      levels = rows.map((r) => Number(tier(r).level)).filter((n) => n > 0),
+      metric = (label, value) => `<div><small>${label}</small><b>${value}</b></div>`;
+    return `<div class="account-metrics">${metric('平均准确率', percents.length ? (percents.reduce((a, b) => a + b, 0) / percents.length).toFixed(2) + '%' : '—')}${metric('全连', all.filter(noMiss).length + ' 次')}${metric('最高等级', levels.length ? Math.max(...levels) : '—')}${metric('平均等级', levels.length ? (levels.reduce((a, b) => a + b, 0) / levels.length).toFixed(1) : '—')}</div>`;
+  }
+  /** The answer of GetMyRankNew as songs, each with its difficulties from hard to easy. */
+  function songs(rows) {
+    return rows
+      .filter((row) => row && typeof row === 'object')
+      .map((row) => ({
+        ...row,
+        Name: row.Name || row.MusicName || '未命名歌曲',
+        records: (Array.isArray(row.ItemRankList) && row.ItemRankList.length ? row.ItemRankList : [row])
+          .slice()
+          .sort((a, b) => Number(b.MusicLev) - Number(a.MusicLev)),
+      }));
+  }
+  function songCard(song, index, h) {
+    const e = h.esc,
+      top = tier(song.records[0]);
+    return `<article class="best-card" data-card-index="${index}"><header>${badge(song, h, '♫', top.color)}<div><h5>${e(song.Name)}</h5><small>${e(['#' + song.MusicID, sourceText(song)].filter(Boolean).join(' · '))}</small></div></header><div class="best-rows">${song.records
+      .map((record) => {
+        const s = score(record);
+        return `<div>${chip(tier(record))}<b>${accuracy(s)}</b><span>${shown(s.score)} 分</span><span>${shown(s.combo)} 连击${noMiss(s) ? ' <em>全连</em>' : ''}</span><small>${s.rank > 0 ? '全国第 ' + shown(s.rank) : ''}</small></div>`;
       })
-      .join('')}</div>`;
+      .join('')}</div></article>`;
   }
   function orderCards(rows, h) {
     const e = h.esc;
@@ -82,5 +125,16 @@
       limit = count(team.MaxMember);
     return `<section class="team-head">${logo ? `<img src="${e(logo)}" alt="战队标志" referrerpolicy="no-referrer">` : ''}<div><h4>${e(team.TeamName || '战队')}</h4><p>ID ${e(team.TeamID)}${team.AddTime ? ' · 创建于 ' + e(String(team.AddTime).slice(0, 10)) : ''}</p></div></section>${team.Intro ? `<p class="account-note">${e(team.Intro)}</p>` : ''}<div class="account-metrics">${metric('战队等级', shown(count(team.TeamLv)))}${metric('全国排名', shown(count(team.TeamRank)))}${metric('战队积分', shown(count(team.TeamPoint)))}${metric('战队金币', shown(count(team.TeamGold)))}${metric('成员', shown(members) + (limit ? ' / ' + shown(limit) : ''))}</div>${me ? `<section class="account-group"><h4>我在战队</h4><div class="account-metrics">${metric('身份', me.MemberTypeText || '成员')}${metric('本月积分', shown(count(me.PointCurMonth)))}${metric('累计积分', shown(count(me.PointTotal)))}</div></section>` : ''}`;
   }
-  root.DCAccountRecords = { SONG_GROUPS, score, withSlot, sourceText, scoreCards, orderCards, teamView };
+  root.DCAccountRecords = {
+    SONG_GROUPS,
+    score,
+    tier,
+    sourceText,
+    playRow,
+    recentSummary,
+    songs,
+    songCard,
+    orderCards,
+    teamView,
+  };
 })(typeof window === 'undefined' ? globalThis : window);

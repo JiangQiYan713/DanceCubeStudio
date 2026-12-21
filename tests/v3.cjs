@@ -252,7 +252,10 @@ assert.equal(index.summary(100).count, 4, 'fake notes excluded from Combo');
     C.validateChart({ ...plain(ch), level, notes: plan.notes });
     for (let t = 0; t < duration; t += 0.025) {
       const active = plan.notes.filter(
-        (n) => C.beatToTime(ch, n.beat) <= t && C.beatToTime(ch, n.end ?? n.beat) >= t,
+        // A hold may end in the moment the next note starts.
+        (n) =>
+          C.beatToTime(ch, n.beat) <= t &&
+          (n.end === null ? C.beatToTime(ch, n.beat) >= t : C.beatToTime(ch, n.end) > t + 1e-6),
       );
       assert(active.length <= 2, 'at most two active lanes unless multi is explicit');
       if (level < 100)

@@ -219,8 +219,8 @@ async function until(test, message) {
     $('playLabBtn').click();
     await until(() => $('playStart') && !$('playStart').disabled, 'setup');
     const rows = (key) => [...doc.querySelectorAll('[data-property="' + key + '"]')];
-    assert(rows('size').every((e) => e.value === '2'));
-    assert.equal($('playAllSize').value, '2');
+    assert(rows('size').every((e) => e.value === '3'));
+    assert.equal($('playAllSize').value, '3');
     $('playAllSize').value = '1.6';
     $('playAllSize').dispatchEvent(new w.Event('input'));
     assert(rows('size').every((e) => e.value === '1.6'));
@@ -233,12 +233,15 @@ async function until(test, message) {
     $('playAllDistance').dispatchEvent(new w.Event('input'));
     assert(rows('distance').every((e) => e.value === '1.3'));
     $('playResetLayout').click();
-    assert(rows('size').every((e) => e.value === '2'));
-    assert(rows('distance').every((e) => e.value === '0.9'));
-    assert.equal($('playAllSize').value, '2');
+    assert(rows('size').every((e) => e.value === '3'));
+    assert(rows('distance').every((e) => e.value === '1'));
+    assert.equal($('playAllSize').value, '3');
     $('playHitFx').value = '25';
     $('playHitFx').dispatchEvent(new w.Event('input'));
     assert.equal($('playHitFxValue').textContent, '25%');
+    // Fast enough that the next beat is not on screen yet.
+    $('playSpeed').value = '8';
+    $('playSpeed').dispatchEvent(new w.Event('input'));
     $('playAutoCalibration').click();
     const before = audio.starts.length;
     $('playCalMeasure').click();

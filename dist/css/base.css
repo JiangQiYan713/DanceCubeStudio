@@ -1,79 +1,117 @@
-/* Themes, controls, dialogs and shared pieces. */
+/* Themes, controls, dialogs and shared pieces. The theme list itself is DCSettings.THEMES. */
 :root {
-  --bg: #100e15;
-  --panel: #19161f;
-  --panel2: #211c2a;
-  --border: #302938;
-  --text: #ede9f4;
-  --muted: #95899e;
-  --accent: #c0a0ff;
-  --accent2: #a67aef;
-  --on-accent: #1a102b;
-  --grid: #18131f;
-  --laneA: #1e1827;
-  --laneB: #241d2e;
-  --gridline: #393040;
-  --strongline: #6d587e;
-  --danger: #e8839e;
-  --shadow: 0 8px 30px #00000018;
-  --note: #c4a3ff;
+  --bg: #0f0b1a;
+  --panel: #191329;
+  --panel2: #231a38;
+  --border: #3a2b57;
+  --text: #f1eafd;
+  --muted: #a497c0;
+  --accent: #c58bff;
+  --accent2: #ff6bc8;
+  --on-accent: #1d0b33;
+  --grid: #150f24;
+  --laneA: #1d1531;
+  --laneB: #251b3e;
+  --gridline: #3e2f5c;
+  --strongline: #8462b8;
+  --danger: #ff7e9f;
+  --note: #cf9dff;
+  --shadow: 0 8px 30px #0000001f;
   color-scheme: dark;
 }
 :root[data-theme='day'] {
-  --bg: #f2f3f4;
-  --panel: #fff;
-  --panel2: #f5f5f6;
-  --border: #dedee2;
-  --text: #17171c;
-  --muted: #777780;
-  --accent: #25252d;
-  --accent2: #484854;
-  --on-accent: #fff;
-  --grid: #f7f7f8;
-  --laneA: #f5f5f7;
-  --laneB: #ececf0;
-  --gridline: #d6d6df;
-  --strongline: #9999a9;
-  --danger: #ba3557;
-  --note: #444455;
+  --bg: #eef1f7;
+  --panel: #ffffff;
+  --panel2: #f4f6fb;
+  --border: #d7dce8;
+  --text: #1b2030;
+  --muted: #5f677b;
+  --accent: #4456d6;
+  --accent2: #7a5af0;
+  --on-accent: #ffffff;
+  --grid: #f8f9fd;
+  --laneA: #f3f5fb;
+  --laneB: #e8ecf6;
+  --gridline: #ccd3e2;
+  --strongline: #8f9ab5;
+  --danger: #c22f55;
+  --note: #4456d6;
   color-scheme: light;
 }
 :root[data-theme='night'] {
-  --bg: #0c0d0f;
-  --panel: #161719;
-  --panel2: #202124;
-  --border: #303237;
-  --text: #efeff1;
-  --muted: #919398;
-  --accent: #eeeef1;
-  --accent2: #c3c4ca;
-  --on-accent: #19191c;
-  --grid: #111214;
-  --laneA: #191a1d;
-  --laneB: #202125;
-  --gridline: #35363b;
-  --strongline: #747780;
-  --danger: #f18ba7;
-  --note: #efeff1;
+  --bg: #0d1117;
+  --panel: #161c25;
+  --panel2: #1f2733;
+  --border: #2e3846;
+  --text: #e8edf4;
+  --muted: #8d99ab;
+  --accent: #7cc4ff;
+  --accent2: #5a8dff;
+  --on-accent: #06182b;
+  --grid: #10161e;
+  --laneA: #18202b;
+  --laneB: #1e2835;
+  --gridline: #324053;
+  --strongline: #6a7f9b;
+  --danger: #ff8097;
+  --note: #8fcbff;
   color-scheme: dark;
 }
 :root[data-theme='hacker'] {
-  --bg: #030704;
-  --panel: #071009;
-  --panel2: #0b190e;
-  --border: #1c5528;
-  --text: #b6ffc3;
-  --muted: #68b67a;
-  --accent: #00ff00;
-  --accent2: #30d95c;
-  --on-accent: #002009;
-  --grid: #040b06;
-  --laneA: #08150c;
-  --laneB: #0c1f11;
-  --gridline: #20592b;
-  --strongline: #43a85b;
-  --danger: #ff8f92;
-  --note: #00ff00;
+  --bg: #060a08;
+  --panel: #0d1411;
+  --panel2: #131d18;
+  --border: #22382d;
+  --text: #d2ead9;
+  --muted: #7ba38a;
+  --accent: #45e68c;
+  --accent2: #1fb6a0;
+  --on-accent: #03170c;
+  --grid: #09100d;
+  --laneA: #101a15;
+  --laneB: #15221b;
+  --gridline: #284234;
+  --strongline: #4c8a67;
+  --danger: #ff8a80;
+  --note: #5df0a0;
+  color-scheme: dark;
+}
+:root[data-theme='claude'] {
+  --bg: #f3efe6;
+  --panel: #fbf9f4;
+  --panel2: #f1ece1;
+  --border: #ddd5c5;
+  --text: #2b2722;
+  --muted: #6e6558;
+  --accent: #b4532f;
+  --accent2: #bb6a38;
+  --on-accent: #fffaf5;
+  --grid: #f8f5ee;
+  --laneA: #f4efe5;
+  --laneB: #ebe4d6;
+  --gridline: #d6ccb9;
+  --strongline: #a39684;
+  --danger: #b3324a;
+  --note: #b4532f;
+  color-scheme: light;
+}
+:root[data-theme='ember'] {
+  --bg: #1a1714;
+  --panel: #24201c;
+  --panel2: #2f2a25;
+  --border: #443c34;
+  --text: #f3ece2;
+  --muted: #a99d8d;
+  --accent: #e68a63;
+  --accent2: #d9a86c;
+  --on-accent: #2a1206;
+  --grid: #1e1a17;
+  --laneA: #27221e;
+  --laneB: #302a25;
+  --gridline: #4a4138;
+  --strongline: #8a7866;
+  --danger: #ff8d8d;
+  --note: #eda07d;
   color-scheme: dark;
 }
 * {
@@ -81,7 +119,19 @@
 }
 body {
   margin: 0;
-  background: var(--bg);
+  background:
+    radial-gradient(
+      90vmax 60vmax at 100% -10%,
+      color-mix(in srgb, var(--accent2) 11%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      80vmax 60vmax at -10% 110%,
+      color-mix(in srgb, var(--accent) 9%, transparent),
+      transparent
+    ),
+    var(--bg);
+  background-attachment: fixed;
   color: var(--text);
   font-family: Inter, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-size: 13px;
@@ -115,7 +165,7 @@ button:disabled {
 }
 button.primary,
 .primary {
-  background: var(--accent);
+  background: linear-gradient(115deg, var(--accent), color-mix(in srgb, var(--accent) 72%, var(--accent2)));
   color: var(--on-accent);
   border-color: var(--accent);
   font-weight: 650;

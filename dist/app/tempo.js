@@ -101,7 +101,7 @@ async function measureTiming(origin = { kind: 'calibrate', chartId: chart().id }
   }
   beginTask('timing', '⌁ 本地 BPM / 变 BPM 与 Offset 校准');
   $('analysisBadge').textContent = '测量节拍';
-  worker = new Worker('analysis-worker.js?v=6.4.0');
+  worker = new Worker('analysis-worker.js?v=6.5.0');
   const currentWorker = worker;
   return new Promise((resolve, reject) => {
     rejectAnalysis = reject;
@@ -192,7 +192,11 @@ function timingReview() {
   const result = pendingTiming;
   openModal(
     header('审核 BPM / Offset 候选') +
-      `<div class="modal-content"><div class="local-engine">本地计算完成 · ${result.segments.length} 个 BPM 段 · 可信度 ${(result.confidence * 100).toFixed(0)}%</div><p class="modal-copy">${esc(result.warnings.join(' '))}</p><div class="two-fields"><label class="field">初始 BPM<input id="reviewBpm" type="number" min="0.01" max="2000" step="any" value="${result.bpm}"></label><label class="field">Offset · Malody ms<input id="reviewOffset" type="number" step="0.01" value="${result.offset}"></label></div><p class="field-hint">首拍候选：音频 ${result.firstBeat.toFixed(4)} 秒。音轨起拍归零，Offset = −首拍秒数 × 1000。应用时保留已有音符拍数，可整次撤销。</p><div class="timing-review-rows"><div class="timing-review-row"><span>生效拍 / 连续可编辑</span><span>BPM</span><span>音频位置</span><span></span></div><div id="reviewRows">${result.timings.map((n, i) => `<div class="timing-review-row" data-review-row><input data-beat type="text" value="[${C.beatParts(n.beat).join(',')}]" aria-label="BPM 节点生效拍"><input data-bpm type="number" min="0.01" max="2000" step="any" value="${n.bpm}" aria-label="BPM 节点数值"><span>${fmt(n.time, true)}<small>候选 ${(n.confidence * 100).toFixed(0)}%</small></span><button data-delete-row>×</button></div>`).join('')}</div></div><details class="timing-windows"><summary>逐窗 BPM / 分段诊断（${result.windows?.length || 0} 个窗口）</summary><p class="field-hint">窗口会重叠；低匹配度可能来自切分、静音或变 BPM，不能直接当作生效节点。可在上表添加并微调边界。</p><table><thead><tr><th>音频范围</th><th>BPM 候选</th><th>匹配度</th></tr></thead><tbody>${(result.windows || []).map((w) => `<tr><td>${fmt(w.start)}—${fmt(w.end)}</td><td>${w.bpm.toFixed(3)}</td><td>${(w.confidence * 100).toFixed(0)}%</td></tr>`).join('')}</tbody></table></details><div class="button-row"><button id="reviewAdd">＋ BPM 分段</button><button id="reviewHalf">初始 BPM ÷ 2</button><button id="reviewDouble">初始 BPM × 2</button></div><label class="field">应用候选后试听<select id="reviewAudition"><option value="yes">开启节拍器，并从首拍附近播放</option><option value="no">暂不播放</option></select></label><div class="modal-actions"><button id="reviewManual">取消测量 / 手动设置</button><button id="reviewApply" class="primary">${timingOrigin.kind === 'generate' ? '使用候选并生成新难度' : timingOrigin.kind === 'create' ? '使用候选创建空白谱面' : '应用到当前 BPMList / Offset'}</button></div></div>`,
+      `<div class="modal-content"><div class="local-engine">本地计算完成 · ${result.segments.length} 个 BPM 段 · 可信度 ${(result.confidence * 100).toFixed(0)}%</div><p class="modal-copy">${esc(result.warnings.join(' '))}</p><div class="two-fields"><label class="field">初始 BPM<input id="reviewBpm" type="number" min="0.01" max="2000" step="any" value="${result.bpm}"></label><label class="field">Offset · Malody ms<input id="reviewOffset" type="number" step="0.01" value="${result.offset}"></label></div><p class="field-hint">首拍候选：音频 ${result.firstBeat.toFixed(4)} 秒。音轨起拍归零，Offset = −首拍秒数 × 1000。应用后可整次撤销。</p>${
+        timingOrigin.kind === 'calibrate' && chart().notes.length && !isShow()
+          ? `<fieldset class="settings-group"><legend>已有的 ${chart().notes.length} 个音符</legend><label class="check-line"><input type="radio" name="reviewNotes" value="align" checked><span><b>对线（推荐）</b> · 音符保持原来的发声时刻，再逐个落到新的拍线上</span></label><label class="check-line"><input type="radio" name="reviewNotes" value="beats"><span><b>保留拍数</b> · 音符仍在原来的拍上，时刻随新的 BPM 移动</span></label>${session.charts.filter((c) => c.mode !== 'show').length > 1 ? `<label class="check-line"><input id="reviewAllCharts" type="checkbox"> 同时应用到本曲使用同一音乐的其他经典难度</label>` : ''}</fieldset>`
+          : ''
+      }<div class="timing-review-rows"><div class="timing-review-row"><span>生效拍 / 连续可编辑</span><span>BPM</span><span>音频位置</span><span></span></div><div id="reviewRows">${result.timings.map((n, i) => `<div class="timing-review-row" data-review-row><input data-beat type="text" value="[${C.beatParts(n.beat).join(',')}]" aria-label="BPM 节点生效拍"><input data-bpm type="number" min="0.01" max="2000" step="any" value="${n.bpm}" aria-label="BPM 节点数值"><span>${fmt(n.time, true)}<small>候选 ${(n.confidence * 100).toFixed(0)}%</small></span><button data-delete-row>×</button></div>`).join('')}</div></div><details class="timing-windows"><summary>逐窗 BPM / 分段诊断（${result.windows?.length || 0} 个窗口）</summary><p class="field-hint">窗口会重叠；低匹配度可能来自切分、静音或变 BPM，不能直接当作生效节点。可在上表添加并微调边界。</p><table><thead><tr><th>音频范围</th><th>BPM 候选</th><th>匹配度</th></tr></thead><tbody>${(result.windows || []).map((w) => `<tr><td>${fmt(w.start)}—${fmt(w.end)}</td><td>${w.bpm.toFixed(3)}</td><td>${(w.confidence * 100).toFixed(0)}%</td></tr>`).join('')}</tbody></table></details><div class="button-row"><button id="reviewAdd">＋ BPM 分段</button><button id="reviewHalf">初始 BPM ÷ 2</button><button id="reviewDouble">初始 BPM × 2</button></div><label class="field">应用候选后试听<select id="reviewAudition"><option value="yes">开启节拍器，并从首拍附近播放</option><option value="no">暂不播放</option></select></label><div class="modal-actions"><button id="reviewManual">取消测量 / 手动设置</button><button id="reviewApply" class="primary">${timingOrigin.kind === 'generate' ? '使用候选并生成新难度' : timingOrigin.kind === 'create' ? '使用候选创建空白谱面' : '应用到当前 BPMList / Offset'}</button></div></div>`,
   );
   const bind = () =>
     $$('[data-delete-row]').forEach((b) => (b.onclick = () => b.closest('[data-review-row]').remove()));
@@ -243,10 +247,22 @@ function timingReview() {
       else {
         pause();
         beforeChange();
-        const next = C.applyTiming(chart(), r);
-        Object.assign(chart(), next);
+        const align = document.querySelector('[name="reviewNotes"]:checked')?.value === 'align',
+          targets = $('reviewAllCharts')?.checked
+            ? session.charts.filter((c) => c.mode !== 'show' && c.audioName === chart().audioName)
+            : [chart()],
+          reports = [];
+        // Everything is calculated first, so that an error leaves all charts as they were.
+        const results = targets.map((ch) => {
+          if (!align) return C.applyTiming(ch, r);
+          const result = DCRealign.realign(ch, r);
+          reports.push(result.report);
+          return result.chart;
+        });
+        targets.forEach((ch, i) => Object.assign(ch, results[i]));
+        selection.clear();
         changed();
-        toast('BPMList / Offset 已更新，可撤销恢复');
+        toast('BPMList / Offset 已更新' + realignText(reports) + '，可撤销恢复');
       }
       delete session.timingDraft;
       pendingTiming = null;
@@ -264,6 +280,40 @@ function timingReview() {
     }
   };
 }
+function realignText(reports) {
+  if (!reports.length) return '';
+  const sum = (key) => reports.reduce((s, r) => s + r[key], 0),
+    notes = sum('notes') || 1;
+  return ` · ${sum('aligned')} / ${sum('notes')} 个音符已对线，平均移动 ${(reports.reduce((s, r) => s + r.mean * r.notes, 0) / notes).toFixed(1)} ms，最大 ${Math.max(...reports.map((r) => r.largest)).toFixed(0)} ms`;
+}
+/* Puts the notes on the lines of the BPMList the chart already has. */
+function realignNotes() {
+  if (!mutationAllowed()) return;
+  if (isShow()) {
+    toast('秀谱暂不支持对线');
+    return;
+  }
+  if (!chart().notes.length) {
+    toast('当前谱面没有音符');
+    return;
+  }
+  try {
+    const { chart: next, report } = DCRealign.realign(chart(), null);
+    if (!report.moved) {
+      toast('所有音符都已经在拍线上');
+      return;
+    }
+    pause();
+    beforeChange();
+    Object.assign(chart(), next);
+    selection.clear();
+    changed();
+    toast('对线完成' + realignText([report]) + '，可撤销恢复');
+  } catch (e) {
+    toast('对线未完成：' + e.message);
+  }
+}
+$('realignBtn').onclick = realignNotes;
 let tapTimes = [];
 $('tapBpmBtn').onclick = () => {
   if (!mutationAllowed()) return;

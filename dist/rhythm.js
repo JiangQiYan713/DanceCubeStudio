@@ -2,6 +2,36 @@
 (function (root) {
   'use strict';
   const C = root.DCCore;
+  /** Peaks of the exact note starts inside the chosen frequency range. */
+  function exactOnsets(a, low, high, sensitivity) {
+    const { bands, centers, hop, start } = a.novelty,
+      weights = [0.5, 0.35, 0.6, 0.9, 1.3, 0.9, 0.8, 0.45].map((w, b) =>
+        centers[b] * 1.5 >= low && centers[b] / 1.5 <= high ? w : 0,
+      ),
+      total = weights.reduce((s, w) => s + w, 0) || 1,
+      curve = new Float32Array(bands[0].length),
+      out = [];
+    bands.forEach((band, b) => {
+      if (weights[b]) for (let i = 0; i < curve.length; i++) curve[i] += (band[i] * weights[b]) / total;
+    });
+    const sorted = curve.filter((v) => v > 0).sort(),
+      loud = sorted[Math.floor(sorted.length * 0.97)] || 1,
+      floor = loud * (0.62 - sensitivity * 0.0052),
+      reach = Math.round(0.05 / hop);
+    for (let i = 1; i < curve.length - 1; i++) {
+      const value = curve[i];
+      if (value < floor || value < curve[i - 1] || value <= curve[i + 1]) continue;
+      let top = true;
+      for (let j = Math.max(0, i - reach); top && j <= i + reach && j < curve.length; j++)
+        if (curve[j] > value) top = false;
+      const time = start + i * hop;
+      if (!top || time < 0) continue;
+      const frame = a.frames[Math.min(a.frames.length - 1, Math.round(time / a.hop))];
+      if ((frame?.db ?? -20) < -53) continue;
+      out.push({ time, strength: C.clamp(0.25 + (0.55 * value) / loud, 0.05, 1) });
+    }
+    return out;
+  }
   function gridOnsets(chart, a, options = {}) {
     if (!a?.frames?.length) return [];
     const low = +options.freqLow || 0,
@@ -49,6 +79,11 @@
       observed.length = 0;
       observed.push(...a.onsetTimes.filter((o) => o.strength >= 0.64 - sensitivity * 0.004));
     }
+    const exact = !!a.novelty?.bands?.length;
+    if (exact) {
+      observed.length = 0;
+      observed.push(...exactOnsets(a, low, high, sensitivity));
+    }
     const output = new Map(),
       triplets = [];
     for (const o of observed) {
@@ -59,7 +94,7 @@
         const q = Math.round(beat * d) / d,
           t = C.beatToTime(chart, q),
           error = Math.abs(t - o.time),
-          tolerance = Math.min(0.045, Math.max(0.016, (a.hop || 0.02) * 1.45));
+          tolerance = exact ? 0.03 : Math.min(0.045, Math.max(0.016, (a.hop || 0.02) * 1.45));
         if (error > tolerance) continue;
         const uncommon = d === 3 || d === 6,
           score = error / tolerance + Math.log2(d) * 0.11 + (uncommon ? 0.24 : 0);

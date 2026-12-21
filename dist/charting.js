@@ -3,13 +3,14 @@
  * Designed and written by Claude (Anthropic), 2026. Runs locally; no model or network is involved.
  *
  * The chart is planned the way a charter works, one decision per stage:
- *   1. evidence()   how strongly low, middle and high sounds start on every slot of the beat grid
+ *   1. evidence()   which sounds start on every slot of the beat grid, and how likely a charter uses it
  *   2. planBars()   loudness and repeats of each bar decide how many notes it may hold
  *   3. planStyles() two-bar phrases share the requested pattern weights, each going where it fits
  *   4. pickRhythm() the best slots of a bar, favouring a steady pulse and rhythms already heard
  *   5. shape()      accents become chords, sustained sounds become holds
  *   6. assign()     beam search over two hands: travel, jacks, alternation, melody and motifs
- * See docs/AUTO-CHARTING.md for the reasoning and the measured results.
+ * The numbers in "Learned" are statistics of 400 featured community charts by 83 charters; no chart or
+ * part of one is included. See docs/AUTO-CHARTING.md for the reasoning and the measured results.
  */
 (function (root) {
   'use strict';
@@ -35,17 +36,40 @@
       }
     return points.at(-1)[1];
   }
-  // Average notes per second. Levels 13 and 17 come from the two bundled charts.
-  const RATE = [[1, 0.8], [3, 1.3], [5, 1.9], [8, 2.8], [10, 3.5], [13, 4.65], [15, 5.7], [17, 6.85], [20, 8.6], [25, 11.5], [30, 14], [50, 20], [100, 32]]; // prettier-ignore
+  /* ---- Learned ---- */
+  // Median notes per second, share of doubles among all moments, share of holds among all notes.
+  const RATE = [[1, 1], [2, 1.5], [4, 2.3], [6, 2.8], [8, 3.7], [10, 4.7], [12, 5.6], [14, 6.2], [16, 7.3], [18, 8.3], [19, 9], [20, 9.8], [25, 13], [30, 16], [50, 22], [100, 34]]; // prettier-ignore
+  const CHORDS = [[1, 0], [3, 0.1], [5, 0.26], [8, 0.33], [12, 0.37], [20, 0.37], [100, 0.5]]; // prettier-ignore
+  const HOLDS = [[1, 0.08], [4, 0.11], [7, 0.17], [12, 0.17], [20, 0.15], [100, 0.12]]; // prettier-ignore
+  /* Will a charter put a note here? Logistic weights: the eight bands (kick … hats), on the beat, on the
+     half beat, constant, stronger neighbour, same place one bar away. For levels 6, 12 and 17. */
+  const NOTE_MODEL = [
+    [6, [0.27, 0.24, 0.43, 0.42, 0.3, 0.7, -0.4, 0.3, 2.2, 0.3, -2.7, -1.4, 0.6]],
+    [12, [0.23, 0, 0.43, 0.92, 1.06, 0.95, 0, 0.31, 1.45, 0.7, -2.7, -0.8, 0.6]],
+    [17, [0.32, 0.22, 0.59, 1.07, 1.7, 0.8, 0.83, 0.42, 0.9, 0.88, -3.3, -1.1, 0.85]],
+  ];
+  // And if there is a note, will it be a double? Bands, on the beat, on the half beat.
+  const CHORD_MODEL = [
+    [6, [0, 0.2, 0.2, 0.15, 0.05, 0.3, 0, 0, 0.3, 0]],
+    [12, [0.08, 0.1, 0.23, 0.19, 0.2, 0.11, 0, 0.32, 1.29, 0.43]],
+    [17, [0, 0.08, 0.21, 0.38, 0.5, 0, 0.18, 1.09, 1.56, 0.53]],
+  ];
+  function modelFor(models, level) {
+    return models[0][1].map((_, k) =>
+      curve(
+        models.map(([at, weights]) => [at, weights[k]]),
+        level,
+      ),
+    );
+  }
   const GAP = [[1, 0.34], [4, 0.25], [7, 0.16], [10, 0.12], [13, 0.068], [17, 0.06], [20, 0.05], [30, 0.035], [100, 0.02]]; // prettier-ignore
-  const CHORDS = [[6, 0], [9, 0.05], [13, 0.1], [15, 0.26], [17, 0.44], [22, 0.52], [100, 0.6]]; // prettier-ignore
 
   /** Limits for one level. `profiles` may carry the measured rate of the user's own reference charts. */
   function policyFor(level, profiles, options) {
     const near = (profiles || [])
         .filter((p) => p.rate > 0)
         .sort((a, b) => Math.abs(a.level - level) - Math.abs(b.level - level))[0],
-      learned = near ? C.clamp(near.rate / curve(RATE, near.level), 0.75, 1.3) : 1,
+      learned = near ? C.clamp(near.rate / curve(RATE, near.level), 0.95, 1.12) : 1,
       distance = near ? Math.max(0, 1 - Math.abs(near.level - level) / 6) : 0,
       rate = curve(RATE, level) * (1 + (learned - 1) * distance),
       multi = options.allowMulti === true;
@@ -55,12 +79,67 @@
       minInterval: curve(GAP, level),
       maxPerSecond: Math.ceil(rate * 1.9 + 1),
       chordRate: curve(CHORDS, level),
+      holdRate: curve(HOLDS, level),
+      level,
       maxHands: multi ? C.clamp(+options.maxChord || 3, 2, 6) : 2,
       multi,
     };
   }
 
   /* ---- 1. Evidence on the beat grid ---- */
+  /** From the exact note starts (6 ms, eight bands); analyses without them use the coarse frames below. */
+  function exactSignals(analysis, options) {
+    const nov = analysis.novelty;
+    if (!nov?.bands?.length || !nov.bands[0].length) return null;
+    const low = +options.freqLow || 0,
+      high = +options.freqHigh || Infinity,
+      // A band counts when the chosen range touches it (each spans about an octave).
+      inside = nov.centers.map((f) => f * 1.5 >= low && f / 1.5 <= high),
+      curves = nov.bands.map((band, b) => (inside[b] || !inside.some(Boolean) ? band : null)),
+      blank = new Float32Array(nov.bands[0].length),
+      mix = (weights) => {
+        const out = new Float32Array(blank.length);
+        weights.forEach((w, b) => {
+          if (w && curves[b]) for (let i = 0; i < out.length; i++) out[i] += curves[b][i] * w;
+        });
+        return out;
+      },
+      at = (signal, time) => {
+        const x = (time - nov.start) / nov.hop;
+        let best = 0;
+        for (let i = Math.max(0, Math.ceil(x - 2.2)); i <= x + 2.2 && i < signal.length; i++)
+          best = Math.max(best, signal[i] * (1 - Math.abs(i - x) * 0.1));
+        return best;
+      };
+    return {
+      at,
+      curves: curves.map((c) => c || blank),
+      bands: [
+        mix([0.65, 0.45, 0, 0, 0, 0, 0, 0]),
+        mix([0, 0, 0.3, 0.4, 0.45, 0, 0, 0]),
+        mix([0, 0, 0, 0, 0, 0.45, 0.4, 0.3]),
+      ],
+      total: mix([0.22, 0.16, 0.14, 0.18, 0.2, 0.2, 0.14, 0.1]),
+    };
+  }
+  function coarseSignals(analysis, options) {
+    const bands = novelty(analysis, options),
+      hop = analysis.hop || 0.02,
+      centre = (analysis.windowSize || 0) / (2 * (analysis.sampleRate || 44100));
+    return {
+      bands,
+      total: bands[0].map((_, i) => bands[0][i] * 0.4 + bands[1][i] * 0.35 + bands[2][i] * 0.25),
+      at: (signal, time) => {
+        const x = (time - centre) / hop,
+          first = Math.ceil(x - 1.3),
+          last = Math.floor(x + 1.3);
+        let best = 0;
+        for (let i = Math.max(0, first); i <= last && i < signal.length; i++)
+          best = Math.max(best, signal[i] * (1 - Math.abs(i - x) * 0.25));
+        return best;
+      },
+    };
+  }
   function novelty(analysis, options) {
     const frames = analysis.frames,
       low = +options.freqLow || 0,
@@ -138,26 +217,19 @@
         ),
         best = score.map((row) => Math.max(...row)),
         top = best.indexOf(Math.max(...best));
-      if (best[top] > best[phase] * 1.08) phase = top;
+      // Off-beat bass is common and is not a moved beat, so half a beat needs clear proof; going home is easy.
+      if (best[top] > best[phase] * (top === 0 ? 1 : top === 2 ? 1.28 : 1.1)) phase = top;
       phases.set(first + i, PHASES[phase]);
       lags.set(first + i, SHIFTS[score[phase].indexOf(best[phase])]);
     }
     return { phases, lags };
   }
   function evidence(chart, analysis, options, policy) {
-    const bands = novelty(analysis, options),
+    const exact = exactSignals(analysis, options),
+      { bands, total, at } = exact || coarseSignals(analysis, options),
       hop = analysis.hop || 0.02,
-      centre = (analysis.windowSize || 0) / (2 * (analysis.sampleRate || 44100)),
-      total = bands[0].map((_, i) => bands[0][i] * 0.4 + bands[1][i] * 0.35 + bands[2][i] * 0.25),
-      at = (signal, time) => {
-        const x = (time - centre) / hop,
-          first = Math.ceil(x - 1.3),
-          last = Math.floor(x + 1.3);
-        let best = 0;
-        for (let i = Math.max(0, first); i <= last && i < signal.length; i++)
-          best = Math.max(best, signal[i] * (1 - Math.abs(i - x) * 0.25));
-        return best;
-      },
+      noteModel = modelFor(NOTE_MODEL, policy.level),
+      chordModel = modelFor(CHORD_MODEL, policy.level),
       stop = analysis.duration - 0.12,
       lastBeat = C.timeToBeat(chart, stop),
       firstBeat = Math.max(0, Math.ceil(C.timeToBeat(chart, 0)));
@@ -173,7 +245,17 @@
           const frame = analysis.frames[C.clamp(Math.round(time / hop), 0, analysis.frames.length - 1)],
             [low, mid, high] = bands.map((s) => at(s, time + lag)),
             power = at(total, time + lag) + 0.25 * (detected.get(Math.round(beat * 48)) || 0);
-          return { beat, time, division, low, mid, high, power, db: frame.db ?? -20 };
+          return {
+            beat,
+            time,
+            division,
+            low: Math.min(1.25, low),
+            mid: Math.min(1.25, mid),
+            high: Math.min(1.25, high),
+            power: Math.min(1.5, power),
+            db: frame.db ?? -20,
+            sounds: exact && exact.curves.map((c) => at(c, time + lag)),
+          };
         },
         grid = (division) =>
           Array.from({ length: BAR * division }, (_, i) => slot(b * BAR + i / division, division)).filter(
@@ -190,12 +272,37 @@
           mean(slots.filter((s) => s.beat % 1 === 0.5)),
           mean(slots.filter((s) => s.beat % 1 === 0.25 || s.beat % 1 === 0.75)),
         );
-      if (mean(off(thirds)) > 0.42 && mean(off(thirds)) > straight * 1.45) slots = thirds;
+      if (mean(off(thirds)) > (exact ? 0.12 : 0.42) && mean(off(thirds)) > straight * 1.45) slots = thirds;
       for (const s of slots)
         s.within = +((s.beat - b * BAR - (s.division === 3 ? 0 : phase) + BAR) % BAR).toFixed(6);
       bars.push({ index: b, slots, beatLength, phase, lag });
     }
+    if (exact) judge(bars, noteModel, chordModel);
     return bars;
+  }
+
+  /** How likely a charter plays each slot, and plays it as a double, with the learned weights. */
+  function judge(bars, noteModel, chordModel) {
+    const slots = bars.flatMap((bar) => bar.slots),
+      body = (s) => (s ? s.sounds.slice(2).reduce((a, b) => a + b, 0) / 6 : 0),
+      places = new Map(slots.map((s) => [Math.round(s.beat * 48), s])),
+      far = (s, beats) => body(places.get(Math.round((s.beat + beats) * 48)));
+    for (const s of slots) {
+      const on = Number.isInteger(s.within) ? 1 : 0,
+        half = +(s.within % 1).toFixed(4) === 0.5 ? 1 : 0,
+        between = s.division === 8 && !Number.isInteger(+(s.within * 4).toFixed(4)) ? 1 : 0,
+        facts = [
+          ...s.sounds,
+          on,
+          half,
+          1,
+          Math.max(far(s, -0.25), far(s, 0.25)),
+          (far(s, -BAR) + far(s, BAR)) / 2,
+        ],
+        value = facts.reduce((sum, x, k) => sum + x * noteModel[k], 0) - between * 2.2;
+      s.likely = 1 / (1 + Math.exp(-value));
+      s.accent = [...s.sounds, on, half].reduce((sum, x, k) => sum + x * chordModel[k], 0);
+    }
   }
 
   /* ---- 2. Budgets and repeats ---- */
@@ -220,6 +327,14 @@
       bar.intensity =
         C.clamp(energy / loud, 0.1, 1) * 0.5 + C.clamp(level(bar.energy), 0, 1) * 0.2 + bar.activity * 0.3;
       bar.factor = 0.3 + bar.intensity;
+    }
+    // With learned likelihoods, a bar holds about as many notes as charters would find in it.
+    if (heard.some((b) => b.slots[0]?.likely !== undefined)) {
+      for (const bar of heard) bar.expected = bar.slots.reduce((s, x) => s + x.likely, 0);
+      const average = (key) => heard.reduce((s, b) => s + b[key], 0) / heard.length || 1,
+        expected = average('expected'),
+        factor = average('factor');
+      for (const bar of heard) bar.factor = (bar.factor / factor) * 0.3 + (bar.expected / expected) * 0.7;
     }
     const mean = heard.reduce((s, b) => s + b.factor, 0) / (heard.length || 1);
     for (const bar of heard)
@@ -323,15 +438,27 @@
               onBeat = Number.isInteger(within),
               half = Number.isInteger(+(within * 2).toFixed(6)),
               around = Math.max(bar.slots[i - 1]?.power || 0, bar.slots[i + 1]?.power || 0);
-            let score = slot.power + 0.2 * Math.max(0, slot.power - around);
-            score += within === 0 ? 0.22 : onBeat ? 0.16 : half ? 0.08 : 0;
-            if (pulse && Number.isInteger(+(within * pulse).toFixed(6))) score += 0.26;
-            if (repeated.has(Math.round(within * 48))) score += 0.45 * bar.similarity;
+            let score;
+            if (slot.likely === undefined) {
+              score = slot.power + 0.2 * Math.max(0, slot.power - around);
+              score += within === 0 ? 0.22 : onBeat ? 0.16 : half ? 0.08 : 0;
+              if (pulse && Number.isInteger(+(within * pulse).toFixed(6))) score += 0.26;
+            } else {
+              // The learned likelihood already knows about the beat; a steady pulse needs less help.
+              score = floor + 0.02 + slot.likely * 0.9;
+              if (pulse && Number.isInteger(+(within * pulse).toFixed(6))) score += 0.1;
+              if (slot.power < 0.05) score -= 0.3;
+            }
+            if (repeated.has(Math.round(within * 48)))
+              score += (slot.likely === undefined ? 0.45 : 0.3) * bar.similarity;
             if (style === '跳拍') score += onBeat && within !== 0 ? -0.3 : half ? 0.25 : 0;
             if (slot.db < -48) score = 0;
             return { slot, score: score + random() * 0.03 };
           })
-          .filter((x) => x.slot.power > floor * 0.42 && x.score > floor)
+          .filter(
+            (x) =>
+              x.slot.power > (x.slot.likely === undefined ? floor * 0.42 : floor * 0.1) && x.score > floor,
+          )
           .sort((a, b) => b.score - a.score),
         chordy = style === '双押海' ? 0.85 : 1,
         count = Math.max(1, Math.round(bar.budget * chordy)),
@@ -362,23 +489,28 @@
           .sort((a, b) => rank(b) - rank(a))
           .slice(0, count);
       },
+      joined = level >= 11,
       phrases = new Map();
     groups.forEach((g, i) => {
       g.next = groups[i + 1]?.slot || null;
+      g.room = Math.min(
+        g.next ? g.next.time - g.slot.time : 1,
+        i ? g.slot.time - groups[i - 1].slot.time : 1,
+      );
       const key = Math.floor(g.bar.index / 2);
       phrases.has(key) ? phrases.get(key).push(g) : phrases.set(key, [g]);
     });
-    const chordStyle = { 双押海: 1.9, 复合: 1.25, 协调: 1.1, 交互: 0.45, 滑键: 0.3, 纵连: 0.7, 锁手: 0.5 },
-      holdStyle = { 锁手: 2, 复合: 1.15, 纵连: 0.6, 双押海: 0.8 };
+    const chordStyle = { 双押海: 1.6, 复合: 1.2, 协调: 1.2, 交互: 0.7, 滑键: 0.75, 纵连: 0.85, 锁手: 0.75, 散点: 0.85 },
+      holdStyle = { 锁手: 2.6, 复合: 1, 纵连: 0.7, 双押海: 0.7, 协调: 1.4, 滑键: 0.7 }; // prettier-ignore
     for (const list of phrases.values()) {
       const style = list[0].bar.style,
         intensity = list[0].bar.intensity || 0.5,
         accent = (g) =>
-          g.slot.low * 0.7 +
-          g.slot.high * 0.45 +
-          g.slot.mid * 0.2 +
-          (g.slot.within % 1 === 0 ? 0.25 : 0) +
-          (g.slot.within === 0 ? 0.15 : 0);
+          (g.slot.accent ??
+            g.slot.low * 0.7 + g.slot.high * 0.45 + g.slot.mid * 0.2 + (g.slot.within % 1 === 0 ? 0.25 : 0)) +
+          (g.slot.within === 0 ? 0.15 : 0) -
+          // Players dislike a double squeezed into a fast run.
+          (g.room < 0.11 ? 0.9 : g.room < 0.14 ? 0.35 : 0);
       let chords = policy.chordRate * (chordStyle[style] ?? 1) * (0.55 + intensity * 0.65);
       if (style === '双押海' && level >= 7) chords = Math.max(chords, 0.3);
       for (const g of share(list, Math.min(0.95, chords), accent)) g.size = 2;
@@ -408,9 +540,12 @@
       }
       const holds = share(
         list.filter(
-          (g) => g.carried > 0 && (!g.next || (g.next.beat - g.slot.beat - 0.25) * g.bar.beatLength > 0.115),
+          (g) =>
+            g.carried > 0 &&
+            (!g.next ||
+              (g.next.beat - g.slot.beat - (joined ? 0 : 0.25)) * g.bar.beatLength > (joined ? 0.17 : 0.115)),
         ),
-        0.6 * (holdStyle[style] ?? 1),
+        1.25 * policy.holdRate * (1 + policy.chordRate) * (holdStyle[style] ?? 1),
         (g) => g.sustain,
       );
       for (const g of holds) {
@@ -418,7 +553,13 @@
           until = g.next ? g.next.beat - g.slot.beat : g.carried,
           quarter = (x) => Math.floor(x * 4 + 1e-6) / 4,
           // Charters release half a beat before the next note. Only 锁手 holds one hand through notes.
-          alone = until > 0.75 ? quarter(until - (until * beat < 0.45 ? 0.25 : 0.5)) : quarter(until - 0.25),
+          // From level 11 on, a short hold lasts until the other hand plays the next note.
+          alone =
+            joined && until <= 1 && until * beat < 0.45
+              ? until
+              : until > 0.75
+                ? quarter(until - (until * beat < 0.45 ? 0.25 : 0.5))
+                : quarter(until - 0.25),
           through = style === '锁手' && level >= 9 && (until <= 1 || level >= 13) ? 2.5 : 0;
         g.length = Math.min(g.carried, Math.max(alone, through));
         if (g.length * beat < 0.115) g.length = 0;
@@ -437,7 +578,14 @@
   }
 
   /* ---- 6. Lanes ---- */
-  const BEAM = 20;
+  const BEAM = 24,
+    // Two neighbouring lanes under one hand: about 30 % of all doubles in featured charts.
+    CLOSE = [
+      [0, 1],
+      [1, 2],
+      [3, 4],
+      [4, 5],
+    ];
   function assign(chart, groups, profiles, policy, level, random) {
     const reference = (profiles || []).reduce(
         (a, b) => (!a || Math.abs(b.level - level) < Math.abs(a.level - level) ? b : a),
@@ -482,17 +630,27 @@
         grown = [];
       for (const state of states) {
         const open = [0, 1].filter((h) => state.free[h] <= slot.time - 0.03),
+          close =
+            // While the other hand holds, two more lanes would make three.
+            size === 2 && level >= 5 && group.room > 0.13 && open.length === 2 ? CLOSE : [],
           choices =
-            size >= 2 && open.length === 2 ? pairs : open.flatMap((h) => HANDS[h].map((lane) => [lane]));
+            size >= 2 && open.length === 2
+              ? [...pairs, ...close]
+              : open.flatMap((h) => HANDS[h].map((lane) => [lane]));
         for (const lanes of choices) {
-          let cost = random() * 0.22;
+          const together = lanes.length === 2 && hand(lanes[0]) === hand(lanes[1]);
+          let cost = random() * (lanes.length === 2 ? 0.7 : 0.3) + (together ? 0.42 : 0);
           for (const lane of lanes) {
             const h = hand(lane),
               wait = Math.max(0.02, slot.time - Math.max(state.at[h], state.free[h] - 0.03)),
               from = state.last[h],
               move = from === null ? 0 : Math.abs(from - lane);
+            if (together && lane === lanes[1]) {
+              cost += (state.count[lane] - Math.min(...state.count)) * 0.012;
+              continue; // one movement for both
+            }
             if (move) {
-              cost += 0.3 * ease * move * Math.pow(0.17 / wait, 1.5);
+              cost += 0.17 * ease * move * Math.pow(0.17 / wait, 1.5);
               if (wait < 0.085) cost += 5;
               else if (wait < 0.12 && move > 1) cost += 2.2;
             } else if (from !== null && wait < 0.24) {
@@ -504,12 +662,22 @@
           }
           const lead = lanes[0],
             last = state.lanes[0];
+          // Alternating goes on across a double in between.
+          if (
+            style === '交互' &&
+            lanes.length === 1 &&
+            state.lanes.length === 2 &&
+            state.single !== undefined
+          )
+            cost += hand(lead) === hand(state.single) ? 0.6 : 0;
           if (lanes.length === 1 && state.lanes.length === 1) {
             const sameHand = hand(lead) === hand(last),
               near = previous ? slot.time - previous.slot.time : 1;
             if (sameHand && lead !== last)
-              cost += (style === '交互' ? 1.3 : 0.45) * Math.min(1.6, 0.2 / near);
-            if (style === '交互' && sameHand) cost += 0.7;
+              cost += (style === '交互' ? 0.5 : near < 0.105 ? 0.4 : 0.04) * Math.min(1.6, 0.2 / near);
+            if (style === '交互' && sameHand) cost += 0.95;
+            // Rolling over neighbouring lanes with one hand is as common as alternating.
+            else if (sameHand && Math.abs(lead - last) === 1 && near > 0.1) cost -= 0.2;
             if (style === '滑键') {
               const step = (RING.indexOf(lead) - RING.indexOf(last) + 6) % 6;
               cost += step === (direction + 6) % 6 ? -1.7 : step === 1 || step === 5 ? -0.3 : 0.5;
@@ -522,9 +690,10 @@
             // Brighter sound: move up. Darker sound: move down.
             if (Math.abs(rise) > 0.08) cost += 0.45 * Math.sign(rise) * Math.sign(row(lead) - row(last));
           } else if (lanes.length === 2) {
-            const shape = Math.abs(row(lanes[0]) - row(lanes[1]));
-            cost += shape * (style === '协调' || style === '双押海' ? 0.25 : 0.1);
-            if (state.lanes.length === 2 && lanes.every((l) => state.lanes.includes(l))) cost += 0.45;
+            // Charters use all shapes about equally often, so only the same double again costs extra.
+            const shape = together ? 0 : Math.abs(row(lanes[0]) - row(lanes[1]));
+            if (style === '协调') cost += shape * 0.2;
+            if (state.double?.every((l) => lanes.includes(l))) cost += 0.5;
           }
           if (motif) {
             const same = lanes.filter((l) => motif.includes(l)).length;
@@ -533,8 +702,9 @@
           // Holds: one hand may hold on while the other plays; both only when nothing follows.
           const holds = lanes.map((lane, i) => {
             if (end === null) return null;
+            if (together && end > nextTime + 1e-6) return null;
             const other = 1 - hand(lane),
-              otherBusy = lanes.length === 1 ? state.free[other] > slot.time : i > 0;
+              otherBusy = lanes.length === 1 || together ? state.free[other] > slot.time : i > 0;
             if (end > nextTime - 0.06 && otherBusy) return null;
             return slot.beat + group.length;
           });
@@ -545,6 +715,8 @@
             free: state.free.slice(),
             lanes,
             before: state.lanes,
+            double: lanes.length === 2 ? lanes : state.double,
+            single: lanes.length === 1 ? lead : state.single,
             count: state.count.slice(),
             path: { group, lanes, holds, parent: state.path },
           };

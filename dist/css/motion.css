@@ -1,0 +1,163 @@
+/* Opening and closing. The closing half needs a browser with `allow-discrete` (Chrome / WebView 117,
+   Safari 18); older ones simply close at once. Loaded last. */
+:root {
+  --move: 0.26s cubic-bezier(0.22, 0.8, 0.3, 1);
+  --leave: 0.18s ease-in;
+  interpolate-size: allow-keywords;
+}
+dialog#modal,
+dialog#modal::backdrop {
+  opacity: 0;
+  transition:
+    opacity var(--leave),
+    transform var(--leave),
+    overlay 0.18s allow-discrete,
+    display 0.18s allow-discrete;
+}
+dialog#modal {
+  transform: translateY(10px) scale(0.985);
+}
+dialog#modal:not([open]) {
+  pointer-events: none;
+}
+dialog#modal[open],
+dialog#modal[open]::backdrop {
+  opacity: 1;
+  transform: none;
+  transition-duration: 0.26s;
+  transition-timing-function: cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+@starting-style {
+  dialog#modal[open],
+  dialog#modal[open]::backdrop {
+    opacity: 0;
+  }
+  dialog#modal[open] {
+    transform: translateY(14px) scale(0.98);
+  }
+}
+/* On a phone a dialog fills the screen, so it comes up from the bottom. */
+html[data-device='phone'] dialog#modal {
+  transform: translateY(48px);
+}
+html[data-device='phone'] dialog#modal[open] {
+  transform: none;
+}
+@starting-style {
+  html[data-device='phone'] dialog#modal[open] {
+    transform: translateY(64px);
+  }
+}
+
+/* Folding sections */
+details::details-content {
+  height: 0;
+  opacity: 0;
+  overflow: clip;
+  transition:
+    height var(--move),
+    opacity 0.2s,
+    content-visibility 0.26s allow-discrete;
+}
+details[open]::details-content {
+  height: auto;
+  opacity: 1;
+}
+/* The desktop menu floats over the page: only faded, its box must not be clipped. */
+.more-menu::details-content {
+  height: auto;
+  overflow: visible;
+}
+
+/* The account page, background tasks */
+#accountPage,
+.task-panel {
+  transition:
+    opacity 0.2s,
+    transform var(--move),
+    display 0.2s allow-discrete;
+}
+#accountPage[hidden],
+.task-panel[hidden] {
+  opacity: 0;
+  transform: translateY(16px);
+}
+@starting-style {
+  #accountPage:not([hidden]),
+  .task-panel:not([hidden]) {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+}
+
+/* Phone and tablet: pages, tool rows, tabs */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes page-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+}
+@keyframes page-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+html[data-device='phone'][data-page='library'] .sidebar {
+  animation: page-in-left 0.24s ease-out;
+}
+html[data-device='phone'][data-page='tools'] .tools-panel {
+  animation: page-in-right 0.24s ease-out;
+}
+/* Only faded: the canvases inside are measured while the page appears. */
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+html[data-device='phone'][data-page='editor'] .workspace,
+html[data-device='phone'][data-page='editor'] .transport-dock {
+  animation: appear 0.22s ease-out;
+}
+html[data-device='phone'].edit-more .selection-toolbar,
+html[data-device='phone'].edit-more .editor-view-controls,
+html[data-device='phone'].edit-more .touch-navigation,
+html[data-device='phone'].edit-more .show-editor-controls:not([hidden]),
+html[data-device='phone'].has-selection .selection-toolbar {
+  animation: page-in 0.2s ease-out;
+}
+html[data-device='tablet'] .sidebar {
+  transition:
+    transform var(--move),
+    visibility 0.26s;
+}
+html:is([data-device='phone'], [data-device='tablet'])
+  :is(button, .button-link, summary):active:not(:disabled) {
+  transform: scale(0.97);
+}
+html:is([data-device='phone'], [data-device='tablet']) :is(button, summary) {
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    transform 0.12s;
+}
+.settings-pages > .web-setting-group:not([hidden]),
+#accountContent > * {
+  animation: page-in 0.2s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

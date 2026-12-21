@@ -40,20 +40,24 @@ function songEntries(item, charts = item.charts, folder = '', format = 'zip') {
       files.push({ name: folder + name, data: value.data });
   return files;
 }
-function exportModal() {
+/* chosen: the songs ticked in 整理歌曲. Without them the dialog offers the current song. */
+function exportModal(chosen) {
   if (!mutationAllowed()) return;
   DCProject.sync(session);
+  chosen = Array.isArray(chosen) && chosen.length ? chosen : null;
   openModal(
     header('导出谱面包') +
-      `<div class="modal-content"><p class="modal-copy">ZIP 是本网页的通用格式，保留假键与 MCZ 原有的谱面 / 音乐 / 背景结构。MCZ 供 Malody 使用；TXT 供舞立方机台使用。</p><form id="packageExportForm"><div class="two-fields"><label class="field">格式<select id="exportFormat"><option value="zip">① ZIP · 网页原生格式（默认）</option><option value="mcz">② MCZ · Malody 格式</option><option value="txt">③ TXT · 舞立方机台包</option></select></label><label class="field">导出范围<select id="exportScope"><option value="song">当前歌曲 · 全部难度</option><option value="chart">当前难度</option><option value="library">歌曲库 · 全部歌曲</option></select></label></div><label class="check-line" id="txtMergeLabel"><input id="txtMerge" type="checkbox" checked> 合并同类项：同起同止的双押 / 多押显示黄键</label><p id="txtExportInfo" class="field-hint" hidden>TXT 按基准 BPM 折算实际时刻：经典保留 2 位小数，秀谱最多 8 位，滑条续段保持相邻。所有 TXT 一次打包并附带回读 JSON；JSON 不上传至机台。TXT 不含音频与背景，秀谱 SV 默认关闭。</p><div id="showSVOptions" class="notice" hidden><p>舞立方官方秀谱不支持变速。TXT 默认不导出秀谱 SV；需要保留完整 effect 请保存 ZIP。</p><label class="check-line"><input id="forceShowSV" type="checkbox"> 我已了解官方不支持秀谱变速，仍强制输出秀谱 -sv.txt</label></div><p id="multiPressHint" class="field-hint" hidden>提示：本次导出含 3 押或更多同时按键且等级不为 0 的谱面。玩家常用 0 级标识娱乐 / 整活 / 多押谱，请自行确认定级。</p><div id="mczShowWarning" class="notice" hidden><p>当前范围含秀谱。MCZ仅保留外框普通单点/长条及可表达的时间和SV，内框、滑条及旋转会被舍弃；原始数据备份不保证经Malody重存保留。</p><label><input id="acceptShowLoss" type="checkbox"> 我了解并接受经典六键投影损失</label></div><div id="mczFakeWarning" class="notice" hidden><p>当前范围包含假键（0 长度长条）。Malody 不支持这种写法，打开后再保存会覆盖假键配置。</p><label><input id="acceptFakeLoss" type="checkbox"> 我已了解，仍继续导出 MCZ</label></div><div class="modal-actions"><button type="submit" class="primary">准备一个下载包</button></div></form><div class="button-row"><button id="backupWorkspaceJSON">导出编辑状态 JSON（不含媒体）</button></div></div>`,
+      `<div class="modal-content"><p class="modal-copy">ZIP 是本网页的通用格式，保留假键与 MCZ 原有的谱面 / 音乐 / 背景结构。MCZ 供 Malody 使用；TXT 供舞立方机台使用。</p><form id="packageExportForm"><div class="two-fields"><label class="field">格式<select id="exportFormat"><option value="zip">① ZIP · 网页原生格式（默认）</option><option value="mcz">② MCZ · Malody 格式</option><option value="txt">③ TXT · 舞立方机台包</option></select></label><label class="field">导出范围<select id="exportScope">${chosen ? `<option value="chosen">已选的 ${chosen.length} 首歌曲</option>` : ''}<option value="song">当前歌曲 · 全部难度</option><option value="chart">当前难度</option><option value="library">歌曲库 · 全部歌曲</option></select></label></div><label class="check-line" id="txtMergeLabel"><input id="txtMerge" type="checkbox" checked> 合并同类项：同起同止的双押 / 多押显示黄键</label><p id="txtExportInfo" class="field-hint" hidden>TXT 按基准 BPM 折算实际时刻：经典保留 2 位小数，秀谱最多 8 位，滑条续段保持相邻。所有 TXT 一次打包并附带回读 JSON；JSON 不上传至机台。TXT 不含音频与背景，秀谱 SV 默认关闭。</p><div id="showSVOptions" class="notice" hidden><p>舞立方官方秀谱不支持变速。TXT 默认不导出秀谱 SV；需要保留完整 effect 请保存 ZIP。</p><label class="check-line"><input id="forceShowSV" type="checkbox"> 我已了解官方不支持秀谱变速，仍强制输出秀谱 -sv.txt</label></div><p id="multiPressHint" class="field-hint" hidden>提示：本次导出含 3 押或更多同时按键且等级不为 0 的谱面。玩家常用 0 级标识娱乐 / 整活 / 多押谱，请自行确认定级。</p><div id="mczShowWarning" class="notice" hidden><p>当前范围含秀谱。MCZ仅保留外框普通单点/长条及可表达的时间和SV，内框、滑条及旋转会被舍弃；原始数据备份不保证经Malody重存保留。</p><label><input id="acceptShowLoss" type="checkbox"> 我了解并接受经典六键投影损失</label></div><div id="mczFakeWarning" class="notice" hidden><p>当前范围包含假键（0 长度长条）。Malody 不支持这种写法，打开后再保存会覆盖假键配置。</p><label><input id="acceptFakeLoss" type="checkbox"> 我已了解，仍继续导出 MCZ</label></div><div class="modal-actions"><button type="submit" class="primary">准备一个下载包</button></div></form><div class="button-row"><button id="backupWorkspaceJSON">导出编辑状态 JSON（不含媒体）</button></div></div>`,
   );
   $('exportFormat').value = settings().exportFormat || 'zip';
   function selected() {
-    return $('exportScope').value === 'library'
-      ? session.songs
-      : $('exportScope').value === 'chart'
-        ? [{ ...activeSong(), charts: [chart()] }]
-        : [activeSong()];
+    return $('exportScope').value === 'chosen'
+      ? chosen
+      : $('exportScope').value === 'library'
+        ? session.songs
+        : $('exportScope').value === 'chart'
+          ? [{ ...activeSong(), charts: [chart()] }]
+          : [activeSong()];
   }
   function update() {
     const format = $('exportFormat').value;
@@ -122,10 +126,7 @@ function exportModal() {
             const prefix = DCProject.fileName(item.song.title) + '-' + item.id.slice(0, 6) + '/';
             files.push(...txtEntries(item).map((f) => ({ ...f, name: prefix + f.name })));
           }
-        download(
-          C.zipStore(files),
-          (scope === 'library' ? '歌曲库' : safeName()) + '-' + time + '-txtpack.zip',
-        );
+        download(C.zipStore(files), packName(list, scope) + '-' + time + '-txtpack.zip');
       } else {
         if (list.length === 1) files.push(...songEntries(list[0], list[0].charts, '', format));
         else {
@@ -133,17 +134,14 @@ function exportModal() {
           for (const item of list) {
             const folder = DCProject.fileName(item.song.title) + '-' + item.id.slice(0, 6) + '/';
             files.push(...songEntries(item, item.charts, folder, format));
-            manifest.songs.push({ folder, song: item.song });
+            manifest.songs.push({ folder, song: item.song, group: groupName(item.groupId) || undefined });
           }
           files.push({
             name: 'dc-library.json',
             data: new TextEncoder().encode(JSON.stringify(manifest, null, 2)),
           });
         }
-        download(
-          C.zipStore(files),
-          (scope === 'library' ? '歌曲库' : safeName()) + '-' + time + '.' + format,
-        );
+        download(C.zipStore(files), packName(list, scope) + '-' + time + '.' + format);
       }
       settings().exportFormat = format;
       save();
@@ -160,6 +158,11 @@ function exportModal() {
       'application/json',
     );
   };
+}
+function packName(list, scope) {
+  if (scope === 'library') return '歌曲库';
+  if (list.length === 1) return DCProject.fileName(list[0].song.title);
+  return `歌曲${list.length}首`;
 }
 function text(data) {
   return new TextDecoder().decode(data);
@@ -214,7 +217,8 @@ async function bundleFromFiles(files, title) {
       const subset = files
         .filter((f) => f.name.startsWith(item.folder))
         .map((f) => ({ ...f, name: f.name.slice(item.folder.length) }));
-      out.push(...(await bundleFromFiles(subset, item.song.title)));
+      for (const bundle of await bundleFromFiles(subset, item.song.title))
+        out.push({ ...bundle, group: String(item.group || '') });
     }
     return out;
   }
@@ -238,7 +242,8 @@ async function bundleFromFiles(files, title) {
         const subset = files
           .filter((f) => f.name.startsWith(item.folder))
           .map((f) => ({ ...f, name: f.name.slice(item.folder.length) }));
-        out.push(...(await bundleFromFiles(subset, item.song.title)));
+        for (const bundle of await bundleFromFiles(subset, item.song.title))
+          out.push({ ...bundle, group: String(item.group || '') });
       }
       return out;
     }
@@ -305,7 +310,8 @@ async function bundleFromFiles(files, title) {
   }
   throw Error('ZIP 内没有 MC 谱面或 TXT 谱面');
 }
-async function handleImports(fileList) {
+/* groupId: the group for songs that do not bring their own. */
+async function handleImports(fileList, groupId = '') {
   if (!mutationAllowed()) return;
   pause();
   cancelAnalysis();
@@ -369,7 +375,13 @@ async function handleImports(fileList) {
           if (data.format === 'dc-studio-2' || data.format === 'dc-studio-3') {
             const next = validateSession(data);
             for (const item of next.songs)
-              bundles.push({ song: item.song, charts: item.charts, files: [], missingAssets: true });
+              bundles.push({
+                song: item.song,
+                charts: item.charts,
+                files: [],
+                missingAssets: true,
+                group: next.library.groups.find((g) => g.id === item.groupId)?.name,
+              });
           } else if (data.format === 'dc-show-chart-2') {
             const ch = DCShow.carrier(data);
             bundles.push({
@@ -410,6 +422,7 @@ async function handleImports(fileList) {
       assetPrefix: prefix,
       expanded: true,
       chartExpanded: {},
+      groupId: bundle.group ? groupFor(bundle.group) : groupId,
     });
     nativeDirty.add(id);
   }
@@ -442,7 +455,7 @@ $('addSongsBtn').onclick = () => {
 $('importBtn').onclick = () => {
   if (mutationAllowed()) $('chartFile').click();
 };
-$('exportBtn').onclick = exportModal;
+$('exportBtn').onclick = () => exportModal();
 $('chartFile').onchange = (e) => {
   const files = [...e.target.files];
   e.target.value = '';

@@ -1,6 +1,6 @@
 /* Audio feature extraction runs outside the UI thread. No upload or remote model. */
 'use strict';
-importScripts('timing.js?v=6.4.0');
+importScripts('timing.js?v=6.5.0');
 let paused = false,
   cancelled = false;
 onmessage = (e) => {
@@ -129,7 +129,7 @@ async function analyze({ samples, sampleRate, bpm }) {
     if (f % 96 === 0) {
       postMessage({
         type: 'progress',
-        value: Math.round((f / count) * 85),
+        value: Math.round((f / count) * 60),
         detail: `频谱与鼓点 · ${Math.round(start / sampleRate)} / ${Math.round(audio.length / sampleRate)} 秒`,
       });
       await checkpoint();
@@ -164,6 +164,12 @@ async function analyze({ samples, sampleRate, bpm }) {
         onsetTimes.push({ time: t, strength: frames[i].onset });
     }
   }
+  // Exact starts of notes: eight bands every ~6 ms, far finer than the frames used for loudness above.
+  const novelty = DCTiming.normalise(
+    await DCTiming.novelty(audio, sampleRate, checkpoint, (value) =>
+      postMessage({ type: 'progress', value: 60 + Math.round(value * 27), detail: '逐音起音 · 八个频段' }),
+    ),
+  );
   postMessage({ type: 'progress', value: 88, detail: '比较能量、频谱与重复段落…' });
   await checkpoint();
   const duration = audio.length / sampleRate,
@@ -251,7 +257,7 @@ async function analyze({ samples, sampleRate, bpm }) {
   postMessage({
     type: 'done',
     analysis: {
-      version: 3,
+      version: 4,
       windowSize: n,
       frequencyBounds,
       duration,
@@ -260,6 +266,7 @@ async function analyze({ samples, sampleRate, bpm }) {
       bandCenters,
       frames,
       onsetTimes,
+      novelty,
       sections,
       rmsMean: rmsTotal / frames.length,
     },

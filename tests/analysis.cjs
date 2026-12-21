@@ -53,7 +53,8 @@ context.onmessage({ data: { type: 'analyze', samples: audio.buffer, sampleRate, 
 done
   .then((a) => {
     assert(resumed);
-    assert.equal(a.version, 3);
+    assert.equal(a.version, 4);
+    assert(a.novelty.bands.length === 8 && a.novelty.hop < 0.012, 'exact note starts');
     assert(a.frequencyBounds.min < a.frequencyBounds.max && a.frequencyBounds.max <= sampleRate / 2);
     assert(a.frames.every((f) => f.bandFlux.length === 24));
     assert(Math.abs(a.duration - duration) < 0.001);

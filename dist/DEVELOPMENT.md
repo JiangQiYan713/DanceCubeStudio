@@ -17,18 +17,20 @@
 | show.js / show-editor.js | 秀谱规范、TXT / ZIP、12 / 18 轨编辑、滑条堆叠与降级备份 |
 | play-core.js / play-lab.js / play-results.js | 经典 6K 试玩判定、点击区与滑动区、理论最高完成度、全屏加载、结果图与明细 |
 | units.js | 固定 0.2 秒物量索引，实时 Combo、总物量及大整数 |
-| beat-sound.js | 四种本地音效、上传起音分析、Web Audio 定时与取消 |
+| beat-sound.js | 14 种本地音效、上传起音分析、Web Audio 定时与取消 |
 | analysis-worker.js / timing.js | FFT、RMS、频带、频谱通量、BPM / 相位及分段估计 |
 | rhythm.js | 网格采音、预览索引与预加载桶 |
-| charting.js | 自动写谱引擎，作者 Claude，设计见 docs/AUTO-CHARTING.md |
+| charting.js / realign.js | 自动写谱引擎；对线（换 BPMList 后按发声时刻吸附拍线）。作者 Claude，设计见 docs/AUTO-CHARTING.md |
 | formats.js | MC2TXT 折算、合并同类、TXT / SV 反向映射与回读清单 |
 | skin.js / mui.js | 图集、UIS 支持子集、MUI 类型表单、末尾注释 |
 | preview-shared.js / preview-assets.js / preview-calibration.js | 内外圈共用几何、运动、特效、贴图与前缘对齐 |
 | show-preview.js | 内圈、滑条、外框旋转与经典皮肤的联合渲染 |
-| settings-core.js / web-settings.js | 设置规范、条件校验、独立媒体与配置迁移 |
+| settings-core.js / web-settings.js | 设置规范、主题表、条件校验、独立媒体与配置迁移 |
+| cursors.js | 本地光标库：裁边、按类别派生、绘制、导入导出与设置页 |
 | account-core.js / account-store.js | 固定官方来源与媒体白名单；本机多账号存储 |
 | account.js | 账号切换与请求、商店、背包与入库 |
-| account-page.js / account-login.js / account-scan.js / account-records.js | 账号页框架与账号选择、登录流程、机台扫码、成绩 / 订单 / 战队卡片 |
+| account-page.js / account-login.js / account-scan.js / account-records.js | 账号页框架与账号选择、登录流程、机台扫码、游玩记录 / 最佳成绩 / 订单 / 战队卡片 |
+| account-feedback.js | 歌曲详情中的官方评分与评论，只读；HTML 先转成纯文字再显示 |
 | vendor/jsQR.js | 第三方二维码识别（Apache-2.0），打开扫码时才加载 |
 | account-profile.js / account-resources.js / account-people.js | 资料设置、道具图、玩家只读入口 |
 | recipes.js / recipes-ui.js | 配方格式、原子插入与本机模板库 |
@@ -39,7 +41,7 @@
 
 ## 工作台脚本与三套布局
 
-`dist/app/` 的文件是普通脚本，共享顶层名称，按 index.html 中的顺序加载：state、ui、storage、history、transport、device、editor-view、preview、display、analysis、library、editor-input、tempo、generator、controls、chart-actions、transfer、documents、labs，最后是 app.js。加载时立即执行的代码不能调用后面文件里的函数，事件处理和 `boot()` 之后没有限制。
+`dist/app/` 的文件是普通脚本，共享顶层名称，按 index.html 中的顺序加载：state、ui、storage、history、transport、device、editor-view、preview、display、analysis、library、song-groups、editor-input、tempo、generator、controls、chart-actions、transfer、documents、labs，最后是 app.js。加载时立即执行的代码不能调用后面文件里的函数，事件处理和 `boot()` 之后没有限制。
 
 布局由 `deviceKind()` 判断，写在 `<html data-device="pc|tablet|phone">`。样式只在对应的 desktop / tablet / phone.css 中改，互不影响。工具按钮、菜单、账号和播放栏在三种布局里位置不同，由 `SLOTS` 表移动同一个元素，不要复制按钮。对话框由 `#modalBody` 滚动；自带底部按钮的长表单（试玩、设置）自己收缩并在内部滚动，按钮因此始终可见。
 
@@ -47,17 +49,21 @@
 
 安卓应用在 `<head>` 之后注入一个脚本并设置 `window.DC_ANDROID`。更轻的默认值（60 FPS、关闭频谱与在线壁纸）由 `DCSettings.forApp` 处理。已安装的旧版应用仍依赖这些约定，不能改：index.html 中有原样的 `<head>`，存在 app.js，`pause()` 与 `flushSave()` 是全局函数，根目录 `VERSION` 有效。
 
+
 ## 会话与资源隔离
 
 ```json
 {
   "format": "dc-studio-3",
-  "songs": [{"id":"…","song":{},"charts":[],"activeChartId":"…","view":{},"assetPrefix":"song-id/","expanded":true,"chartExpanded":{}}],
+  "songs": [{"id":"…","song":{},"charts":[],"activeChartId":"…","view":{},"assetPrefix":"song-id/","expanded":true,"chartExpanded":{},"groupId":""}],
+  "library": {"sort":"added","groups":[{"id":"…","name":"…","open":true}]},
   "activeSongId": "…",
   "settings": {},
   "song": {}, "charts": [], "activeChartId": "…", "view": {}
 }
 ```
+
+分组只有一层，`groupId` 为空表示未分组，指向不存在的分组时由 normalize 清空。多歌曲包的 `dc-library.json` 用可选的 `group` 字段记分组名，旧版本会忽略它。
 
 末尾四项是当前歌曲的兼容别名。切换和序列化前 `DCProject.sync`；读取和历史恢复后 `normalize / activate` 重新建立引用。历史不能只克隆表层。各歌资源独立前缀，导出单歌去掉前缀，多歌曲导出用目录和 `dc-library-1` 清单隔离同名文件。
 
@@ -166,11 +172,13 @@ DCSettings.normalize 只接受有限数值与白名单枚举，颜色支持 #RGB
 
 表单 novalidate，主动 collect 只校验当前启用分支；选填数值为空沿用原值。背景本地 / URL 二选一，非活动主题色、缩放与未用模型不应阻止提交。无效活动字段展开所在 details 并聚焦。不要恢复整表 required 检查。
 
-默认设置从 assets/web-defaults.json 读取后规范化。本地背景 web-background、网页光标 web-cursor 与节拍音 web-beatSound 独立于歌曲。配置 dc-web-settings-1 只导出允许键，mediaRefs 为 name / MIME / size / CRC32；可选 base64 嵌入。导入先校验、准备媒体，再原子持久化并应用，失败回滚原状态 / 媒体；缺失光标回退当前皮肤，缺失音效回退适中并提示，缺失活动本地背景提示补文件。
+默认设置从 assets/web-defaults.json 读取后规范化。本地背景 web-background、本地光标库 web-cursors 与节拍音 web-beatSound 独立于歌曲。配置 dc-web-settings-1 只导出允许键，mediaRefs 为 name / MIME / size / CRC32；可选 base64 嵌入。导入先校验、准备媒体，再原子持久化并应用，失败回滚原状态 / 媒体；缺失光标回退当前皮肤，缺失音效回退适中并提示，缺失活动本地背景提示补文件。
 
 默认网页壁纸由客户端直接加载外部 URL，不携带本地副本；外部网页背景沙箱显示，不注入账号数据。恢复网页默认不清理歌曲、模板、账号；全部重置清空相应 IndexedDB 并退出本机登录。设置 JSON 永不包含凭据。
 
 ## 账号、商店与资源边界
+
+屏幕方向由 `applyScreenDirection()` 处理：安卓应用提供 `window.DCScreen.direction(system|portrait|landscape|landscape-reverse)`，浏览器改用全屏加 `screen.orientation.lock`。
 
 官方 API 固定基址 `https://dancedemo.shenghuayule.com/Dance`。token 仅发往固定 API，不附在外部媒体请求，不放 URL、日志或谱包。`DCAccountStore.Accounts` 使用独立 localStorage（`dc-studio-accounts-v2`，自动接管旧的单账号记录），每个账号的截止取官方有效期与创建后 7 天较早值；过期或 401 / invalid_token 只清除该账号的 token，条目保留以便重新登录。account.js 为每个账号保存一份 `environment()`（当前为 `my`），切换后旧请求的结果作废，不要把账号数据放进共用变量。短信 / 图形码仅在内存。扫码非重叠轮询，关闭取消；第三方站点不伪造微信运行环境或 OAuth 回调。
 
@@ -184,7 +192,7 @@ DCSettings.normalize 只接受有限数值与白名单枚举，颜色支持 #RGB
 
 资料与设置只呈现官方字段；战力曲线预载后绘制时间轴，双荣誉分区。机台参数按 ParamType 选择请求语义，数值允许有限实数，不擅自限范围或为缺失项合成全快照。保存按钮才执行账号写入。道具按官方分类原图展示 / 下载，网页光标预览与真实装备分开。
 
-收藏官谱列表、道具光标兼容与战队设置有已知限制，见 plan.MD。
+收藏列表与战队设置有已知限制，见 plan.MD。
 
 ## 存储、配方和文档
 
@@ -251,4 +259,4 @@ web-settings.js 直接用 DCSettings.effectiveURL 加载外部背景；删除默
 
 ## 作者
 
-JiangQiYan 使用 OpenAI ChatGPT / GPT 完成 6.1.0 及以前的代码。6.2.0 由 Claude（Anthropic）完成：界面重做、app.js 与样式拆分、自动写谱引擎、试玩改进、安卓下载与更新、测试与文档整理。6.3.0 由 Claude 完成：手机制谱页与两栏歌曲页、账号页、多账号、机台扫码、假用户调试模块。
+JiangQiYan 使用 OpenAI ChatGPT / GPT 完成 6.1.0 及以前的代码。6.2.0 由 Claude（Anthropic）完成：界面重做、app.js 与样式拆分、自动写谱引擎、试玩改进、安卓下载与更新、测试与文档整理。6.3.0 由 Claude 完成：手机制谱页与两栏歌曲页、账号页、多账号、机台扫码、假用户调试模块。6.4.0 与 6.5.0 由 Claude 完成：安卓应用自更新、测速与写谱引擎 3.0、对线、歌曲分组、本地光标、主题与账号页重做。

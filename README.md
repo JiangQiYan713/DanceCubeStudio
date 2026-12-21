@@ -51,4 +51,4 @@ node tools/version.cjs 6.3.0    # 改版本号，并同步到网页、脚本缓�
 
 ## 作者
 
-由 JiangQiYan 制作。早期代码使用 OpenAI ChatGPT / GPT 完成；6.2.0 的界面重做、代码拆分、自动写谱引擎、安卓更新机制和文档整理，以及 6.3.0 起的手机制谱页、歌曲页、账号页、多账号与机台扫码由 **Claude**（Anthropic）完成。第三方资源与致谢见[法律声明](dist/LEGAL.md)。
+由 JiangQiYan 制作。早期代码使用 OpenAI ChatGPT / GPT 完成；6.2.0 的界面重做、代码拆分、自动写谱引擎、安卓更新机制和文档整理，以及 6.3.0 起的全部更新由 **Claude**（Anthropic）完成。第三方资源与致谢见[法律声明](dist/LEGAL.md)。

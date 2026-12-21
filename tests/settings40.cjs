@@ -58,7 +58,7 @@ w.HTMLCanvasElement.prototype.getContext = function () {
 };
 w.Image = class {
   set src(value) {
-    Promise.resolve(urls.get(value).arrayBuffer())
+    Promise.resolve(urls.get(value)?.arrayBuffer())
       .then((b) => loadImage(Buffer.from(b)))
       .then((image) => {
         this.image = image;
@@ -69,7 +69,7 @@ w.Image = class {
       .catch(() => this.onerror?.());
   }
 };
-for (const file of ['core', 'units', 'settings-core', 'project', 'beat-sound', 'web-settings'])
+for (const file of ['core', 'units', 'settings-core', 'project', 'beat-sound', 'cursors', 'web-settings'])
   w.eval(fs.readFileSync(path.join(__dirname, '../dist/' + file + '.js'), 'utf8'));
 p = w.DCSettings.normalize({ ...w.DCProject.DEFAULT_SETTINGS });
 const esc = (s) =>
@@ -141,10 +141,10 @@ const $ = (id) => d.getElementById(id),
   try {
     await w.DCWebSettings.init(hooks);
     w.DCWebSettings.open();
-    assert.equal(d.querySelectorAll('.web-setting-group').length, 7);
+    assert.equal(d.querySelectorAll('.web-setting-group').length, 8);
     assert(
       d.querySelectorAll('.web-setting-group:not([hidden])').length === 1 &&
-        d.querySelectorAll('[data-settings-tab]').length === 7,
+        d.querySelectorAll('[data-settings-tab]').length === 8,
       'one category is shown at a time',
     );
     assert(

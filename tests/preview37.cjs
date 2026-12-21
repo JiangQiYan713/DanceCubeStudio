@@ -150,7 +150,7 @@ function ridge(data, w, point, normal) {
     for (const id of ['rate', 'noteSpeed', 'brightness'])
       assert(ui.getElementById(id).closest('.preview-side'));
     const slider = ui.getElementById('noteSpeed');
-    assert.equal(slider.type, 'range');
+    assert.equal(slider.type, 'number', 'exact numbers are typed');
     assert.equal(slider.min, '1');
     assert.equal(slider.max, '12');
     assert(ui.querySelector('#liveSurface #stage'));

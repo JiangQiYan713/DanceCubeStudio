@@ -44,19 +44,16 @@ function renderLibrary() {
           c.notes.filter(C.isFake).length,
         ]),
       ]),
-    ) + session.activeSongId;
+    ) +
+    session.activeSongId +
+    JSON.stringify([session.library, session.songs.map((s) => s.groupId)]);
   if (signature === librarySignature) return;
   librarySignature = signature;
   const current = chart(),
     fakes = (c) => (c.mode === 'show' ? c.showStats.fake : c.notes.filter(C.isFake).length);
   $('songTotal').textContent = session.songs.length;
-  $('songLibrary').innerHTML = session.songs
-    .map((s) => {
-      const selected = s.id === session.activeSongId,
-        cover = songCoverURL(s);
-      return `<button class="song-row ${selected ? 'selected' : ''}" role="option" aria-selected="${selected}" data-song-select="${esc(s.id)}"><span class="song-thumb">${cover ? `<img src="${cover}" alt="" loading="lazy" decoding="async">` : 'DC'}</span><span class="song-row-text"><b data-song-title="${esc(s.id)}">${esc(s.song.title)}</b><small>${s.charts.length} 个难度</small></span></button>`;
-    })
-    .join('');
+  $('songLibrary').innerHTML = songTreeView();
+  $('librarySortBtn').textContent = session.library.sort === 'name' ? 'A–Z' : '先后';
   $('chartList').innerHTML = session.charts
     .map(
       (c) =>
@@ -64,6 +61,7 @@ function renderLibrary() {
     )
     .join('');
   $$('[data-song-select]').forEach((b) => (b.onclick = () => switchSong(b.dataset.songSelect)));
+  $$('[data-song-group]').forEach((b) => (b.onclick = () => toggleGroup(b.dataset.songGroup)));
   $$('[data-chart]').forEach((b) => (b.onclick = () => switchChart(b.dataset.chart)));
   $$('[data-chart-delete]').forEach(
     (b) => (b.onclick = () => deleteLocalModal(session.activeSongId, b.dataset.chartDelete)),
@@ -211,7 +209,7 @@ async function loadChartAssets() {
     analysisCacheId = id;
     try {
       const cached = await dbGet('analysis:' + id);
-      if (cached?.version === 3) {
+      if (cached?.version === 4) {
         if (chart().id !== version) return;
         analysis = cached;
         refreshGridOnsets();

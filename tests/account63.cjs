@@ -27,27 +27,75 @@ function page() {
 
   /* Field names of the official answers, with invented values. */
   const R = w.DCAccountRecords,
-    h = {
-      esc: (s) => String(s).replace(/</g, '&lt;'),
-      artwork: () => '',
-      difficultyTags: (item) => 'slot' + item.MusicLevNew,
+    h = { esc: (s) => String(s).replace(/</g, '&lt;') },
+    play = {
+      MusicID: 1,
+      MusicName: '<b>歌',
+      MusicLev: 104,
+      MusicLevel: 16,
+      PlayerPercent: 9500,
+      PlayerScore: 123000,
+      ComboCount: 5,
+      PlayerPerfect: 90,
+      PlayerMiss: 0,
+      RecordTime: '2026-01-02 03:04:05',
     };
-  const card = R.scoreCards(
-    [
-      {
-        MusicID: 1,
-        MusicName: '<b>歌',
-        MusicLev: 104,
-        PlayerPercent: 9500,
-        PlayerScore: 123000,
-        ComboCount: 5,
-        PlayerMiss: 0,
-      },
-    ],
-    h,
+  const row = R.playRow(play, 0, h);
+  assert(
+    row.includes('95.00%') && row.includes('123,000') && row.includes('大师秀 16') && row.includes('全连'),
   );
-  assert(card.includes('95.00%') && card.includes('123,000') && card.includes('slot104'));
-  assert(card.includes('&lt;b>歌') && card.includes('Miss'));
+  assert(row.includes('&lt;b>歌') && row.includes('Miss') && !row.includes('<img'));
+  assert(
+    R.playRow({ ...play, PicPath: 'https://dancedemo.shenghuayule.com/a.png' }, 0, h).includes('<img'),
+    'custom charts show their cover',
+  );
+  assert(
+    !R.playRow({ ...play, OwnerType: 1, PicPath: 'https://dancedemo.shenghuayule.com/a.png' }, 0, h).includes(
+      '<img',
+    ),
+    'a song sharing its number with a custom chart does not borrow the cover',
+  );
+  assert(R.recentSummary([play, { ...play, PlayerPercent: 8500, PlayerMiss: 2 }]).includes('90.00%'));
+  const [song] = R.songs([
+    {
+      MusicID: 7,
+      Name: '歌',
+      OwnerType: 2,
+      ItemRankList: [
+        { ...play, MusicLev: 13, MusicRanking: 12 },
+        { ...play, MusicLev: 15 },
+      ],
+    },
+  ]);
+  assert.deepEqual(
+    [...song.records].map((r) => r.MusicLev),
+    [15, 13],
+    'hard difficulties first',
+  );
+  const best = R.songCard(song, 0, h);
+  assert(best.includes('传奇 16') && best.includes('专家 16') && best.includes('全国第 12'));
+
+  /* Ratings and comments: numbers are bounded, markup of others becomes plain text. */
+  for (const name of ['account-feedback']) w.eval(read(`dist/${name}.js`));
+  const F = w.DCAccountFeedback;
+  assert.equal(
+    F.plain('<p>好<script>x</script></p><p>谱<img src=x onerror="window.hit=1"><br>面</p>').replace(
+      /\n+/g,
+      '|',
+    ),
+    '好|谱|面',
+  );
+  assert(!w.hit);
+  const rating = F.stat({
+    Score: 4.5,
+    Count: 10,
+    List: [
+      { Score: '5', Percent: 0.75 },
+      { Score: '1', Percent: 9 },
+    ],
+  });
+  assert.equal(rating.share[0][1], 0.75);
+  assert.equal(rating.share[4][1], 1);
   assert.equal(R.SONG_GROUPS.length, 6);
   const order = R.orderCards(
     [{ GoodsName: '歌', Price: 300, AccountItemType: 2, x: { OrderStatusText: '支付成功' } }],

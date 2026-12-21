@@ -113,6 +113,8 @@
       this.perfectTiers = [0, 0];
       this.done = false;
       this.onJudge = null;
+      // Called at once when a press lands on a note; catching the same hold again does not count.
+      this.onStrike = null;
     }
     record(n, grade, extra = {}) {
       if (n.result) return;
@@ -226,11 +228,13 @@
       if (n.end !== null) {
         if (this.pressed[lane]) {
           this.holding[lane] = n;
+          if (!n.activated) this.onStrike?.(n);
           n.activated = true;
         }
         return null;
       }
       const result = tapGrade(time - n.time, this.bounds);
+      if (result.grade !== 'miss') this.onStrike?.(n);
       this.record(n, result.grade, { tier: result.tier, deltaMs: (time - n.time) * 1000, judgedAt: time });
       return n.result;
     }

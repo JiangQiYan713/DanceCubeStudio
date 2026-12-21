@@ -221,12 +221,12 @@ async function until(test, message) {
         $(id).dispatchEvent(new w.Event('input'));
       };
     assert($('playSyncSize').checked && $('playSyncDistance').checked);
-    assert(rows('size').every((e) => e.disabled && e.value === '2'));
-    assert(rows('distance').every((e) => e.disabled && e.value === '0.9'));
+    assert(rows('size').every((e) => e.disabled && e.value === '3'));
+    assert(rows('distance').every((e) => e.disabled && e.value === '1'));
     assert.equal($('playPadFeedback').value, '0');
     input('playAllSize', '3');
     assert(!$('playStart').disabled, 'tap zones may overlap');
-    input('playSlideSize', '3');
+    input('playSlideSize', '4');
     assert($('playStart').disabled);
     assert($('playError').textContent.includes('滑动判定区重叠'));
     input('playSlideSize', '1.6');
@@ -249,7 +249,7 @@ async function until(test, message) {
     assert($('playStart').disabled);
     $('playResetLayout').click();
     assert(!$('playStart').disabled);
-    assert(rows('distance').every((e) => e.value === '0.9'));
+    assert(rows('distance').every((e) => e.value === '1'));
     input('playPadFeedback', '45');
     assert.equal($('playPadFeedbackValue').textContent, '45%');
     $('playSetup').dispatchEvent(new w.Event('submit', { cancelable: true }));
@@ -330,7 +330,7 @@ async function until(test, message) {
     assert(!$('playGame'));
     assert.equal(uiErrors.length, 0, uiErrors.map(String).join(';'));
     console.log(
-      'PASS app global locks/sync, >2 sizes and overlap guard, 0.9 defaults, independent feedback opacity, short-tap Perfect, FC/AP pre-result banners, D/SS/SSS, lazy dual-axis bars, zoom/pan/click/keyboard inspection, bonus CSV and cleanup.',
+      'PASS app global locks/sync, >2 sizes and overlap guard, new zone defaults, independent feedback opacity, short-tap Perfect, FC/AP pre-result banners, D/SS/SSS, lazy dual-axis bars, zoom/pan/click/keyboard inspection, bonus CSV and cleanup.',
     );
   } finally {
     w.DCPlayLab?.active() && doc.getElementById('playQuit')?.click();

@@ -60,7 +60,8 @@ const audio = {
   assert.equal(S.normalize({ unitModel: 'grid' }).unitModel, 'duration');
   assert(!('unitGridFrames' in S.normalize({ unitGridFrames: 28 })));
   assert.deepEqual(plain(B.COUNT_IN), [-8, -7, -6, -5]);
-  assert.equal(B.TYPES.length, 4);
+  assert.equal(B.TYPES.length, 14);
+  assert.equal(new Set(B.TYPES.map(([id]) => id)).size, 14);
   const tones = [];
   for (const [type] of B.TYPES) {
     const sound = await player.prepare({ ...p, type });
@@ -68,7 +69,7 @@ const audio = {
     assert(sound.getChannelData(0).some((x) => x !== 0));
     tones.push(Array.from(sound.getChannelData(0).slice(0, 200)).join(','));
   }
-  assert.equal(new Set(tones).size, 4);
+  assert.equal(new Set(tones).size, B.TYPES.length);
   const custom = buffer(0.25);
   custom.getChannelData(0).fill(0.6, 40, 90);
   near(B.onset(custom), 40);

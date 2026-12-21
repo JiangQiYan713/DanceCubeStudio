@@ -10,11 +10,12 @@
     lineRatio: 0.72,
     follow: true,
     rate: 1,
-    noteSpeed: 8,
+    noteSpeed: 5.6,
     previewSpeedModel: 'flight-3',
     separateSlides: false,
     showUseBackground: false,
-    brightness: 35,
+    brightness: 5,
+    defaultsRevision: 1,
     useBackground: true,
     auto: true,
     volume: 65,
@@ -89,7 +90,19 @@
       ];
       v.activeSongId = v.songs[0].id;
     } else if (v.song && v.charts) sync(v);
+    const ids = new Set();
+    v.library = {
+      sort: v.library?.sort === 'name' ? 'name' : 'added',
+      groups: (Array.isArray(v.library?.groups) ? v.library.groups : [])
+        .filter((g) => g && g.id && !ids.has(String(g.id)) && ids.add(String(g.id)))
+        .map((g) => ({
+          id: String(g.id),
+          name: String(g.name || '未命名分组').slice(0, 40),
+          open: g.open !== false,
+        })),
+    };
     for (const item of v.songs) {
+      item.groupId = ids.has(item.groupId) ? item.groupId : '';
       item.id = String(item.id || C.uid());
       item.song = {
         title: String(item.song?.title || 'Untitled'),
@@ -129,6 +142,12 @@
       previewSpeedModel: 'flight-3',
     };
     delete v.settings.showSpeed;
+    // 6.5.0 lowered both defaults. Values the user picked are kept, the untouched old defaults are not.
+    if (previousSettings.defaultsRevision !== 1) {
+      if (previousSettings.noteSpeed === 8) v.settings.noteSpeed = DEFAULT_SETTINGS.noteSpeed;
+      if (previousSettings.brightness === 35) v.settings.brightness = DEFAULT_SETTINGS.brightness;
+      v.settings.defaultsRevision = 1;
+    }
     if (oldVersion !== 'dc-studio-3') v.settings.zoom = C.clamp((+v.settings.zoom || 100) / 2, 1, 400);
     v.settings.zoom = C.clamp(+v.settings.zoom || 100, 1, 400);
     v.settings.timelineZoom = C.clamp(+v.settings.timelineZoom || 100, 100, 2000);

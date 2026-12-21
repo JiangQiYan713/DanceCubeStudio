@@ -174,7 +174,7 @@ async function until(test, message) {
     assert(!$('hitFx'), 'hit FX has moved into website preferences');
     assert(!$('creator').disabled);
     assert(!doc.querySelector('[data-tool="hold"]').disabled);
-    assert.equal($('noteSpeed').type, 'range');
+    assert.equal($('noteSpeed').type, 'number');
     assert.equal($('noteSpeed').min, '1');
     assert.equal($('noteSpeed').max, '12');
     assert($('noteSpeed').closest('.preview-side'));
@@ -188,7 +188,7 @@ async function until(test, message) {
     $('noteSpeed').value = '8';
     $('noteSpeed').dispatchEvent(new w.Event('input'));
     $('settingsBtn').click();
-    assert.equal(doc.querySelectorAll('.web-setting-group').length, 7);
+    assert.equal(doc.querySelectorAll('.web-setting-group').length, 8);
     assert(doc.querySelector('[data-pref="hitFx"]'));
     assert.equal(doc.querySelectorAll('[data-line]').length, w.DCSettings.LINES.length);
     doc.querySelector('[data-pref="theme"]').value = 'custom';

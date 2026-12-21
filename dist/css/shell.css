@@ -96,10 +96,6 @@ body > .app-shell {
   color: #6bbda6;
   margin-right: 6px;
 }
-#accountBtn {
-  max-width: 170px;
-}
-#accountBtn span,
 .menu-list button span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -130,9 +126,19 @@ body > .app-shell {
   gap: 4px;
 }
 .theme-group button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   font-size: 12px;
   padding: 6px 4px;
   justify-content: center;
+}
+.theme-group i {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
 }
 
 /* Laboratory shortcuts */
@@ -839,6 +845,16 @@ body > .app-shell {
 }
 .volume-controls input {
   width: 80px;
+}
+.volume-controls .beat-delay {
+  gap: 3px;
+  font-size: 11px;
+}
+.volume-controls .beat-delay input {
+  width: 52px;
+  height: 28px;
+  padding: 3px 5px;
+  text-align: right;
 }
 
 /* Background tasks. Never above a dialog, and never above the playtest screen. */

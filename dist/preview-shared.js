@@ -246,7 +246,13 @@
           skin,
         )
       ) &&
-      !(!hold && !hex && !multi && root.DCWebSettings?.drawCursor(c, x, y, sw * head.size, sh * head.size)) &&
+      !(
+        !hex &&
+        root.DCWebSettings?.drawCursor(c, x, y, sw * head.size, sh * head.size, {
+          slot: multi ? 'multi' : 'tap',
+          hold,
+        })
+      ) &&
       !skin?.draw(
         c,
         multi ? cfg.tex4 || 'guangbiaob.png' : cfg.tex || 'guangbiaoa.png',

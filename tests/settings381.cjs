@@ -63,7 +63,7 @@ w.HTMLCanvasElement.prototype.getContext = function () {
 w.Image = class {
   set src(value) {
     if (imageHangs || !value) return;
-    Promise.resolve(urls.get(value).arrayBuffer())
+    Promise.resolve(urls.get(value)?.arrayBuffer())
       .then((b) => loadImage(Buffer.from(b)))
       .then((image) => {
         this.image = image;
@@ -74,7 +74,7 @@ w.Image = class {
       .catch(() => this.onerror?.());
   }
 };
-for (const file of ['core', 'settings-core', 'project', 'web-settings'])
+for (const file of ['core', 'settings-core', 'project', 'cursors', 'web-settings'])
   w.eval(fs.readFileSync(path.join(__dirname, '../dist/' + file + '.js'), 'utf8'));
 p = w.DCSettings.normalize({ ...w.DCProject.DEFAULT_SETTINGS });
 const esc = (s) =>

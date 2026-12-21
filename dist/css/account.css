@@ -1,8 +1,8 @@
 /* Account center: profile, inventory, shop and people search. */
 #accountBtn {
-  max-width: 145px;
+  max-width: 240px;
 }
-#accountBtn span {
+#accountBtn > span:last-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -92,7 +92,7 @@
 }
 .account-metrics {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
   gap: 10px;
   margin: 20px 0;
 }
@@ -374,6 +374,7 @@
   width: 100%;
   max-width: 260px;
   margin: auto;
+  contain: layout;
   filter: drop-shadow(0 5px 12px #0003);
 }
 .song-hex {
@@ -1233,17 +1234,10 @@
   width: 34px;
   height: 34px;
 }
-.account-face img,
-.account-button-face {
+.account-face img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-.account-button-face {
-  width: 24px;
-  height: 24px;
-  flex: none;
-  border-radius: 50%;
 }
 .account-frame {
   flex: 1;
@@ -1451,29 +1445,20 @@
 /* Score, order and team records */
 .score-tools {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
-}
-.score-tools i {
-  flex: 1;
 }
 .score-tools select {
   width: auto;
 }
 .score-tools input {
-  width: 190px;
-}
-html[data-device='phone'] .score-tools {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  flex: 1 1 170px;
+  width: auto;
 }
 html[data-device='phone'] .score-tools > * {
-  width: 100%;
+  flex: 1 1 40%;
   min-height: 42px;
-}
-html[data-device='phone'] .score-tools i {
-  display: none;
 }
 .music-cards {
   margin-top: 10px;
@@ -1483,7 +1468,6 @@ html[data-device='phone'] .score-tools i {
   grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
   gap: 10px;
 }
-.score-card,
 .order-card {
   display: flex;
   align-items: center;
@@ -1494,20 +1478,12 @@ html[data-device='phone'] .score-tools i {
   border-radius: 10px;
   background: var(--panel2);
 }
-.score-card .song-art {
-  flex: 0 0 62px;
-  width: 62px;
-  margin: 0;
-}
-.score-card .song-hex > span {
-  font-size: 22px;
-}
-.score-main,
 .order-card > div {
   flex: 1;
   min-width: 0;
 }
-.score-card h5,
+.play-row h5,
+.best-card h5,
 .order-card h5 {
   margin: 0;
   overflow: hidden;
@@ -1515,12 +1491,291 @@ html[data-device='phone'] .score-tools i {
   white-space: nowrap;
   font-size: 14px;
 }
-.score-card .music-levels {
-  margin: 4px 0;
+/* Records: 最近游玩 as rows, 最佳成绩 as one card per song */
+.play-list,
+.best-list {
+  display: grid;
+  gap: 9px;
 }
-.score-card .source-status {
-  margin: 0;
+.play-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+}
+.best-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  align-items: start;
+}
+.play-row,
+.best-card {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--panel2);
+}
+.play-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+.play-main {
+  flex: 1;
+  min-width: 0;
+}
+.play-main p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 6px;
+}
+.play-main p small,
+.best-card small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.record-hex {
+  --hex: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  flex: none;
+  width: 52px;
+  height: 60px;
+  padding: 2.5px;
+  clip-path: var(--hex);
+  background: var(--tier);
+}
+.record-hex > span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  clip-path: var(--hex);
+  background: color-mix(in srgb, var(--tier) 24%, var(--panel));
+}
+.record-hex b {
+  color: color-mix(in srgb, var(--tier) 72%, var(--text));
+  font-size: 21px;
+}
+.record-hex img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tier-chip {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--tier) 22%, var(--panel));
+  color: color-mix(in srgb, var(--tier) 65%, var(--text));
   font-size: 11px;
+  white-space: nowrap;
+}
+.judge-bar {
+  display: flex;
+  gap: 1px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+}
+.judge-bar i {
+  min-width: 2px;
+}
+.perfect {
+  --judge: #e3b341;
+}
+.great {
+  --judge: #3fb68b;
+}
+.good {
+  --judge: #5b9cf0;
+}
+.miss {
+  --judge: #e5677d;
+}
+.judge-bar i {
+  background: var(--judge);
+}
+.score-judge dt::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 2px;
+  background: var(--judge);
+}
+.score-result em,
+.best-rows em {
+  color: #e3b341;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 650;
+}
+.best-card header {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+}
+.best-card header > div {
+  min-width: 0;
+}
+.best-card .record-hex {
+  width: 42px;
+  height: 48px;
+}
+.best-rows > div {
+  display: grid;
+  grid-template-columns: 82px 62px 1fr auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.best-rows .tier-chip {
+  justify-self: start;
+}
+.best-rows > div > b:nth-child(2) {
+  color: var(--accent);
+}
+.best-rows > div > span + span {
+  text-align: right;
+}
+.best-rows > div > small {
+  grid-column: 2 / -1;
+}
+.best-rows > div > small:empty {
+  display: none;
+}
+.favorite-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: 0 18px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+.favorite-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.favorite-list b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.favorite-list small {
+  color: var(--muted);
+}
+
+/* Ratings and comments of a chart */
+.music-feedback {
+  margin-top: 22px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.rating {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 28px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--panel2);
+}
+.rating-score {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+}
+.rating-score b {
+  font-size: 34px;
+  line-height: 1.1;
+}
+.rating-score small,
+.rating-bars small,
+.rating-bars span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.rating-bars {
+  flex: 1 1 220px;
+}
+.rating-bars > div {
+  display: grid;
+  grid-template-columns: 30px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+}
+.rating-bars i {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--muted) 25%, transparent);
+}
+.rating-bars em {
+  display: block;
+  height: 100%;
+  background: #e3b341;
+}
+.rating-bars small {
+  text-align: right;
+}
+.stars {
+  position: relative;
+  display: inline-block;
+  color: color-mix(in srgb, var(--muted) 45%, transparent);
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.stars i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+  color: #e3b341;
+  font-style: normal;
+}
+.comment {
+  display: flex;
+  gap: 11px;
+  padding: 13px 2px;
+  border-bottom: 1px solid var(--border);
+}
+.comment > div {
+  flex: 1;
+  min-width: 0;
+}
+.comment header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 9px;
+  font-size: 12px;
+}
+.comment header small,
+.comment-reply small {
+  color: var(--muted);
+}
+.comment p {
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.comment .comment-reply {
+  padding: 7px 10px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  background: var(--panel2);
+  font-size: 12px;
+}
+.music-feedback > [data-more] {
+  display: block;
+  margin: 14px auto 0;
 }
 .score-judge {
   display: flex;
@@ -1636,62 +1891,90 @@ html[data-device='pc'] .account-picker-panel {
   font-weight: 400;
   color: var(--muted);
 }
+.account-picker-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 14px 8px;
+  margin-bottom: 14px;
+}
 .account-picker-row {
-  display: flex;
-  margin-bottom: 8px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--panel2);
-}
-.account-picker-row.active {
-  border-color: var(--accent);
-}
-.account-picker-row button {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  position: relative;
+  min-width: 0;
 }
 .account-picker-row > button:first-child {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 11px;
-  min-width: 0;
-  min-height: 60px;
-  text-align: left;
-}
-.account-picker-row > button:first-child > span:nth-child(2) {
-  flex: 1;
-  min-width: 0;
-}
-.account-picker-row .account-face {
-  width: 40px;
-  height: 40px;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 6px 2px;
+  border: 0;
+  background: transparent;
 }
 .account-picker-row b,
 .account-picker-row small {
-  display: block;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-size: 12px;
 }
 .account-picker-row small {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--muted);
+}
+.account-picker-row .account-face {
+  outline: 2px solid transparent;
+  outline-offset: 3px;
+}
+.account-picker-row.active .account-face {
+  outline-color: var(--accent);
+}
+.account-picker-row.expired .account-face {
+  filter: grayscale(1);
+  opacity: 0.65;
+}
+.account-face.empty {
+  border: 2px dashed color-mix(in srgb, var(--accent) 60%, var(--border));
+  background: transparent;
 }
 .account-picker-row .account-remove {
-  width: 44px;
-  font-size: 18px;
+  position: absolute;
+  top: 0;
+  right: 4px;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
   color: var(--muted);
+  line-height: 1;
 }
-.account-add {
+/* The same accounts as a small group, in the entry button and the page's title bar */
+.account-group-faces {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 50px;
-  border-style: dashed;
+  flex: none;
+}
+.account-group-faces .account-face {
+  width: 26px;
+  height: 26px;
+  margin-left: -8px;
+  box-shadow: 0 0 0 2px var(--panel2);
+}
+.account-group-faces .account-face:first-child {
+  z-index: 1;
+  margin-left: 0;
+}
+.account-group-faces .icon {
+  width: 15px;
+  height: 15px;
+}
+.account-group-faces .empty {
+  margin-left: 4px;
+  border-width: 1.5px;
+  box-shadow: none;
+}
+.account-group-faces .more {
+  font-size: 10px;
+  font-weight: 650;
 }
 
 /* Phone: the overview is the home screen (name, machine login, section tiles, figures).

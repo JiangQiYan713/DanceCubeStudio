@@ -7,6 +7,16 @@
       ['electric', '电波'],
       ['dull', '沉闷'],
       ['moderate', '适中'],
+      ['wood', '木鱼'],
+      ['rim', '边击'],
+      ['clap', '拍手'],
+      ['snap', '响指'],
+      ['hat', '踩镲'],
+      ['kick', '底鼓'],
+      ['cowbell', '牛铃'],
+      ['bell', '三角铁'],
+      ['drop', '水滴'],
+      ['pixel', '像素'],
     ],
     COUNT_IN = [-8, -7, -6, -5];
   function events(chart) {
@@ -42,7 +52,49 @@
   function delay(p) {
     return (p.type === 'custom' ? Number(p.delay1Ms) || 0 : 0) + (Number(p.delay2Ms) || 0);
   }
+  /* The percussive sounds: value at t seconds; r(t) is noise that is the same on every device. */
+  const TAU = Math.PI * 2,
+    sine = (hz, t) => Math.sin(TAU * hz * t),
+    fade = (t, seconds) => Math.exp(-t / seconds),
+    VOICES = {
+      wood: [0.12, (t) => (0.8 * sine(820, t) + 0.35 * sine(1390, t) * fade(t, 0.008)) * fade(t, 0.022)],
+      rim: [0.08, (t, r) => 0.75 * sine(1720, t) * fade(t, 0.009) + 0.45 * r * fade(t, 0.004)],
+      // Three hands, a few milliseconds apart; the first one is on the beat.
+      clap: [
+        0.16,
+        (t, r) => r * [0, 0.009, 0.019].reduce((v, d) => v + (t >= d ? fade(t - d, 0.011) : 0), 0) * 0.55,
+      ],
+      snap: [0.11, (t, r) => (0.6 * r + 0.55 * sine(2650, t)) * fade(t, 0.012)],
+      hat: [0.07, (t, r) => 0.8 * r * fade(t, 0.013), true],
+      kick: [0.2, (t) => Math.sin(TAU * (52 * t + 3.1 * (1 - fade(t, 0.028)))) * fade(t, 0.06)],
+      cowbell: [
+        0.2,
+        (t) => (Math.sign(sine(562, t)) * 0.32 + Math.sign(sine(845, t)) * 0.32) * fade(t, 0.045),
+      ],
+      bell: [0.5, (t) => (0.5 * sine(3150, t) + 0.3 * sine(5230, t) + 0.2 * sine(7410, t)) * fade(t, 0.12)],
+      drop: [0.12, (t) => Math.sin(TAU * (620 * t + 5200 * t * t)) * fade(t, 0.03)],
+      pixel: [0.09, (t) => Math.sign(sine(t < 0.03 ? 988 : 1319, t)) * 0.42 * fade(t, 0.035)],
+    };
+  function percussion(ctx, [duration, voice, bright]) {
+    const rate = ctx.sampleRate,
+      buffer = ctx.createBuffer(1, Math.ceil(rate * duration), rate),
+      data = buffer.getChannelData(0);
+    let seed = 7919,
+      last = 0;
+    for (let i = 0; i < data.length; i++) {
+      seed = (seed * 48271) % 2147483647;
+      const white = (seed / 2147483647) * 2 - 1,
+        noise = bright ? (white - last) * 0.7 : white,
+        t = i / rate,
+        // Ends in silence, so that the cut cannot click.
+        tail = Math.min(1, (duration - t) / 0.006);
+      last = white;
+      data[i] = Math.max(-1, Math.min(1, voice(t, noise))) * Math.min(1, t / 0.0006) * tail * 0.75;
+    }
+    return buffer;
+  }
   function builtin(ctx, type) {
+    if (Object.hasOwn(VOICES, type)) return percussion(ctx, VOICES[type]);
     const duration = 0.09,
       buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * duration), ctx.sampleRate),
       data = buffer.getChannelData(0),
@@ -102,7 +154,8 @@
       if (!this.builtins.has(p.type)) this.builtins.set(p.type, builtin(this.audio(), p.type));
       return this.builtins.get(p.type);
     }
-    voice(buffer, when, volume) {
+    /** leadMs: silence at the start of an uploaded file that is skipped. */
+    voice(buffer, when, volume, leadMs = 0) {
       const ctx = this.audio(),
         node = ctx.createBufferSource(),
         gain = ctx.createGain();
@@ -117,7 +170,7 @@
         node.disconnect();
         gain.disconnect();
       };
-      node.start(Math.max(ctx.currentTime, when));
+      node.start(Math.max(ctx.currentTime, when), Math.min(leadMs / 1000, buffer.duration / 2));
       return item;
     }
     async audition(p, record) {
@@ -126,10 +179,11 @@
       const buffer = p.type === 'custom' ? await this.decode(record || this.record) : await this.prepare(p);
       this.voice(buffer, ctx.currentTime + 0.04, p.volume);
     }
-    start(chart, p, { epoch, position, rate, buffer }) {
+    /** times: [{ time }] to click at; without them every beat with a note, after the count-in. */
+    start(chart, p, { epoch, position, rate, buffer, times }) {
       this.stop();
       if (!p.enabled) return;
-      this.queue = events(chart)
+      this.queue = (times || events(chart))
         .filter((e) => e.time >= position - 1e-8)
         .map((e) => ({ ...e, when: epoch + (e.time - position) / rate - delay(p) / 1000 }));
       this.buffer = buffer;

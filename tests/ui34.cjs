@@ -187,6 +187,7 @@ for (const name of [
   'account-people',
   'online-package',
   'account-records',
+  'account-feedback',
   'account-login',
   'account-scan',
   'account-page',
@@ -368,7 +369,7 @@ const openPage = () => {
       'web preview never equips machine cursor',
     );
     assert(doc.querySelector('[data-resource-group=skins]').style.getPropertyValue('--resource-color'));
-    clickTab('scores');
+    clickTab('recent');
     await until(
       () => doc.getElementById('recordRows')?.textContent.includes('同号商品与成绩曲名不同'),
       'shared ID classification',

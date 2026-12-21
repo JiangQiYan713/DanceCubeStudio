@@ -316,7 +316,40 @@
     'Team/GetTeamMemberList': () => ({
       List: users.map((u) => ({ UserID: u.UserID, UserName: u.UserName })),
     }),
-    'User/GetLastPlay': (me) => owned(me).slice(0, 30).map(play),
+    // Every third play is an official song: those have no page in the shop, so no cover either.
+    'User/GetLastPlay': (me) =>
+      owned(me)
+        .slice(0, 30)
+        .map((id, i) => (i % 3 ? play(id, i) : { ...play(id + 600000, i), MusicName: '假官谱 ' + i })),
+    'MusicData/GetScoreStat': (me, q) => ({
+      MyScore: 0,
+      Least: 5,
+      Score: q.musicId % 7 ? 4.32 : 0,
+      Count: q.musicId % 7 ? 128 : 0,
+      List: [
+        { Score: '5', Percent: 0.62 },
+        { Score: '1', Percent: 0.05 },
+        { Score: '4', Percent: 0.21 },
+        { Score: '3', Percent: 0.08 },
+        { Score: '2', Percent: 0.04 },
+      ],
+    }),
+    'MusicData/GetReplies': (me, q) =>
+      Array.from({ length: q.musicId % 7 ? 23 : 0 }, (_, i) => ({
+        TopicID: i + 1,
+        UserID: 920000 + i,
+        UserName: '假玩家' + i,
+        HeadimgURL: i % 3 ? MEDIA + 'face-' + (i + 10) : '',
+        AddTimeText: stamp(-i).slice(0, 16),
+        Content:
+          i % 4 === 1
+            ? '<p>第一段很长的假评论，用来检查换行：双押配合鼓点，尾段的长条很舒服。</p><p>第二段<img src=x onerror="alert(1)"><b>粗体</b></p>'
+            : '<p>假评论 ' + i + '</p>',
+        Score: 5 - (i % 5),
+        LikeCount: 40 - i,
+        PlayCount: i * 3,
+        ReplyList: i === 2 ? [{ TopicID: 1, Content: '<p>假谱师回复</p>', AddTimeText: stamp(-1) }] : [],
+      })).slice((q.page - 1) * q.pagesize, q.page * q.pagesize),
     'User/GetMyRankNew': (me, q) =>
       owned(me)
         .filter((id) => id % 6 === Number(q.musicIndex) - 1 && (!q.musicIDList || +q.musicIDList === id))
@@ -324,7 +357,11 @@
           MusicID: id,
           Name: song(id).GoodsName,
           OwnerType: id % 2 ? 1 : 2,
-          ItemRankList: [{ ...play(id, 1), MusicRanking: i + 3 }],
+          ItemRankList: [104, 15, 14, 13].slice(id % 3).map((slot, k) => ({
+            ...play(id + k, 1),
+            MusicLev: slot,
+            MusicRanking: i + 3 + k * 40,
+          })),
         })),
     'User/GetMyBagNew': (me) =>
       me.songs
@@ -377,7 +414,7 @@
           .filter((s) => q.isGood !== '1' || s.IsGood),
         q,
       ),
-    'MusicData/GetGoodsInfo': (me, q) => details(+q.musicId),
+    'MusicData/GetGoodsInfo': (me, q) => (+q.musicId > 600000 ? null : details(+q.musicId)),
     'Common/Search': (me, q) => ({
       List: users.map((u) => ({
         ID: u.UserID,

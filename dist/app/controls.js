@@ -59,6 +59,10 @@ for (const id of ['level', 'tier', 'bpm', 'offset', 'audioBeat'])
     if (id === 'tier' && isShow()) ch.showSlot = 101 + value;
     changed();
   };
+document.querySelector('.theme-group').innerHTML = DCSettings.THEMES.map(
+  ([id, name, colors]) =>
+    `<button data-theme="${id}" title="${name}"><i style="background:linear-gradient(135deg,${colors ? `${colors[0]} 50%,${colors[2]} 50%` : '#e8839e,#c0a0ff,#7cc4ff'})"></i><span>${id === 'claude' ? '纸页' : id === 'ember' ? '炉火' : name.split(' · ')[0].replace('色号', '')}</span></button>`,
+).join('');
 $$('.theme-group button').forEach(
   (b) =>
     (b.onclick = () => {
@@ -79,8 +83,10 @@ for (const id of [
   'sensitivity',
 ])
   $(id).oninput = (e) => {
-    settings()[id] = id === 'layout' ? e.target.value : +e.target.value;
-    if (id === 'brightness') $('brightnessValue').textContent = e.target.value + '%';
+    const field = e.target;
+    // While a number is being typed it may be empty or out of range for a moment.
+    if (field.type === 'number' && (!field.value.trim() || !field.checkValidity())) return;
+    settings()[id] = id === 'layout' ? field.value : +field.value;
     if (id === 'waveGain') $('gainValue').textContent = e.target.value + ' dB';
     if (id === 'sensitivity') $('sensitivityValue').textContent = e.target.value + '%';
     if (['freqLow', 'freqHigh', 'sensitivity'].includes(id)) {
@@ -88,13 +94,23 @@ for (const id of [
       refreshGridOnsets();
     }
     if (id === 'noteSpeed') {
-      $('noteSpeedValue').textContent = Number(e.target.value).toFixed(1);
       rebuildCaches();
       updateTransport();
     }
     drawDirty = true;
     drawTimeline();
     save();
+  };
+for (const id of ['noteSpeed', 'brightness'])
+  $(id).onblur = (e) => {
+    const field = e.target,
+      value = Number(field.value);
+    if (field.value.trim() && Number.isFinite(value) && !field.checkValidity()) {
+      field.value = C.clamp(Math.round(value / field.step) * field.step, +field.min, +field.max).toFixed(
+        id === 'noteSpeed' ? 1 : 0,
+      );
+      field.dispatchEvent(new Event('input'));
+    } else field.value = settings()[id];
   };
 $('zoom').oninput = (e) => {
   const g = geometry(),
@@ -150,6 +166,18 @@ $('volume').oninput = (e) => {
   settings().volume = +e.target.value;
   if (masterGain) masterGain.gain.value = +e.target.value / 100;
   save();
+};
+$('beatDelay').onchange = () => {
+  const value = Number($('beatDelay').value);
+  if ($('beatDelay').value.trim() && Number.isFinite(value))
+    settings().beatSound.delay2Ms = C.clamp(value, -10000, 10000);
+  $('beatDelay').value = settings().beatSound.delay2Ms;
+  save();
+  // While playing, the change is heard at once.
+  if (playing) {
+    pause();
+    play();
+  }
 };
 $('metronomeBtn').onclick = () => {
   const was = playing;

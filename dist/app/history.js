@@ -18,7 +18,7 @@ function rebuildCaches() {
   previewChartId = ch.id;
   unitIndex = chartUnitIndex(ch);
   showEngine = isShow()
-    ? DCShowPreview.create(DCShow.previewSource(ch), settings().noteSpeed || 8, settings(), unitIndex)
+    ? DCShowPreview.create(DCShow.previewSource(ch), settings().noteSpeed || 5.6, settings(), unitIndex)
     : null;
   preloadGeneration++;
   preloadedWindow = null;

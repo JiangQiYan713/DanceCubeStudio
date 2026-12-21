@@ -25,7 +25,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-/** One full-screen WebView showing the locally installed site. Follows the device's own orientation. */
+/** One full-screen WebView showing the locally installed site. Its direction is the page's choice (ScreenBridge). */
 public class MainActivity extends Activity {
     private static final String ORIGIN = "http://127.0.0.1:" + LocalServer.PORT + "/";
     private static final String PAUSE = "if(typeof pause==='function')pause();";
@@ -35,6 +35,7 @@ public class MainActivity extends Activity {
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ExportBridge exports = new ExportBridge(this);
+    private ScreenBridge direction;
     private final GitHubSource source = new GitHubSource();
     private SiteInstaller installer;
     private GitHubSource.AppRelease waitingApp;
@@ -50,6 +51,8 @@ public class MainActivity extends Activity {
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
+        direction = new ScreenBridge(this);
+        direction.restore();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         immersive();
         screen = new StartScreen(this, appVersion());
@@ -250,6 +253,7 @@ public class MainActivity extends Activity {
         settings.setBuiltInZoomControls(false);
         settings.setUserAgentString(settings.getUserAgentString() + " DanceCubeAndroid/" + appVersion());
         web.addJavascriptInterface(exports, "DCAndroid");
+        web.addJavascriptInterface(direction, "DCScreen");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
@@ -465,6 +469,7 @@ public class MainActivity extends Activity {
         if (server != null) server.close();
         if (web != null) {
             web.removeJavascriptInterface("DCAndroid");
+            web.removeJavascriptInterface("DCScreen");
             web.destroy();
         }
         if (chooser != null) chooser.onReceiveValue(null);

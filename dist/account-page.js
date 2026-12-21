@@ -8,7 +8,8 @@
       '我的',
       [
         ['overview', '概览', 'home'],
-        ['scores', '成绩', 'chart'],
+        ['recent', '最近游玩', 'clock'],
+        ['scores', '最佳成绩', 'chart'],
         ['team', '战队', 'team'],
         ['people', '玩家 / 战队搜索', 'search'],
       ],
@@ -54,6 +55,17 @@
     const face = (user, size = '') =>
       `<span class="account-face ${size}">${user?.avatar ? `<img src="${e(user.avatar)}" alt="" referrerpolicy="no-referrer">` : icon('user')}</span>`;
 
+    /* The saved accounts as overlapping faces, the current one first, then an empty place with a plus. */
+    function group() {
+      const all = [...h.accounts()].sort((a, b) => !!b.active - !!a.active),
+        rest = all.length - 3;
+      return `<span class="account-group-faces">${all
+        .slice(0, 3)
+        .map((a) => face(a.user))
+        .join(
+          '',
+        )}${rest > 0 ? `<span class="account-face more">+${rest}</span>` : ''}<span class="account-face empty">${icon('plus')}</span></span>`;
+    }
     function build() {
       const page = document.createElement('section');
       page.id = 'accountPage';
@@ -94,7 +106,7 @@
         user = account?.user;
       $('accountTitle').textContent =
         view === 'login' ? '登录舞立方账号' : view === 'scan' ? '扫码登录机台' : labels[view] || '';
-      $('accountSwitch').innerHTML = `${face(user)}<span>${e(user?.name || '选择账号')}</span><i>⌄</i>`;
+      $('accountSwitch').innerHTML = `${group()}<span>${e(user?.name || '选择账号')}</span>`;
       $('accountHero').innerHTML = user
         ? `${h.portrait() || face(user, 'large')}<div><b>${e(user.name)}</b><small>ID ${e(user.id || '待读取')}</small><small>${account.expired ? '登录已过期' : '登录有效至 ' + until(account.expiresAt)}</small></div>`
         : `${face(null, 'large')}<div><b>游客</b><small>登录后可使用背包、成绩与机台功能</small></div>`;
@@ -131,7 +143,7 @@
         rows = h.accounts();
       layer.id = 'accountPicker';
       layer.className = 'account-picker';
-      layer.innerHTML = `<div class="account-picker-panel" role="dialog" aria-label="选择账号"><h3>账号 <small>${rows.length ? rows.length + ' 个已保存' : ''}</small></h3><div class="account-picker-list">${rows.map((a) => `<div class="account-picker-row ${a.active ? 'active' : ''}"><button data-account-open="${e(a.key)}">${face(a.user)}<span><b>${e(a.user.name)}</b><small>${a.user.id ? 'ID ' + e(a.user.id) + ' · ' : ''}${a.expired ? '需要重新登录' : '有效至 ' + until(a.expiresAt)}</small></span>${a.active ? icon('check') : ''}</button><button class="account-remove" data-account-remove="${e(a.key)}" aria-label="移除 ${e(a.user.name)}" title="从本机移除">×</button></div>`).join('')}</div><button id="accountAdd" class="account-add">${icon('plus')}<span>登录另一个账号</span></button><p class="field-hint">每个账号的背包、成绩与设置各自独立，互不影响。登录信息只保存在本机。</p></div>`;
+      layer.innerHTML = `<div class="account-picker-panel" role="dialog" aria-label="选择账号"><h3>账号 <small>${rows.length ? rows.length + ' 个已保存' : ''}</small></h3><div class="account-picker-list">${rows.map((a) => `<div class="account-picker-row ${a.active ? 'active' : ''} ${a.expired ? 'expired' : ''}"><button data-account-open="${e(a.key)}" title="${e(a.user.name)}">${face(a.user, 'large')}<b>${e(a.user.name)}</b><small>${a.expired ? '需要重新登录' : '至 ' + until(a.expiresAt)}</small></button><button class="account-remove" data-account-remove="${e(a.key)}" aria-label="移除 ${e(a.user.name)}" title="从本机移除">×</button></div>`).join('')}<div class="account-picker-row"><button id="accountAdd" title="登录${rows.length ? '另一个' : ''}账号"><span class="account-face large empty">${icon('plus')}</span><b>${rows.length ? '添加账号' : '登录'}</b><small>扫码或短信</small></button></div></div><p class="field-hint">每个账号的背包、成绩与设置各自独立，互不影响。登录信息只保存在本机。</p></div>`;
       document.body.append(layer);
       layer.onclick = (event) => {
         if (event.target === layer) closePicker();
@@ -162,7 +174,7 @@
       if (event.key !== 'Escape' || $('modal')?.open || document.fullscreenElement) return;
       if (back()) event.preventDefault();
     });
-    return { show, refresh, hide, back, openPicker, isOpen, view: () => view };
+    return { show, refresh, hide, back, openPicker, isOpen, group, view: () => view };
   }
   root.DCAccountPage = { create, labels, SECTIONS };
 })(typeof window === 'undefined' ? globalThis : window);

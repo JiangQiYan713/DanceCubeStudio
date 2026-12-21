@@ -67,18 +67,11 @@ html[data-device='phone'] #accountBtn {
   padding: 10px 6px;
   border-radius: 12px;
 }
-html[data-device='phone'] #accountBtn .icon,
-html[data-device='phone'] #accountBtn .account-button-face {
-  width: 38px;
-  height: 38px;
+html[data-device='phone'] #accountBtn .account-face {
+  width: 30px;
+  height: 30px;
 }
-html[data-device='phone'] #accountBtn .icon {
-  padding: 7px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--accent) 20%, var(--panel));
-  color: var(--accent);
-}
-html[data-device='phone'] #accountBtn span {
+html[data-device='phone'] #accountBtn > span:last-child {
   display: block;
   max-width: 100%;
   overflow: hidden;
@@ -187,6 +180,39 @@ html[data-device='phone'] .library-detail {
 }
 html[data-device='phone'] .library-add {
   flex-direction: column;
+}
+html[data-device='phone'] .library-tools {
+  gap: 3px;
+}
+html[data-device='phone'] .library-tools button {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+html[data-device='phone'] .song-group-head {
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  padding: 7px;
+}
+html[data-device='phone'] .song-group-head b {
+  flex: 1 1 100%;
+  order: 1;
+  font-size: 12px;
+}
+html[data-device='phone'] .song-group-head small {
+  margin-left: auto;
+}
+html[data-device='phone'] .song-group-body > div {
+  padding-inline: 4px;
+}
+html[data-device='phone'] .manager-list input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+}
+html[data-device='phone'] .manager-song .song-thumb {
+  flex: none;
+  width: 40px;
+  height: 40px;
 }
 html[data-device='phone'] .song-row {
   flex-direction: column;
@@ -505,6 +531,9 @@ html[data-device='phone'][data-mobile-panel='preview'] .volume-controls label {
 }
 html[data-device='phone'][data-mobile-panel='preview'] .volume-controls input {
   flex: 1;
+}
+html[data-device='phone'][data-mobile-panel='preview'] .volume-controls .beat-delay {
+  flex: none;
 }
 html[data-device='phone'][data-mobile-panel='preview'] .preview-panel .panel-heading button {
   min-width: 44px;

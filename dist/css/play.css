@@ -582,7 +582,8 @@
   border-color: var(--border);
 }
 .play-game .play-touch-pad {
-  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  /* Only a tint: the zones may cover the whole playfield, and the notes run underneath them. */
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
   color: var(--text);
   min-width: 0;
   max-width: none;
@@ -590,7 +591,7 @@
   box-sizing: border-box;
 }
 .play-game .play-touch-pad::before {
-  background: color-mix(in srgb, var(--panel2) 62%, transparent);
+  background: none;
 }
 .play-game .play-touch-pad small {
   color: var(--muted);
@@ -1020,7 +1021,7 @@
 .play-game .play-touch-pad:focus {
   outline: none;
   border-color: transparent;
-  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
   transition: none;
 }
 /* Task popups wait behind the playtest screen. */
@@ -1028,4 +1029,35 @@
 .playtest-on > .mobile-tabs,
 .playtest-on > #appearanceSettingsShortcut {
   visibility: hidden;
+}
+/* Hit sound and answer sound in the setup; the switches again in the pause card. */
+.play-sounds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+.play-sounds fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.play-sounds .check-line small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.play-pause-sounds {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  margin: 10px 0;
+}
+@media (max-width: 760px) {
+  .play-sounds {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

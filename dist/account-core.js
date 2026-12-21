@@ -597,8 +597,14 @@
       return { item: { ...item, __source: 'conflict' }, matched: false };
     const corroborated =
       (Number(item.GoodsID) > 0 && Number(item.GoodsID) === Number(info.GoodsID)) ||
-      (Number(item.OwnerID) > 0 && Number(item.OwnerID) === Number(info.OwnerID));
-    if (!corroborated) return { item: { ...item, __source: 'same-name' }, matched: false };
+      (Number(item.OwnerID) > 0 && Number(item.OwnerID) === Number(info.OwnerID)) ||
+      Number(item.OwnerType) === 2;
+    // Recent plays name no owner. Official songs have no goods, so the pictures are the right ones.
+    if (!corroborated)
+      return {
+        item: { ...item, PicPath: info.PicPath, ListFile: info.ListFile, __source: 'same-name' },
+        matched: false,
+      };
     return { item: { ...mergeMetadata(item, info), MusicName: original, __source: 'custom' }, matched: true };
   }
   async function makePackage(info, getResource, progress = () => {}) {

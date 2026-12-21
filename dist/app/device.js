@@ -35,7 +35,44 @@ const SLOTS = {
 let phonePage = 'library';
 /* The editor page either splits between preview and editor, or shows the preview alone. */
 const phonePanel = () => (settings().mobilePanel === 'preview' ? 'preview' : 'both');
+/* The screen direction is set by the app itself, so neither the system's rotation lock nor the gravity
+   sensor has a say. In a browser only a full-screen page may do this, right after a tap. */
+let screenDirection = '';
+function wantedDirection() {
+  const p = settings();
+  if (p.landscape) return p.landscapeFlip ? 'landscape-reverse' : 'landscape';
+  return p.portraitLock ? 'portrait' : 'system';
+}
+async function applyScreenDirection() {
+  const wanted = wantedDirection();
+  if (wanted === screenDirection) return;
+  const first = !screenDirection;
+  screenDirection = wanted;
+  if (window.DCScreen?.direction) {
+    window.DCScreen.direction(wanted);
+    return;
+  }
+  // A page that has just loaded may not go full screen; the direction is taken up at the next change.
+  if (window.DC_ANDROID || first || !touchDevice()) {
+    if (window.DC_ANDROID && !first) toast('屏幕方向需要安卓应用 6.5.0 或更新版本');
+    return;
+  }
+  try {
+    if (wanted === 'system') {
+      screen.orientation.unlock();
+      if (document.fullscreenElement) await document.exitFullscreen();
+    } else {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+      await screen.orientation.lock(
+        { landscape: 'landscape-primary', portrait: 'portrait-primary' }[wanted] || 'landscape-secondary',
+      );
+    }
+  } catch (e) {
+    toast('此浏览器不允许网页切换屏幕方向，请使用安卓应用，或关闭系统的旋转锁定');
+  }
+}
 function applyDeviceLayout() {
+  applyScreenDirection();
   const device = deviceKind(),
     html = document.documentElement;
   if (html.dataset.device !== device) html.classList.remove('show-library');
