@@ -60,7 +60,8 @@ public class ServerTest {
     private static final class Net extends GitHubSource {
         final Map<String, byte[]> files = new TreeMap<>();
         final List<String> requests = new ArrayList<>();
-        String down = "", corrupt = "", stale = "";
+        String down = "", corrupt = "", stale = "", liar = "-";
+        static final String COMMIT = "0123456789012345678901234567890123456789";
 
         void put(String path, String text) {
             files.put(path, text.getBytes(StandardCharsets.UTF_8));
@@ -91,7 +92,10 @@ public class ServerTest {
             if (down.contains(host)) throw new IOException("offline " + host);
             byte[] body;
             try {
-                if (url.contains("/commits/")) body = "0123456789012345678901234567890123456789".getBytes("US-ASCII");
+                if (url.contains("/commits/")) body = COMMIT.getBytes("US-ASCII");
+                else if (url.contains("/info/refs"))
+                    body = ("003d" + (liar.contains(host) ? COMMIT.replace('0', 'f') : COMMIT)
+                            + " refs/heads/main\n").getBytes("US-ASCII");
                 else if (url.contains("/git/trees/")) body = list(true).getBytes("UTF-8");
                 else if (url.contains("data.jsdelivr.com")) body = list(false).getBytes("UTF-8");
                 else {
@@ -154,6 +158,24 @@ public class ServerTest {
             installer.update(message -> {});
             check(text(site, "app.js").equals("three"), "works through acceleration nodes");
 
+            // The commit is still known without GitHub, but not on the word of a single node.
+            check(Net.COMMIT.equals(net.resolve()), "commit confirmed by two nodes");
+            net.liar = "gh-proxy.com";
+            check(Net.COMMIT.equals(net.resolve()), "one false commit is outvoted");
+            net.liar = "gh-proxy.com gh.monlor.com ghproxy.imciel.com";
+            net.down += " fastgit.cc gh.monlor.com ghproxy.imciel.com";
+            check("main".equals(net.resolve()), "a single answer is not trusted");
+            net.liar = "-";
+
+            // Only the last node left: every other one is passed over.
+            String last = GitHubSource.NODES[GitHubSource.NODES.length - 1];
+            net.down = "api.github.com github.com " + String.join(" ", GitHubSource.NODES).replace(last, "");
+            net.put("dist/app.js", "three again");
+            net.requests.clear();
+            installer.update(message -> {});
+            check(text(site, "app.js").equals("three again"), "one working node is enough");
+            check(net.count("/dist/app.js") == 1, "a node that failed is not asked again first");
+
             net.down = "";
             net.stale = "raw.githubusercontent.com cdn.jsdelivr.net";
             installer.update(message -> {});
@@ -186,7 +208,7 @@ public class ServerTest {
 
     /** With "online": the real repository, first normally, then with GitHub's own hosts blocked. */
     private static void online() throws Exception {
-        for (final String blocked : new String[] {"", "api.github.com raw.githubusercontent.com"}) {
+        for (final String blocked : new String[] {"", "api.github.com raw.githubusercontent.com github.com"}) {
             Path base = Files.createTempDirectory("dancecube-online-");
             try {
                 long started = System.currentTimeMillis();

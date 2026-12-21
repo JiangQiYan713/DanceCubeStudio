@@ -8,14 +8,15 @@
 
 更新只下载有变化的文件：
 
-1. 从 GitHub 取得当前提交与文件清单（含每个文件的 git 哈希）。接口不可用时改用 jsDelivr 的清单（SHA-256）。
-2. 文件依次尝试 `raw.githubusercontent.com`、jsDelivr 的 `cdn` / `fastly` / `gcore` / `testingcf`、`gh-proxy.com`，自动优先使用响应快的节点。
+1. 取得 `main` 的当前提交号：依次问 GitHub 接口、github.com；都不通时问代理节点，至少两个不同运营者答案一致才采用。
+   再按提交号取得文件清单（含每个文件的 git 哈希），接口不可用时改用 jsDelivr 的清单（SHA-256）。
+2. 按 `GitHubSource.NODES` 的列表顺序逐个尝试 17 个节点：GitHub、jsDelivr 及其镜像、多个 GitHub 代理。连不上、超时或校验不符就换下一个，失败的节点排到最后；启动画面显示正在尝试第几个。
 3. 每个文件都要与清单的哈希一致，不一致就丢弃并换下一个节点。
 4. 全部就绪后才替换旧版本。中途失败、断网或退出，旧版本不受影响。
 
-jsDelivr 对 `main` 分支有数小时缓存（通常不超过 12 小时），所以完全连不上 GitHub 的设备会晚一些才看到新版本。
+按提交号下载，各节点的内容必定相同，发布后立即可用。只有连提交号都问不到时才退回分支名，此时受 jsDelivr 缓存影响（通常不超过 12 小时）。
 
-节点列表在 `GitHubSource.NODES`。某个节点失效时直接改这里，新增节点必须能原样返回仓库文件。GitHub 接口与 jsDelivr 清单都连不上时不会更新，因为无法确认内容。
+节点列表在 `GitHubSource.NODES`。某个节点失效时直接改这里，新增节点必须能原样返回仓库文件。2026-12-21 用公开探针从中国、日本、美国、德国、巴西逐一测过，全部节点均可访问；第三方节点的可用性会随时间变化。GitHub 接口与 jsDelivr 清单都连不上时不会更新，因为无法确认内容。
 
 ## 显示
 
@@ -34,7 +35,7 @@ gradle assembleDebug
 DC_KEYSTORE=/绝对路径/key.jks DC_KEY_PASSWORD_FILE=/绝对路径/password.txt gradle assembleRelease
 ```
 
-版本号取自根目录 `VERSION`（6.3.0 → versionCode 60300）。要让用户直接覆盖安装，必须使用与旧 APK 相同的签名密钥（别名 `dancecube`）。密钥与密码不要放进仓库。
+版本号取自根目录 `VERSION`（6.3.1 → versionCode 60301）。要让用户直接覆盖安装，必须使用与旧 APK 相同的签名密钥（别名 `dancecube`）。密钥与密码不要放进仓库。
 
 ## 测试
 

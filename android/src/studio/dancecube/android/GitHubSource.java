@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -32,19 +33,41 @@ class GitHubSource {
     static final String REPOSITORY = "JiangQiYan713/DanceCubeStudio";
     static final String BRANCH = "main";
     static final String AGENT = "DanceCubeStudio-Android";
-    private static final int CONNECT_MS = 8000, READ_MS = 20000;
+    private static final int CONNECT_MS = 6000, READ_MS = 20000;
     /** Marks the VERSION file of the repository root in a list; it cannot clash with a file of the site. */
     private static final String VERSION = "/VERSION";
     private static final Pattern COMMIT = Pattern.compile("[0-9a-f]{40}");
+    private static final Pattern HEAD = Pattern.compile("([0-9a-f]{40}) refs/heads/" + BRANCH + "\n");
+    /** Proxies of different operators that also pass on GitHub's git server. */
+    private static final String[] REF_NODES = {
+        "https://gh-proxy.com/", "https://gh.monlor.com/", "https://ghproxy.imciel.com/", "https://fastgit.cc/",
+    };
 
-    /** {ref} and {path} are filled in. The order is only the starting order: see {@link #ranked()}. */
+    private static final String RAW = "https://raw.githubusercontent.com/" + REPOSITORY + "/{ref}/{path}";
+
+    /**
+     * Tried one after the other, from the top; {ref} and {path} are filled in. A node that fails moves to the
+     * end, one that works keeps being used: see {@link #ranked()}. All of them answered from China, Japan,
+     * the USA, Germany and Brazil when they were chosen. Neighbours belong to different operators.
+     */
     static final String[] NODES = {
-        "https://raw.githubusercontent.com/" + REPOSITORY + "/{ref}/{path}",
+        RAW,
         "https://cdn.jsdelivr.net/gh/" + REPOSITORY + "@{ref}/{path}",
+        "https://gh-proxy.com/" + RAW,
         "https://fastly.jsdelivr.net/gh/" + REPOSITORY + "@{ref}/{path}",
+        "https://gh.monlor.com/" + RAW,
         "https://gcore.jsdelivr.net/gh/" + REPOSITORY + "@{ref}/{path}",
+        "https://gh-proxy.org/" + RAW,
+        "https://cdn.jsdmirror.com/gh/" + REPOSITORY + "@{ref}/{path}",
+        "https://ghproxy.imciel.com/" + RAW,
         "https://testingcf.jsdelivr.net/gh/" + REPOSITORY + "@{ref}/{path}",
-        "https://gh-proxy.com/https://raw.githubusercontent.com/" + REPOSITORY + "/{ref}/{path}",
+        "https://hk.gh-proxy.org/" + RAW,
+        "https://v6.gh-proxy.org/" + RAW,
+        "https://edgeone.gh-proxy.org/" + RAW,
+        "https://quantil.jsdelivr.net/gh/" + REPOSITORY + "@{ref}/{path}",
+        "https://cdn.gh-proxy.org/" + RAW,
+        "https://jsdelivr.b-cdn.net/gh/" + REPOSITORY + "@{ref}/{path}",
+        "https://fastgit.cc/" + RAW,
     };
 
     static final class Entry {
@@ -72,6 +95,9 @@ class GitHubSource {
 
     /** Lower is better: milliseconds of the last success, plus a penalty for every failure. */
     private final Map<String, Long> score = new ConcurrentHashMap<>();
+
+    /** Told which node is being tried while the connection is set up, for the start screen. */
+    volatile SiteInstaller.Progress watcher;
 
     /** Overridden by the tests. */
     protected InputStream open(String url, String accept) throws IOException {
@@ -107,16 +133,40 @@ class GitHubSource {
         return new String(readAll(open(url, accept), limit), "UTF-8");
     }
 
-    /** Current commit of the branch from GitHub, or the branch name when GitHub's API is unreachable. */
+    /**
+     * Current commit of the branch. Every node returns the same files for a commit, while each one keeps its
+     * own, possibly hours old, copy of a branch. The branch name is only used when nobody tells the commit.
+     */
     String resolve() {
         try {
             String url = "https://api.github.com/repos/" + REPOSITORY + "/commits/" + BRANCH;
             String sha = text(url, "application/vnd.github.sha", 200).trim();
             if (COMMIT.matcher(sha).matches()) return sha;
         } catch (IOException ignored) {
-            // The nodes accept a branch name as well.
+            // Ask GitHub's git server next.
+        }
+        String sha = head("");
+        if (sha != null) return sha;
+        // The hashes of the files depend on this commit, so no single node is trusted with it.
+        List<String> answers = new ArrayList<>();
+        for (String node : REF_NODES) {
+            sha = head(node);
+            if (sha == null) continue;
+            if (answers.contains(sha)) return sha;
+            answers.add(sha);
         }
         return BRANCH;
+    }
+
+    private String head(String node) {
+        try {
+            String refs = text(node + "https://github.com/" + REPOSITORY + ".git/info/refs?service=git-upload-pack",
+                    null, 1 << 20);
+            Matcher match = HEAD.matcher(refs);
+            return match.find() ? match.group(1) : null;
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /** The published version, from the first node that answers with a valid one. */
@@ -205,8 +255,13 @@ class GitHubSource {
     /** Downloads one file and checks it, trying every node before giving up. */
     void fetch(String ref, Entry entry, File target) throws IOException {
         IOException last = null;
-        for (int round = 0; round < 2; round++)
+        for (int round = 0; round < 2; round++) {
+            int position = 0;
             for (String node : ranked()) {
+                position++;
+                SiteInstaller.Progress shown = watcher;
+                if (shown != null)
+                    shown.show("正在尝试节点 " + position + " / " + NODES.length + "\n" + host(node));
                 if (Thread.currentThread().isInterrupted()) throw new IOException("已取消");
                 long started = System.currentTimeMillis();
                 try {
@@ -221,6 +276,7 @@ class GitHubSource {
                     last = e;
                 }
             }
+        }
         throw new IOException(entry.path + " 下载失败：" + (last == null ? "" : last.getMessage()), last);
     }
 

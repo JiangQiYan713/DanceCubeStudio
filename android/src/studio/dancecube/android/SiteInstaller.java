@@ -70,7 +70,13 @@ final class SiteInstaller {
 
     File update(final Progress progress) throws Exception {
         progress.show("正在连接 GitHub 与加速节点…");
-        final GitHubSource.Listing listing = source.listing();
+        source.watcher = progress;
+        final GitHubSource.Listing listing;
+        try {
+            listing = source.listing();
+        } finally {
+            source.watcher = null;
+        }
         long bytes = 0;
         boolean index = false, app = false;
         for (GitHubSource.Entry entry : listing.files) {
