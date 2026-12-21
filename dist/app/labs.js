@@ -1,0 +1,220 @@
+/* Hooks handed to the skin, recipe, account, REC and playtest modules. */
+'use strict';
+$('skinBtn').onclick = () =>
+  window.DCSkin.openTool(skin, {
+    openModal,
+    toast,
+    download,
+    saveSkin: (files) => dbPut([['skin', files]]),
+    onApplied: async (next) => {
+      skin = await DCSkin.create(next.files.map((f) => ({ name: f.name, data: f.data.slice() })));
+      session.settings.customSkin = true;
+      syncUI();
+      drawDirty = true;
+      save();
+    },
+  }).catch((e) => toast('皮肤工具无法打开：' + e.message));
+$('recipesBtn').onclick = () => {
+  if (!ready || !editableChart()) return;
+  DCRecipeUI.open({
+    esc,
+    header,
+    openModal,
+    toast,
+    download,
+    read: () => dbGet('recipes'),
+    write: (records) => dbPut([['recipes', records]]),
+    selection: () => C.clone(chart().notes.filter((n) => selection.has(n.id))),
+    songTitle: () => session.song.title,
+    source: () => ({ title: session.song.title, chart: chart().name, bpm: chart().bpm }),
+    currentBeat: () => {
+      const beat = C.timeToBeat(chart(), position);
+      if (beat < 0) throw Error('预卷区域不能插入配方');
+      return Math.round(beat * settings().snap) / settings().snap;
+    },
+    insert: (items) => {
+      if (!mutationAllowed()) throw Error('请先完成当前任务');
+      if (chart().notes.length + items.length > 200000) throw Error('谱面超过 200000 音符上限');
+      if (items.some((n) => n.beat < 0)) throw Error('预卷区域不能插入配方');
+      if (DCRecipes.collisions(chart().notes, items))
+        throw Error('目标位置或重复边界有音符重叠，请调整拍位或空拍');
+      beforeChange();
+      chart().notes.push(...items);
+      chart().notes.sort((a, b) => a.beat - b.beat || a.lane - b.lane);
+      chart().beats = Math.max(chart().beats, ...items.map((n) => (n.end ?? n.beat) + 8));
+      selection = new Set(items.map((n) => n.id));
+      changed();
+    },
+  }).catch((e) => toast(e.message));
+};
+DCAccount.init({
+  esc,
+  header,
+  openModal,
+  toast,
+  legal: () => docsModal('LEGAL.md', '法律声明与数据说明'),
+  previewCursor: (record) => DCWebSettings.previewCursor(record),
+  canEdit: () => ready && mutationAllowed(),
+  download,
+  loadPackage: (blob, name) => handleImports([new File([blob], name, { type: 'application/zip' })]),
+});
+/* REC Lab imports a new difficulty atomically; never edits the source charts. */
+function recReviewHooks() {
+  return {
+    esc,
+    header,
+    open: openModal,
+    toast,
+    chart,
+    update: (fn) => {
+      if (!mutationAllowed()) throw Error('请先完成当前编辑任务');
+      const next = C.validateChart(fn(C.clone(chart())));
+      beforeChange();
+      Object.assign(chart(), next);
+      changed();
+    },
+    jump: (id) => {
+      const n = chart().notes.find((n) => n.id === id);
+      if (!n) return;
+      selection = new Set([id]);
+      seek(C.beatToTime(chart(), n.beat), true);
+      setTool('select');
+      updateSelectionUI();
+      drawDirty = true;
+    },
+  };
+}
+$('recReviewBtn').onclick = () => DCRecLab.review(recReviewHooks());
+$('recLabBtn').onclick = () => {
+  if (!ready || !mutationAllowed()) return;
+  pause();
+  DCRecLab.open({
+    esc,
+    header,
+    open: openModal,
+    toast,
+    currentSong: () => session.activeSongId,
+    songs: () => session.songs.map((s) => ({ id: s.id, title: s.song.title })),
+    audio: (id) => {
+      const item = session.songs.find((s) => s.id === id);
+      if (!item) return null;
+      const media = new Map(songAssets(item));
+      for (const ch of item.charts) {
+        if (!ch.audioName) continue;
+        const dir = (ch.filename || '').includes('/')
+            ? ch.filename.slice(0, ch.filename.lastIndexOf('/') + 1)
+            : '',
+          name = media.has(dir + ch.audioName) ? dir + ch.audioName : ch.audioName,
+          record = media.get(name);
+        if (record)
+          return { ...record, name, relativeName: name, scopeSong: id, backgroundName: ch.backgroundName };
+      }
+      return null;
+    },
+    decode: (bytes) => getAudio().decodeAudioData(bytes.slice().buffer),
+    commit: async (result) => {
+      if (!mutationAllowed()) throw Error('请先完成当前任务');
+      DCProject.sync(session);
+      const next = C.clone(session),
+        nextAssets = new Map(assets),
+        ch = C.validateChart(result.chart);
+      let item = next.songs.find((s) => s.id === result.songId);
+      if (result.songId !== 'new' && !item) throw Error('目标歌曲已被移除，请重新选择');
+      if (!item) {
+        const id = C.uid();
+        item = {
+          id,
+          song: { title: result.title, artist: '' },
+          charts: [],
+          assetPrefix: 'song-' + id + '/',
+          view: { position: 0, bottomBeat: null },
+          expanded: true,
+          chartExpanded: {},
+        };
+        next.songs.push(item);
+      }
+      let audioName;
+      if (
+        result.audio.scopeSong === item.id &&
+        nextAssets.has(item.assetPrefix + result.audio.relativeName)
+      ) {
+        audioName = result.audio.relativeName;
+        ch.backgroundName = result.audio.backgroundName || '';
+      } else {
+        const ext = result.audio.name.match(/\.[a-z0-9]{1,8}$/i)?.[0] || '.audio';
+        audioName = 'rec-audio-' + ch.id + ext;
+        nextAssets.set(item.assetPrefix + audioName, { data: result.audio.data, mime: result.audio.mime });
+      }
+      ch.audioName = audioName;
+      ch.filename = 'rec-' + ch.id + '.mc';
+      item.charts.push(ch);
+      item.activeChartId = ch.id;
+      item.expanded = true;
+      DCProject.activate(next, item.id);
+      next.view = { position: 0, bottomBeat: null };
+      const validated = DCProject.normalize(next);
+      await dbPut([
+        ['assets', [...nextAssets]],
+        ['session', validated],
+      ]);
+      beforeChange();
+      pause();
+      cancelAnalysis();
+      session = validated;
+      assets = nextAssets;
+      libraryRevision++;
+      nativeDirty.add(item.id);
+      librarySignature = '';
+      selection.clear();
+      position = 0;
+      loadedAudioName = '';
+      audioBuffer = null;
+      analysis = null;
+      gridSignature = '';
+      rebuildCaches();
+      await loadChartAssets();
+      changed();
+      flushSave();
+      return ch.id;
+    },
+  }).catch((err) => toast('REC 实验室未能打开：' + err.message));
+};
+
+$('playLabBtn').onclick = () => {
+  if (!ready || !mutationAllowed()) return;
+  pause();
+  DCProject.sync(session);
+  DCPlayLab.open({
+    esc,
+    header,
+    open: openModal,
+    toast,
+    skin: () => skin,
+    audio: getAudio,
+    previewPrefs: () => C.clone(settings()),
+    calibrationSound: async () => ({
+      buffer: await beatPlayer.prepare(settings().beatSound),
+      prefs: C.clone(settings().beatSound),
+    }),
+    volume: () => settings().volume,
+    currentSong: () => session.activeSongId,
+    currentChart: () => session.activeChartId,
+    songs: () => session.songs.map((s) => ({ id: s.id, title: s.song.title, charts: s.charts })),
+    media: (id, ch) => {
+      const item = session.songs.find((s) => s.id === id);
+      if (!item) return null;
+      const media = new Map(songAssets(item)),
+        dir = (ch.filename || '').includes('/') ? ch.filename.slice(0, ch.filename.lastIndexOf('/') + 1) : '',
+        resolve = (name) =>
+          name &&
+          (media.get(dir + name) ||
+            media.get(name) ||
+            [...media].find(([key]) => key.split('/').pop() === name.split('/').pop())?.[1]);
+      return {
+        audio: resolve(ch.audioName),
+        background: resolve(ch.backgroundName),
+        buffer: loadedAudioName === item.assetPrefix + ch.audioName ? audioBuffer : null,
+      };
+    },
+  }).catch((e) => toast('试玩实验室无法打开：' + e.message));
+};

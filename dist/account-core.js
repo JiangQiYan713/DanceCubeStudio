@@ -420,31 +420,69 @@
     get(id, { force = false, signal } = {}) {
       const hit = this.cache.get(id);
       if (!force && hit && hit.expires > this.now()) return Promise.resolve(hit.value);
-      if (this.pending.has(id) && !force) return this.pending.get(id);
-      const gen = this.generation,
-        valid = () => gen === this.generation && !signal?.aborted;
-      const job = this.tail
+      let entry = this.pending.get(id);
+      if (!entry || force || entry.controller.signal.aborted) entry = this.start(id);
+      return this.follow(entry, signal);
+    }
+    /* One request per id. It stops only when every caller that wanted it has given up. */
+    start(id) {
+      const controller = new AbortController(),
+        gen = this.generation,
+        check = () => {
+          if (gen !== this.generation || controller.signal.aborted) throw Error('加载已取消');
+        },
+        entry = { controller, waiting: 0, job: null };
+      entry.job = this.tail
         .catch(() => {})
         .then(async () => {
-          if (!valid()) throw Error('加载已取消');
+          check();
           await this.wait(Math.max(0, this.next - this.now()));
-          if (!valid()) throw Error('加载已取消');
+          check();
           this.next = this.now() + this.interval;
-          const value = await this.load(id, signal);
-          if (!valid()) throw Error('加载已取消');
+          const value = await this.load(id, controller.signal);
+          check();
           this.cache.delete(id);
           this.cache.set(id, { value, expires: this.now() + this.ttl });
           while (this.cache.size > this.capacity) this.cache.delete(this.cache.keys().next().value);
           return value;
         });
-      this.tail = job;
-      this.pending.set(id, job);
-      job
+      this.tail = entry.job;
+      this.pending.set(id, entry);
+      entry.job
         .finally(() => {
-          if (this.pending.get(id) === job) this.pending.delete(id);
+          if (this.pending.get(id) === entry) this.pending.delete(id);
         })
         .catch(() => {});
-      return job;
+      return entry;
+    }
+    follow(entry, signal) {
+      entry.waiting++;
+      return new Promise((resolve, reject) => {
+        const leave = () => {
+          signal?.removeEventListener('abort', cancel);
+          entry.waiting--;
+        };
+        function cancel() {
+          leave();
+          if (!entry.waiting) entry.controller.abort();
+          reject(Error('加载已取消'));
+        }
+        if (signal?.aborted) {
+          cancel();
+          return;
+        }
+        signal?.addEventListener('abort', cancel, { once: true });
+        entry.job.then(
+          (value) => {
+            leave();
+            resolve(value);
+          },
+          (error) => {
+            leave();
+            reject(error);
+          },
+        );
+      });
     }
   }
   function expiry(item, now = Date.now()) {

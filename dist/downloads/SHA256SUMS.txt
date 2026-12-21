@@ -1,2 +1,2 @@
-2ffed48d46571ae455c4db1476166bf044ee311a34055895fcf04bbfca59fd30  dist/downloads/DanceCube-Studio-Android-1.0.1-preview.apk
-555fbb791d004f78d05d5e75028ebc60bec2a2151d556355b141d2e373e6e219  dist/downloads/DanceCube-Studio-setup-1.0.1fixed.exe
+9f7961a53f41e1184f0315da8a37bd44115339ecb66cc2c0119db18dd63fdb45  dist/downloads/DanceCube-Studio-Android-1.1.0-preview.apk
+9cfdeeffd945eaa09c6314ef89ce02c086e56d6a0c84b6cd93bb2b251205c09e  dist/downloads/DanceCube-Studio-setup-1.1.2.exe

@@ -116,9 +116,10 @@
   function updateButton() {
     if (!$('accountBtn')) return;
     const value = active();
-    $('accountBtn').innerHTML = value
-      ? '♙ <span>' + hooks.esc(value.user.name || '账号') + '</span>'
-      : '♙ <span>' + (vault?.expired ? '重新登录' : '登录') + '</span>';
+    $('accountBtn').innerHTML =
+      '<svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg><span>' +
+      (value ? hooks.esc(value.user.name || '账号') : vault?.expired ? '重新登录' : '登录') +
+      '</span>';
     $('accountBtn').title = value
       ? '舞立方账号 · 本机缓存至 ' +
         new Date(value.expiresAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })
@@ -212,7 +213,7 @@
           )
           .join(
             '',
-          )}</nav><p id="accountMessage" class="account-message" role="status"></p><div id="accountLoading" class="account-loading" hidden><label id="accountLoadingText"></label><progress id="accountLoadProgress" max="1" value="0"></progress></div><div id="accountBody"></div><p class="account-footnote">账号资料按需连接官方；编辑、模板和音频分析仍在本机运行。只有点击保存、装备或机台显示按钮才提交对应修改。秀谱支持外圈、内圈和滑条编辑；网页预览不代替机台判定。官方链接可能要求使用微信或官方 App，本站登录不会自动建立其会话。账号机台流速与网页预览流速分别保存；网页流速 1–12 使用 2.5 ÷ 流速计算基准出现时长，独立于账号机台设置。<button id="accountLegal" class="text-button">法律与数据说明 ↗</button></p></div>`,
+          )}</nav><p id="accountMessage" class="account-message" role="status"></p><div id="accountLoading" class="account-loading" hidden><label id="accountLoadingText"></label><progress id="accountLoadProgress" max="1" value="0"></progress></div><div id="accountBody"></div><p class="account-footnote">账号资料按需连接官方；编辑、模板和音频分析仍在本机运行。只有点击保存、装备或机台显示按钮才提交对应修改。秀谱支持外圈、内圈和滑条编辑；网页预览不代替机台判定。官方链接可能要求使用微信或官方 App，本站登录不会自动建立其会话。账号机台流速与网页预览流速分别保存；网页流速 1–12 使用 3 ÷ 流速计算基准出现时长，独立于账号机台设置。<button id="accountLegal" class="text-button">法律与数据说明 ↗</button></p></div>`,
       true,
     );
     $('modal').classList.add('account-modal');
@@ -775,6 +776,7 @@
             next = item.Selected !== true;
           b.disabled = true;
           try {
+            machineSelection = A.list(await request('/api/User/GetMyMusicForSelect'));
             const ids = A.selectMusic(machineSelection, A.musicId(item), next);
             await request('/api/User/SaveMyMusicSelection', { method: 'POST', body: ids });
             machineSelection = machineSelection.map((i) => ({ ...i, Selected: ids.includes(A.musicId(i)) }));

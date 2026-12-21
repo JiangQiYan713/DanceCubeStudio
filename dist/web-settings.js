@@ -170,7 +170,7 @@
       const r = await fetch('assets/web-defaults.json');
       if (!r.ok) return false;
       const raw = await r.json(),
-        settings = S.unpack(raw),
+        settings = S.forApp(S.unpack(raw)),
         records = readMedia(raw.media || {});
       validateRefs(records, raw.mediaRefs || {});
       if (
@@ -325,6 +325,7 @@
     layer.replaceChildren();
     clearURL('background');
     delete layer.dataset.error;
+    delete layer.dataset.state;
     if (!visible) return;
     let url,
       kind = S.backgroundKind(bg);
@@ -355,15 +356,41 @@
         media.playsInline = true;
         media.preload = 'auto';
       } else media.alt = '';
-      media.onerror = () => {
-        if (run === generation) layer.dataset.error = '背景资源无法加载，请在设置中更换 URL 或导入本地文件';
-      };
+      watchWallpaper(layer, media, kind, url, () => run === generation);
       media.src = url;
       layer.append(media);
       if (kind === 'video') media.play()?.catch(() => {});
     } catch (err) {
+      layer.dataset.state = 'failed';
       layer.dataset.error = err.message;
     }
+  }
+  /* A solid colour matching the theme lies under the wallpaper (settings.css). It stays visible until the
+     wallpaper has really loaded, and comes back if loading fails or takes too long. */
+  function watchWallpaper(layer, media, kind, url, current) {
+    const wait = kind === 'video' ? 30000 : 20000;
+    let probe = null;
+    layer.dataset.state = 'loading';
+    const finish = (state, error) => {
+        if (!current()) return;
+        clearTimeout(timer);
+        layer.dataset.state = state;
+        if (error) layer.dataset.error = error;
+        else delete layer.dataset.error;
+      },
+      fail = () => finish('failed', '背景资源无法加载，已用纯色背景代替；可在设置中更换 URL 或导入本地文件'),
+      timer = setTimeout(fail, wait);
+    media.onerror = fail;
+    if (kind === 'video') media.onloadeddata = () => finish('ready');
+    else if (kind === 'page') {
+      // A frame also fires "load" for the browser's own error page, so check separately that the host answers.
+      if (typeof fetch === 'function')
+        probe = Promise.resolve().then(() =>
+          fetch(url, { mode: 'no-cors', cache: 'no-store', referrerPolicy: 'no-referrer' }),
+        );
+      probe?.catch(() => {});
+      media.onload = () => Promise.resolve(probe).then(() => finish('ready'), fail);
+    } else media.onload = () => finish('ready');
   }
   async function fileRecord(file) {
     if (!file || !/^(image|video)\//.test(file.type)) throw Error('请选择图片或视频文件');
@@ -548,8 +575,9 @@
     danger: '危险操作',
     note: '音符备用色',
   };
+  /* Field: [key, label, type, choices | min, max, step]. Every settings page is a list of titled groups. */
   const fields = {
-    style: [
+    theme: [
       [
         'theme',
         '主题',
@@ -562,20 +590,22 @@
           ['custom', '自定义色号'],
         ],
       ],
+    ],
+    device: [
       [
         'deviceMode',
-        '客户端布局',
+        '界面布局',
         'select',
         [
           ['auto', '自动检测'],
           ['pc', '电脑'],
-          ['phone', '手机竖屏'],
-          ['tablet', '平板横屏'],
+          ['tablet', '平板'],
+          ['phone', '手机'],
         ],
       ],
       ['mobileShortcuts', '手机 / 平板启用电脑快捷键', 'checkbox'],
     ],
-    editor: [
+    ruler: [
       [
         'beatFormat',
         '拍数显示',
@@ -586,8 +616,6 @@
           ['decimal', '小数拍'],
         ],
       ],
-      ['rulerSize', '左侧数字字号 · px', 'number', 7, 30, 1],
-      ['rulerColor', '左侧数字颜色', 'color'],
       [
         'rulerMode',
         '左侧数字类型',
@@ -597,6 +625,8 @@
           ['beat', '拍'],
         ],
       ],
+      ['rulerSize', '左侧数字字号 · px', 'number', 7, 30, 1],
+      ['rulerColor', '左侧数字颜色', 'color'],
       [
         'wheelDirection',
         '滚轮浏览',
@@ -607,7 +637,11 @@
         ],
       ],
     ],
-    preview: [
+    notes: [
+      ['classicShowHolds', '经典谱使用秀谱六边形长条头尾', 'checkbox'],
+      ['innerApproachRing', '内圈显示收缩提示圆环', 'checkbox'],
+      ['innerNoteOpacity', '内圈音符相对不透明度 · %', 'range', 0, 100, 1],
+      ['hitFx', '打击特效不透明度 · %', 'range', 0, 100, 1],
       ['playfieldOpacity', '播放画面不透明度 · %', 'range', 0, 100, 1],
       [
         'comboPosition',
@@ -620,7 +654,8 @@
           ['top', '正上'],
         ],
       ],
-      ['showFps', '显示实测帧率', 'checkbox'],
+    ],
+    performance: [
       [
         'targetFps',
         '预览目标帧率',
@@ -640,12 +675,19 @@
           ['all', '全曲'],
         ],
       ],
-      ['classicShowHolds', '经典谱使用秀谱六边形长条头尾', 'checkbox'],
-      ['innerApproachRing', '内圈显示收缩提示圆环', 'checkbox'],
-      ['innerNoteOpacity', '内圈音符相对不透明度 · %', 'range', 0, 100, 1],
-      ['hitFx', '打击特效不透明度 · %', 'range', 0, 100, 1],
+      ['showFps', '显示实测帧率', 'checkbox'],
     ],
   };
+  const PAGES = [
+    ['look', '外观主题'],
+    ['wallpaper', '网站背景'],
+    ['device', '布局与操作'],
+    ['editor', '谱面编辑区'],
+    ['preview', '预览画面'],
+    ['sound', '节拍音'],
+    ['backup', '备份与恢复'],
+  ];
+  let openPage = 'look';
   function open() {
     const p = clone(hooks.settings()),
       original = clone(p),
@@ -657,105 +699,184 @@
     function input(key, label, type, choices, max, step, value = p[key]) {
       return `<label class="field ${type === 'checkbox' ? 'check-field' : type === 'range' ? 'range-setting' : ''}">${e(label)}${type === 'select' ? `<select data-pref="${key}">${choices.map(([v, name]) => `<option value="${v}" ${String(v) === String(value) ? 'selected' : ''}>${e(name)}</option>`).join('')}</select>` : type === 'checkbox' ? `<input data-pref="${key}" type="checkbox" ${value ? 'checked' : ''}>` : `<input data-pref="${key}" type="${type}" value="${e(type === 'color' ? S.hex6(value) : value)}" ${type === 'color' ? `data-original-color="${e(value)}"` : ''} ${type === 'range' || type === 'number' ? `min="${choices}" max="${max}" step="${type === 'number' ? 'any' : step}"` : ''}>${type === 'range' ? `<output>${e(value)}</output>` : ''}`}</label>`;
     }
-    hooks.open(
-      hooks.header('⚙ 网页设置') +
-        `<div class="modal-content web-settings"><p class="modal-copy">仅影响本站，自动记在此浏览器。选填数值留空会沿用已应用的值；只检查当前启用的选项。JSON 不包含舞立方账号、token、歌曲或谱面。</p><form id="webSettingsForm" novalidate><details class="web-setting-group"><summary>🎨 风格设置</summary><div class="settings-grid">${fields.style.map((f) => input(...f)).join('')}</div><h4>板块不透明度 · 默认 70%</h4><div class="settings-grid">${[
-          ['sidebar', '左侧栏'],
-          ['topbar', '顶部导航栏'],
-          ['editor', '谱面编辑区'],
-          ['preview', '实时预览'],
-        ]
-          .map(([key, label]) =>
-            input('panelOpacity.' + key, label + ' · %', 'range', 0, 100, 1, p.panelOpacity[key]),
-          )
-          .join(
-            '',
-          )}</div><details class="settings-subgroup" id="customThemeColors"><summary>自定义主题 · 各区域色号</summary><div class="settings-grid color-grid">${Object.entries(
-          p.customColors,
-        )
-          .map(
-            ([k, v]) =>
-              `<label class="field">${fieldNames[k] || k}<input type="color" data-theme-color="${k}" value="${S.hex6(v)}"><input type="text" data-theme-hex="${k}" value="${v}" aria-label="${fieldNames[k] || k}色号" pattern="#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})"></label>`,
-          )
-          .join(
-            '',
-          )}</div></details><h4>网站背景 · 页面最底层</h4><div class="settings-grid">${input('background.enabled', '启用网站背景', 'checkbox', null, null, null, p.background.enabled)}${input('background.opacity', '不透明度 · %', 'range', 0, 100, 1, p.background.opacity)}${input(
-          'background.mode',
-          '展示方式',
-          'select',
-          [
-            ['center', '完全居中 · 原尺寸'],
-            ['static', '静止 · 铺满'],
-            ['follow', '指定倍率 · 跟随鼠标'],
-          ],
-          null,
-          null,
-          p.background.mode,
-        )}${input('background.zoom', '放大倍率', 'number', 0.1, 10, 0.05, p.background.zoom)}${input(
-          'background.type',
-          '外部 URL 类型',
-          'select',
-          [
-            ['auto', '自动判断'],
-            ['image', '图片'],
-            ['video', '视频'],
-            ['page', '网页壁纸'],
-          ],
-          null,
-          null,
-          p.background.type,
-        )}<label class="field">导入本地图片 / 视频<input id="webBackgroundFile" type="file" accept="image/*,video/*"><small id="webBackgroundName">${e(backgroundRecord?.name || '未导入本地文件')}</small></label><label class="field wide-field">外部 URL<input id="webBackgroundURL" type="url" value="${e(p.background.url)}" placeholder="https://…"></label><label class="field">背景来源<select id="webBackgroundSource"><option value="url" ${p.background.source === 'url' ? 'selected' : ''}>外部 URL</option><option value="local" ${p.background.source === 'local' ? 'selected' : ''}>已导入本地文件</option></select></label></div><p class="field-hint">HTTPS 页面会将普通 HTTP 地址升级为 HTTPS。默认壁纸服务器暂不提供可用 HTTPS，本站使用随版本保存的壁纸副本；原 URL 保留。网页壁纸运行在隔离框架中。背景异常：${e($('webBackground')?.dataset.error || '无')}。</p></details><details class="web-setting-group"><summary>▥ 谱面编辑区设置</summary><div class="settings-grid">${fields.editor.map((f) => input(...f)).join('')}</div><details class="settings-subgroup"><summary>逐条节拍线与辅助线设置</summary><div class="line-style-head"><span>线条</span><span>颜色</span><span>粗细 px</span><span>不透明 %</span><span>线头</span><span>线型</span></div>${S.LINES.map(
-          ([key, label]) => {
-            const s = p.lineStyles[key];
-            return `<div class="line-style-row" data-line="${key}"><span>${label}</span><input type="color" data-line-prop="color" value="${S.hex6(s.color)}" data-original-color="${e(s.color)}" aria-label="${label}颜色"><input type="number" data-line-prop="width" min="0" max="30" step="any" value="${s.width}" aria-label="${label}粗细"><input type="number" data-line-prop="opacity" min="0" max="100" step="any" value="${s.opacity}" aria-label="${label}透明度"><select data-line-prop="cap" aria-label="${label}线头">${[
-              ['butt', '平头'],
-              ['round', '圆头'],
-              ['square', '方头'],
-            ]
-              .map(([v, n]) => `<option value="${v}" ${s.cap === v ? 'selected' : ''}>${n}</option>`)
-              .join('')}</select><select data-line-prop="pattern" aria-label="${label}线型">${[
-              ['solid', '实线'],
-              ['dashed', '虚线'],
-              ['dotted', '点线'],
-            ]
-              .map(([v, n]) => `<option value="${v}" ${s.pattern === v ? 'selected' : ''}>${n}</option>`)
-              .join('')}</select></div>`;
-          },
-        ).join(
-          '',
-        )}</details><p class="field-hint">交点采用最简分拍归类，例如 1/4 的中点属于 1/2 线。当前节拍细分控制可见的线；粗细设为 0 可隐藏。</p></details><details class="web-setting-group"><summary>⬡ 预览区域与画面设置</summary><div class="settings-grid">${fields.preview.map((f) => input(...f)).join('')}</div><p class="field-hint">物量：单点 1，假键 0，长条 / 内圈长条 / 整根滑条均为 1 + floor(持续秒数 ÷ 0.2)，滑条再乘堆叠次数。计数与播放倍速、帧率无关。</p><h4>画面位置微调 · 参考画面 pixel</h4><p class="field-hint">以 700 × 808 为基准，数值随全屏 / 局部画面同比缩放。正值远离中心，负值靠近中心。位置在原判定 / 生成点基础上偏移；时间与判定时刻保持一致。长条特效相对音符位置。极端值可能令音符重叠。</p><div class="settings-grid">${[
-          ['outer', '外圈消失点相对判定线'],
-          ['inner', '内圈消失点相对判定线'],
-          ['spawn', '生成点相对判定线'],
-          ['holdFx', '长条特效相对音符'],
-        ]
-          .map(
-            ([key, label]) =>
-              `<label class="field">${label}<input data-offset="${key}" type="number" step="any" value="${p.previewOffsets[key]}"></label>`,
-          )
-          .join(
-            '',
-          )}</div><p class="field-hint">目标帧率受屏幕与浏览器限制，当前约 ${hooks.refresh() || '检测中'} Hz。内圈单点按 10050—10056 逐帧播放，沿对应内框边线排列。秀谱外框随滑条旋转。</p><div class="cursor-setting"><b>网页外圈光标</b><span>${e(p.cursorOverride ? p.cursorName || '账号光标' : '内置 / 当前皮肤')}</span><button type="button" id="clearWebCursor">恢复当前皮肤光标</button><small>可在账号中心 → 道具与装扮 → 皮肤·光标选择“网页预览”。单张贴图只替换外圈单押单点，保持原比例。</small></div></details><details class="web-setting-group"><summary>♩ 节拍音与延迟校准</summary><div class="settings-grid">${input('beatSound.enabled', '启用节拍音', 'checkbox', null, null, null, p.beatSound.enabled)}${input(
-          'beatSound.type',
+    const grid = (list) => `<div class="settings-grid">${list.map((f) => input(...f)).join('')}</div>`,
+      nested = (key, label, type, ...rest) => {
+        const [group, name] = key.split('.');
+        return input(key, label, type, rest[0], rest[1], rest[2], p[group][name]);
+      },
+      option = (value, label, current) =>
+        `<option value="${value}" ${String(value) === String(current) ? 'selected' : ''}>${e(label)}</option>`,
+      hint = (text) => `<p class="field-hint">${text}</p>`,
+      group = (title, body, id = '') =>
+        `<fieldset class="settings-group" ${id ? `id="${id}"` : ''}><legend>${title}</legend>${body}</fieldset>`;
+    const pages = {
+      look: () =>
+        group('界面主题', grid(fields.theme)) +
+        group(
+          '自定义主题 · 各区域色号',
+          `<div class="settings-grid color-grid">${Object.entries(p.customColors)
+            .map(([k, v]) => {
+              const name = fieldNames[k] || k;
+              return `<label class="field">${name}<input type="color" data-theme-color="${k}" value="${S.hex6(v)}"><input type="text" data-theme-hex="${k}" value="${v}" aria-label="${name}色号" pattern="#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})"></label>`;
+            })
+            .join('')}</div>`,
+          'customThemeColors',
+        ) +
+        group(
+          '板块不透明度 · 默认 70%',
+          `<div class="settings-grid">${[
+            ['sidebar', '歌曲库'],
+            ['topbar', '顶部导航栏'],
+            ['editor', '谱面编辑区'],
+            ['preview', '实时预览'],
+          ]
+            .map(([key, label]) => nested('panelOpacity.' + key, label + ' · %', 'range', 0, 100, 1))
+            .join('')}</div>`,
+        ),
+      wallpaper: () =>
+        group(
+          '显示',
+          `<div class="settings-grid">${nested('background.enabled', '启用网站背景', 'checkbox')}${nested('background.opacity', '不透明度 · %', 'range', 0, 100, 1)}${nested(
+            'background.mode',
+            '展示方式',
+            'select',
+            [
+              ['center', '完全居中 · 原尺寸'],
+              ['static', '静止 · 铺满'],
+              ['follow', '指定倍率 · 跟随鼠标'],
+            ],
+          )}${nested('background.zoom', '放大倍率', 'number', 0.1, 10, 0.05)}</div>`,
+        ) +
+        group(
+          '来源',
+          `<div class="settings-grid"><label class="field">背景来源<select id="webBackgroundSource">${option('url', '外部 URL', p.background.source)}${option('local', '已导入本地文件', p.background.source)}</select></label>${nested(
+            'background.type',
+            '外部 URL 类型',
+            'select',
+            [
+              ['auto', '自动判断'],
+              ['image', '图片'],
+              ['video', '视频'],
+              ['page', '网页壁纸'],
+            ],
+          )}<label class="field wide-field">外部 URL<input id="webBackgroundURL" type="url" value="${e(p.background.url)}" placeholder="https://…"></label><label class="field wide-field">导入本地图片 / 视频<input id="webBackgroundFile" type="file" accept="image/*,video/*"><small id="webBackgroundName">${e(backgroundRecord?.name || '未导入本地文件')}</small></label></div>`,
+        ) +
+        hint(
+          `壁纸直接从填写的地址加载；加载失败或超时会先显示与当前主题相配的纯色背景。HTTPS 页面会把 HTTP 地址升级为 HTTPS。网页壁纸运行在隔离框架中。当前状态：${e($('webBackground')?.dataset.error || '正常')}`,
+        ),
+      device: () =>
+        group('界面布局', grid(fields.device)) +
+        hint('电脑、平板、手机各有独立布局。自动检测会按屏幕大小与触屏选择，手机横屏、竖屏均可使用。'),
+      editor: () =>
+        group('刻度与浏览', grid(fields.ruler)) +
+        group(
+          '节拍线与辅助线',
+          `<div class="line-style-table"><div class="line-style-head"><span>线条</span><span>颜色</span><span>粗细 px</span><span>不透明 %</span><span>线头</span><span>线型</span></div>${S.LINES.map(
+            ([key, label]) => {
+              const s = p.lineStyles[key];
+              return `<div class="line-style-row" data-line="${key}"><span>${label}</span><input type="color" data-line-prop="color" value="${S.hex6(s.color)}" data-original-color="${e(s.color)}" aria-label="${label}颜色"><input type="number" data-line-prop="width" min="0" max="30" step="any" value="${s.width}" aria-label="${label}粗细"><input type="number" data-line-prop="opacity" min="0" max="100" step="any" value="${s.opacity}" aria-label="${label}透明度"><select data-line-prop="cap" aria-label="${label}线头">${option('butt', '平头', s.cap)}${option('round', '圆头', s.cap)}${option('square', '方头', s.cap)}</select><select data-line-prop="pattern" aria-label="${label}线型">${option('solid', '实线', s.pattern)}${option('dashed', '虚线', s.pattern)}${option('dotted', '点线', s.pattern)}</select></div>`;
+            },
+          ).join('')}</div>`,
+        ) +
+        hint(
+          '交点采用最简分拍归类，例如 1/4 的中点属于 1/2 线。当前节拍细分控制可见的线；粗细设为 0 可隐藏。',
+        ),
+      preview: () =>
+        group('音符与特效', grid(fields.notes)) +
+        group(
+          '性能',
+          grid(fields.performance) +
+            hint(`目标帧率受屏幕与浏览器限制，当前约 ${hooks.refresh() || '检测中'} Hz。`),
+        ) +
+        group(
+          '位置微调 · 参考画面 pixel',
+          `<div class="settings-grid">${[
+            ['outer', '外圈消失点相对判定线'],
+            ['inner', '内圈消失点相对判定线'],
+            ['spawn', '生成点相对判定线'],
+            ['holdFx', '长条特效相对音符'],
+          ]
+            .map(
+              ([key, label]) =>
+                `<label class="field">${label}<input data-offset="${key}" type="number" step="any" value="${p.previewOffsets[key]}"></label>`,
+            )
+            .join('')}</div>` +
+            hint(
+              '以 700 × 808 为基准，数值随全屏 / 局部画面同比缩放。正值远离中心，负值靠近中心；判定时刻不变，极端值可能令音符重叠。',
+            ),
+        ) +
+        group(
+          '网页外圈光标',
+          `<div class="cursor-setting"><span>${e(p.cursorOverride ? p.cursorName || '账号光标' : '内置 / 当前皮肤')}</span><button type="button" id="clearWebCursor">恢复当前皮肤光标</button></div>` +
+            hint(
+              '可在账号中心 → 道具与装扮 → 皮肤·光标选择“网页预览”。单张贴图只替换外圈单押单点，保持原比例。',
+            ),
+        ) +
+        hint(
+          '物量：单点 1，假键 0，长条 / 内圈长条 / 整根滑条均为 1 + floor(持续秒数 ÷ 0.2)，滑条再乘堆叠次数。假键以较低的不透明度显示。',
+        ),
+      sound: () =>
+        group(
           '音效',
-          'select',
-          [
-            ...(root.DCBeatSound?.TYPES || [
-              ['clear', '清脆'],
-              ['electric', '电波'],
-              ['dull', '沉闷'],
-              ['moderate', '适中'],
-            ]),
-            ['custom', '上传音效'],
-          ],
-          null,
-          null,
-          p.beatSound.type,
-        )}${input('beatSound.volume', '节拍音音量 · %', 'range', 0, 100, 1, p.beatSound.volume)}${input('beatSound.delay2Ms', '二级延迟 · 浏览器 / 设备补偿 ms', 'number', -10000, 10000, 1, p.beatSound.delay2Ms)}</div><div id="customBeatSoundFields"><label class="field">上传音效 · 最长 10 秒 / 10 MB<input id="webBeatSoundFile" type="file" accept="audio/*,.wav,.ogg,.mp3,.m4a,.flac"><small id="webBeatSoundName">${e(soundRecord?.name || '未上传')}</small></label><div class="settings-grid">${input('beatSound.autoCalibrate', '上传后自动分析起音并校准', 'checkbox', null, null, null, p.beatSound.autoCalibrate)}${input('beatSound.delay1Ms', '一级延迟 · 音效文件起音 ms', 'number', 0, 10000, 1, p.beatSound.delay1Ms)}</div><button type="button" id="analyzeBeatSound">分析并校准一级延迟</button></div><div class="modal-actions"><button id="auditionBeatSound" type="button">试听音效</button><output id="beatSoundDelayTotal" aria-live="polite"></output></div><p class="field-hint">总延迟 = 一级延迟 + 二级延迟。正值提前发声，负值延后发声；内置音效的一级延迟为 0。一级分析测量文件开头的静音，二级请听感调整；不会自动测量扬声器延迟。节拍音经过主音量输出。</p><p class="field-hint">预卷在 [-2,0,4]、[-2,1,4]、[-2,2,4]、[-2,3,4] 各响一次；随后按普通单点、内圈单点和所有长条 / 滑条头部的刻度线发声，同拍去重，假键不发声。暂停、跳转会取消待播音效。</p></details><details class="web-setting-group"><summary>⇄ 设置迁移</summary><p class="field-hint">配置会覆盖网页设置。勾选后可把本地背景、网页光标与上传音效一并写入 JSON，文件会增大；账号登录信息始终不会导出。</p><label class="check-line"><input id="includeWebMedia" type="checkbox"> 导出包含本地背景 / 网页光标 / 节拍音</label><div class="modal-actions"><button id="exportWebSettings" type="button">导出设置 JSON</button><label class="button-link">导入并应用 JSON<input id="importWebSettings" type="file" accept=".json,application/json" hidden></label></div></details><p id="webSettingsStatus" role="status"></p><div class="modal-actions"><button id="restoreWebDefaults" type="button">恢复网页默认设置…</button><button type="submit" class="primary">应用设置</button></div><div id="webResetConfirm" hidden><p class="modal-copy">确认恢复网页默认设置？歌曲、谱面、音乐和皮肤保留。</p><button id="confirmWebDefaults" type="button">确认恢复默认</button></div></form></div>`,
+          `<div class="settings-grid">${nested('beatSound.enabled', '启用节拍音', 'checkbox')}${nested(
+            'beatSound.type',
+            '音效',
+            'select',
+            [
+              ...(root.DCBeatSound?.TYPES || [
+                ['clear', '清脆'],
+                ['electric', '电波'],
+                ['dull', '沉闷'],
+                ['moderate', '适中'],
+              ]),
+              ['custom', '上传音效'],
+            ],
+          )}${nested('beatSound.volume', '节拍音音量 · %', 'range', 0, 100, 1)}</div><div id="customBeatSoundFields"><label class="field">上传音效 · 最长 10 秒 / 10 MB<input id="webBeatSoundFile" type="file" accept="audio/*,.wav,.ogg,.mp3,.m4a,.flac"><small id="webBeatSoundName">${e(soundRecord?.name || '未上传')}</small></label><div class="settings-grid">${nested('beatSound.autoCalibrate', '上传后自动分析起音并校准', 'checkbox')}${nested('beatSound.delay1Ms', '一级延迟 · 音效文件起音 ms', 'number', 0, 10000, 1)}</div><button type="button" id="analyzeBeatSound">分析并校准一级延迟</button></div>`,
+        ) +
+        group(
+          '延迟校准',
+          `<div class="settings-grid">${nested('beatSound.delay2Ms', '二级延迟 · 浏览器 / 设备补偿 ms', 'number', -10000, 10000, 1)}</div><div class="modal-actions"><output id="beatSoundDelayTotal" aria-live="polite"></output><button id="auditionBeatSound" type="button">试听音效</button></div>` +
+            hint(
+              '总延迟 = 一级延迟 + 二级延迟。正值提前发声，负值延后发声；内置音效的一级延迟为 0。一级分析测量文件开头的静音，二级请听感调整；不会自动测量扬声器延迟。节拍音经过主音量输出。',
+            ),
+        ) +
+        hint(
+          '预卷在 [-2,0,4]、[-2,1,4]、[-2,2,4]、[-2,3,4] 各响一次；随后按普通单点、内圈单点和所有长条 / 滑条头部的刻度线发声，同拍去重，假键不发声。暂停、跳转会取消待播音效。',
+        ),
+      backup: () =>
+        group(
+          '导出与导入',
+          hint(
+            '配置会覆盖网页设置。勾选后可把本地背景、网页光标与上传音效一并写入 JSON，文件会增大；不包含舞立方账号、token、歌曲或谱面。',
+          ) +
+            `<label class="check-line"><input id="includeWebMedia" type="checkbox"> 导出包含本地背景 / 网页光标 / 节拍音</label><div class="modal-actions"><button id="exportWebSettings" type="button">导出设置 JSON</button><label class="button-link">导入并应用 JSON<input id="importWebSettings" type="file" accept=".json,application/json" hidden></label></div>`,
+        ) +
+        group(
+          '恢复默认',
+          `<button id="restoreWebDefaults" type="button">恢复网页默认设置…</button><div id="webResetConfirm" hidden><p class="modal-copy">确认恢复网页默认设置？歌曲、谱面、音乐和皮肤保留。</p><button id="confirmWebDefaults" type="button">确认恢复默认</button></div>`,
+        ),
+    };
+    hooks.open(
+      hooks.header('网页设置') +
+        `<div class="web-settings"><form id="webSettingsForm" novalidate><nav class="settings-tabs" role="tablist" aria-label="设置分类">${PAGES.map(([key, label]) => `<button type="button" role="tab" id="settingsTab-${key}" data-settings-tab="${key}" aria-controls="settingsPage-${key}">${label}</button>`).join('')}</nav><div class="settings-pages">${PAGES.map(([key, label]) => `<section class="web-setting-group" role="tabpanel" id="settingsPage-${key}" data-settings-page="${key}" aria-labelledby="settingsTab-${key}"><h4>${label}</h4>${pages[key]()}</section>`).join('')}</div><footer class="settings-footer"><p id="webSettingsStatus" role="status">仅影响本站，自动保存在此浏览器。</p><button type="submit" class="primary">应用设置</button></footer></form></div>`,
       true,
     );
-    const form = $('webSettingsForm'),
-      status = (s) => {
+    function showPage(key) {
+      openPage = key;
+      for (const tab of form.querySelectorAll('[data-settings-tab]')) {
+        const on = tab.dataset.settingsTab === key;
+        tab.classList.toggle('active', on);
+        tab.setAttribute('aria-selected', String(on));
+      }
+      for (const page of form.querySelectorAll('[data-settings-page]'))
+        page.hidden = page.dataset.settingsPage !== key;
+    }
+    $('modal')?.classList.add('settings-modal');
+    const form = $('webSettingsForm');
+    for (const tab of form.querySelectorAll('[data-settings-tab]'))
+      tab.onclick = () => showPage(tab.dataset.settingsTab);
+    showPage(openPage);
+    const status = (s) => {
         const el = $('webSettingsStatus');
         if (el && form.isConnected) el.textContent = s;
       },
@@ -796,8 +917,8 @@
     }
     function invalid(el, message) {
       el.setAttribute('aria-invalid', 'true');
-      for (let node = el.parentElement; node && node !== form; node = node.parentElement)
-        if (node.tagName === 'DETAILS') node.open = true;
+      const page = el.closest('[data-settings-page]');
+      if (page) showPage(page.dataset.settingsPage);
       el.focus();
       throw Error(message);
     }
@@ -856,6 +977,7 @@
       return S.normalize(p);
     }
     function updateDependencies() {
+      $('customThemeColors').hidden = form.querySelector('[data-pref="theme"]').value !== 'custom';
       const enabled = form.querySelector('[data-pref="background.enabled"]').checked,
         opacity = Number(form.querySelector('[data-pref="background.opacity"]').value),
         source = $('webBackgroundSource').value,
@@ -876,6 +998,7 @@
       updateSoundTotal();
     }
     for (const el of [
+      form.querySelector('[data-pref="theme"]'),
       form.querySelector('[data-pref="background.enabled"]'),
       form.querySelector('[data-pref="background.opacity"]'),
       form.querySelector('[data-pref="background.mode"]'),

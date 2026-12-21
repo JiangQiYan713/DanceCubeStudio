@@ -1,0 +1,450 @@
+/* Importing and exporting ZIP, MCZ, TXT and JSON. */
+'use strict';
+function songEntries(item, charts = item.charts, folder = '', format = 'zip') {
+  const files = [],
+    used = new Set(),
+    shows = charts.filter((ch) => ch.mode === 'show'),
+    classic = charts.filter((ch) => ch.mode !== 'show');
+  if (format === 'mcz')
+    classic.push(
+      ...shows.map(
+        (ch) =>
+          DCShow.classicProjection(DCShow.fromCarrier(ch), {
+            name: ch.name + ' · 经典投影',
+            creator: ch.creator,
+          }).chart,
+      ),
+    );
+  else if (shows.length) {
+    const showFiles = DCShow.packageEntries(item.song, shows, folder);
+    files.push(...showFiles);
+    for (const f of showFiles) used.add(f.name.slice(folder.length));
+  }
+  for (const ch of classic) {
+    let name = ch.filename || 'chart-' + ch.id.slice(0, 8) + '.mc';
+    if (!/\.mc$/i.test(name)) name = name.replace(/\.[^.]*$/, '') + '.mc';
+    if (used.has(name)) name = 'chart-' + ch.id.slice(0, 8) + '.mc';
+    used.add(name);
+    files.push({
+      name: folder + name,
+      data: new TextEncoder().encode(JSON.stringify(C.toMC(ch, item.song), null, 2)),
+    });
+  }
+  for (const [name, value] of songAssets(item))
+    if (
+      !/\.mc$/i.test(name) &&
+      !used.has(name) &&
+      !['dc-library.json', 'dc-show.json'].includes(name) &&
+      !/^show-\d+-\d+\.json$/i.test(name)
+    )
+      files.push({ name: folder + name, data: value.data });
+  return files;
+}
+function exportModal() {
+  if (!mutationAllowed()) return;
+  DCProject.sync(session);
+  openModal(
+    header('导出谱面包') +
+      `<div class="modal-content"><p class="modal-copy">ZIP 是本网页的通用格式，保留假键与 MCZ 原有的谱面 / 音乐 / 背景结构。MCZ 供 Malody 使用；TXT 供舞立方机台使用。</p><form id="packageExportForm"><div class="two-fields"><label class="field">格式<select id="exportFormat"><option value="zip">① ZIP · 网页原生格式（默认）</option><option value="mcz">② MCZ · Malody 格式</option><option value="txt">③ TXT · 舞立方机台包</option></select></label><label class="field">导出范围<select id="exportScope"><option value="song">当前歌曲 · 全部难度</option><option value="chart">当前难度</option><option value="library">歌曲库 · 全部歌曲</option></select></label></div><label class="check-line" id="txtMergeLabel"><input id="txtMerge" type="checkbox" checked> 合并同类项：同起同止的双押 / 多押显示黄键</label><p id="txtExportInfo" class="field-hint" hidden>TXT 按基准 BPM 折算实际时刻：经典保留 2 位小数，秀谱最多 8 位，滑条续段保持相邻。所有 TXT 一次打包并附带回读 JSON；JSON 不上传至机台。TXT 不含音频与背景，秀谱 SV 默认关闭。</p><div id="showSVOptions" class="notice" hidden><p>舞立方官方秀谱不支持变速。TXT 默认不导出秀谱 SV；需要保留完整 effect 请保存 ZIP。</p><label class="check-line"><input id="forceShowSV" type="checkbox"> 我已了解官方不支持秀谱变速，仍强制输出秀谱 -sv.txt</label></div><p id="multiPressHint" class="field-hint" hidden>提示：本次导出含 3 押或更多同时按键且等级不为 0 的谱面。玩家常用 0 级标识娱乐 / 整活 / 多押谱，请自行确认定级。</p><div id="mczShowWarning" class="notice" hidden><p>当前范围含秀谱。MCZ仅保留外框普通单点/长条及可表达的时间和SV，内框、滑条及旋转会被舍弃；原始数据备份不保证经Malody重存保留。</p><label><input id="acceptShowLoss" type="checkbox"> 我了解并接受经典六键投影损失</label></div><div id="mczFakeWarning" class="notice" hidden><p>当前范围包含假键（0 长度长条）。Malody 不支持这种写法，打开后再保存会覆盖假键配置。</p><label><input id="acceptFakeLoss" type="checkbox"> 我已了解，仍继续导出 MCZ</label></div><div class="modal-actions"><button type="submit" class="primary">准备一个下载包</button></div></form><div class="button-row"><button id="backupWorkspaceJSON">导出编辑状态 JSON（不含媒体）</button></div></div>`,
+  );
+  $('exportFormat').value = settings().exportFormat || 'zip';
+  function selected() {
+    return $('exportScope').value === 'library'
+      ? session.songs
+      : $('exportScope').value === 'chart'
+        ? [{ ...activeSong(), charts: [chart()] }]
+        : [activeSong()];
+  }
+  function update() {
+    const format = $('exportFormat').value;
+    $('showSVOptions').hidden =
+      format !== 'txt' || !selected().some((s) => s.charts.some((c) => c.mode === 'show'));
+    $('multiPressHint').hidden = !selected().some((s) =>
+      s.charts.some((c) => c.level !== 0 && DCShow.hasMultiPress(c)),
+    );
+    const fake = selected().some((s) =>
+      s.charts.some((c) => (c.mode === 'show' ? c.showStats.fake > 0 : c.notes.some(C.isFake))),
+    );
+    $('txtMergeLabel').hidden = format !== 'txt';
+    $('txtExportInfo').hidden = format !== 'txt';
+    $('mczFakeWarning').hidden = format !== 'mcz' || !fake;
+    $('mczShowWarning').hidden =
+      format !== 'mcz' || !selected().some((s) => s.charts.some((c) => c.mode === 'show'));
+  }
+  for (const id of ['exportFormat', 'exportScope']) $(id).onchange = update;
+  update();
+  $('packageExportForm').onsubmit = (e) => {
+    e.preventDefault();
+    try {
+      const format = $('exportFormat').value,
+        list = selected(),
+        scope = $('exportScope').value;
+      if (
+        format === 'mcz' &&
+        list.some((s) =>
+          s.charts.some((c) => (c.mode === 'show' ? c.showStats.fake > 0 : c.notes.some(C.isFake))),
+        ) &&
+        !$('acceptFakeLoss').checked
+      ) {
+        toast('请先确认 Malody 会覆盖假键的提示');
+        return;
+      }
+      if (
+        format === 'mcz' &&
+        list.some((s) => s.charts.some((c) => c.mode === 'show')) &&
+        !$('acceptShowLoss').checked
+      ) {
+        toast('请先确认秀谱转换为经典MCZ时会丢失特殊元素');
+        return;
+      }
+      const files = [],
+        time = DCProject.timestamp(),
+        txtEntries = (item) => {
+          const classic = item.charts.filter((c) => c.mode !== 'show'),
+            shows = item.charts.filter((c) => c.mode === 'show'),
+            out = [];
+          if (classic.length)
+            out.push(...DCFormats.txtPack(item.song, classic, { merge: $('txtMerge').checked }).files);
+          if (shows.length)
+            out.push(
+              ...DCShow.txtPack(
+                DCShow.manifest(item.song, shows),
+                songAssets(item).map(([name, value]) => ({ name, data: value.data })),
+                { includeSV: $('forceShowSV').checked, merge: $('txtMerge').checked },
+              ),
+            );
+          return out;
+        };
+      if (format === 'txt') {
+        if (list.length === 1) files.push(...txtEntries(list[0]));
+        else
+          for (const item of list) {
+            const prefix = DCProject.fileName(item.song.title) + '-' + item.id.slice(0, 6) + '/';
+            files.push(...txtEntries(item).map((f) => ({ ...f, name: prefix + f.name })));
+          }
+        download(
+          C.zipStore(files),
+          (scope === 'library' ? '歌曲库' : safeName()) + '-' + time + '-txtpack.zip',
+        );
+      } else {
+        if (list.length === 1) files.push(...songEntries(list[0], list[0].charts, '', format));
+        else {
+          const manifest = { format: 'dc-library-1', songs: [] };
+          for (const item of list) {
+            const folder = DCProject.fileName(item.song.title) + '-' + item.id.slice(0, 6) + '/';
+            files.push(...songEntries(item, item.charts, folder, format));
+            manifest.songs.push({ folder, song: item.song });
+          }
+          files.push({
+            name: 'dc-library.json',
+            data: new TextEncoder().encode(JSON.stringify(manifest, null, 2)),
+          });
+        }
+        download(
+          C.zipStore(files),
+          (scope === 'library' ? '歌曲库' : safeName()) + '-' + time + '.' + format,
+        );
+      }
+      settings().exportFormat = format;
+      save();
+      toast('已准备下载包；请点击下载入口保存');
+    } catch (err) {
+      toast('导出失败：' + err.message);
+    }
+  };
+  $('backupWorkspaceJSON').onclick = () => {
+    DCProject.sync(session);
+    download(
+      JSON.stringify(session, null, 2),
+      'DanceCube_Workspace-' + DCProject.timestamp() + '.json',
+      'application/json',
+    );
+  };
+}
+function text(data) {
+  return new TextDecoder().decode(data);
+}
+function requestTXTparameters(files, title) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    openModal(
+      header('TXT 导入：补充时间参数') +
+        `<div class="modal-content"><p class="modal-copy">纯 TXT 没有 BPM、Offset、原始变 BPM 或歌曲资料。请填写转换时使用的基准 BPM 与第一个音符的音频时刻。${esc(title)}</p><form id="txtImportParams"><label class="field">歌曲名<input id="txtImportTitle" value="${esc(title || 'Untitled')}" required></label><div class="two-fields"><label class="field">基准 BPM · 必填<input id="txtImportBpm" type="number" min="0.01" max="2000" step="any" required></label><label class="field">首音符时间 · 秒<input id="txtImportStart" type="number" step="any" value="0" required></label></div><label class="field">谱面类型<select id="txtImportType"><option value="classic">经典 6K</option><option value="show">秀谱（含 A–F / 滑条）</option></select></label><label class="field">等级<input id="txtImportLevel" type="number" min="0" max="100" value="12" required></label><div class="modal-actions"><button type="submit" class="primary">导入 TXT 谱面</button></div></form></div>`,
+    );
+    const onClose = () => {
+      if (!done) {
+        done = true;
+        reject(Error('已取消 TXT 导入'));
+      }
+      $('modal').removeEventListener('close', onClose);
+    };
+    $('modal').addEventListener('close', onClose);
+    $('txtImportType').value = files.some(
+      (f) =>
+        /\.txt$/i.test(f.name) &&
+        !/-sv\.txt$/i.test(f.name) &&
+        /^(?:[1-6A-F]*[A-F][1-6A-F]*-|[1-6]+\s*[LR]\s*\d)/m.test(text(f.data)),
+    )
+      ? 'show'
+      : 'classic';
+    $('txtImportParams').onsubmit = (e) => {
+      e.preventDefault();
+      const bpm = +$('txtImportBpm').value,
+        startTime = +$('txtImportStart').value;
+      if (!(bpm > 0 && bpm <= 2000) || !Number.isFinite(startTime)) return;
+      done = true;
+      resolve({
+        bpm,
+        startTime,
+        title: $('txtImportTitle').value,
+        level: +$('txtImportLevel').value,
+        mode: $('txtImportType').value,
+      });
+      $('modal').close();
+    };
+  });
+}
+async function bundleFromFiles(files, title) {
+  const libraryFile = files.find((f) => f.name === 'dc-library.json');
+  if (libraryFile) {
+    const m = JSON.parse(text(libraryFile.data));
+    if (m.format !== 'dc-library-1') throw Error('歌曲库清单无效');
+    const out = [];
+    for (const item of m.songs) {
+      const subset = files
+        .filter((f) => f.name.startsWith(item.folder))
+        .map((f) => ({ ...f, name: f.name.slice(item.folder.length) }));
+      out.push(...(await bundleFromFiles(subset, item.song.title)));
+    }
+    return out;
+  }
+  let showBundle = null;
+  if (files.some((f) => f.name === 'dc-show.json')) {
+    const parsed = DCShow.readPackage(files);
+    showBundle = {
+      song: parsed.song,
+      charts: parsed.charts.map(DCShow.carrier),
+      files: files.filter((f) => !/\.mc$/i.test(f.name)),
+    };
+  }
+  const mcFiles = files.filter((f) => /\.mc$/i.test(f.name));
+  if (mcFiles.length) {
+    const manifest = files.find((f) => f.name === 'dc-library.json');
+    if (manifest) {
+      const m = JSON.parse(text(manifest.data));
+      if (m.format !== 'dc-library-1') throw Error('歌曲库清单无效');
+      const out = [];
+      for (const item of m.songs) {
+        const subset = files
+          .filter((f) => f.name.startsWith(item.folder))
+          .map((f) => ({ ...f, name: f.name.slice(item.folder.length) }));
+        out.push(...(await bundleFromFiles(subset, item.song.title)));
+      }
+      return out;
+    }
+    const groups = new Map();
+    for (const f of mcFiles) {
+      const mc = JSON.parse(text(f.data)),
+        ch = C.fromMC(mc, f.name),
+        song = { title: mc.meta?.song?.title || title || 'Untitled', artist: mc.meta?.song?.artist || '' },
+        key = JSON.stringify([song.title, song.artist]);
+      if (!groups.has(key))
+        groups.set(key, { song, charts: [], files: files.filter((f) => !/\.mc$/i.test(f.name)) });
+      groups.get(key).charts.push(ch);
+    }
+    if (showBundle) {
+      const key = JSON.stringify([showBundle.song.title, showBundle.song.artist]);
+      if (groups.has(key)) groups.get(key).charts.push(...showBundle.charts);
+      else groups.set(key, showBundle);
+    }
+    return [...groups.values()];
+  }
+  const manifestFiles = files.filter((f) => /(^|\/)dc-txtpack.json$/i.test(f.name));
+  if (manifestFiles.length) {
+    const parsedBundles = manifestFiles.map((m) => {
+      const prefix = m.name.slice(0, m.name.lastIndexOf('/') + 1),
+        subset = files
+          .filter((f) => f.name.startsWith(prefix))
+          .map((f) => ({ ...f, name: f.name.slice(prefix.length) })),
+        parsed = DCFormats.readTXTpack(subset);
+      return { ...parsed, files: [] };
+    });
+    if (showBundle) {
+      const found = parsedBundles.find(
+        (bundle) =>
+          bundle.song.title === showBundle.song.title && bundle.song.artist === showBundle.song.artist,
+      );
+      if (found) {
+        found.charts.push(...showBundle.charts);
+        found.files = showBundle.files;
+      } else parsedBundles.push(showBundle);
+    }
+    return parsedBundles;
+  }
+  if (showBundle) return [showBundle];
+  if (files.some((f) => /\.txt$/i.test(f.name))) {
+    const options = await requestTXTparameters(files, title);
+    if (options.mode === 'show') {
+      const charts = files
+        .filter((f) => /\.txt$/i.test(f.name) && !/-sv\.txt$/i.test(f.name))
+        .map((f) =>
+          DCShow.carrier({
+            ...DCShow.parseTXT(text(f.data), {
+              bpm: options.bpm,
+              beginSeconds: options.startTime,
+              slot: 105,
+              level: options.level,
+            }),
+            name: f.name.replace(/\.txt$/i, ''),
+          }),
+        );
+      return [{ song: { title: options.title, artist: '' }, charts, files: [] }];
+    }
+    const parsed = DCFormats.readTXTpack(files, options);
+    return [{ ...parsed, files: [] }];
+  }
+  throw Error('ZIP 内没有 MC 谱面或 TXT 谱面');
+}
+async function handleImports(fileList) {
+  if (!mutationAllowed()) return;
+  pause();
+  cancelAnalysis();
+  const files = [...fileList],
+    bundles = [],
+    errors = [];
+  if (files.length && files.every((f) => /\.txt$/i.test(f.name))) {
+    try {
+      bundles.push(
+        ...(await bundleFromFiles(
+          await Promise.all(
+            files.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })),
+          ),
+          files[0].name.replace(/\.txt$/i, ''),
+        )),
+      );
+    } catch (e) {
+      toast(e.message);
+      return;
+    }
+  } else
+    for (const f of files) {
+      try {
+        if (f.size > 150 * 1024 * 1024) throw Error('文件超过 150 MB');
+        if (/\.(zip|mcz)$/i.test(f.name)) {
+          bundles.push(
+            ...(await bundleFromFiles(await C.unzip(await f.arrayBuffer()), f.name.replace(/\.[^.]+$/, ''))),
+          );
+        } else if (f.type.startsWith('audio/') || /\.(mp3|ogg|wav|flac|m4a)$/i.test(f.name)) {
+          const data = new Uint8Array(await f.arrayBuffer());
+          await getAudio().decodeAudioData(data.slice().buffer);
+          const name = f.name.replace(/[\\/]/g, '_'),
+            ch = C.validateChart({
+              id: C.uid(),
+              name: 'Dance Cube Lv.12',
+              level: 12,
+              bpm: 120,
+              offset: 0,
+              audioBeat: 0,
+              audioName: name,
+              backgroundName: '',
+              timings: [],
+              effects: [],
+              notes: [],
+            });
+          bundles.push({
+            song: { title: name.replace(/\.[^.]+$/, ''), artist: '' },
+            charts: [ch],
+            files: [{ name, data }],
+            newAudio: true,
+          });
+        } else if (/\.txt$/i.test(f.name)) {
+          bundles.push(
+            ...(await bundleFromFiles(
+              [{ name: f.name, data: new Uint8Array(await f.arrayBuffer()) }],
+              f.name.replace(/\.txt$/i, ''),
+            )),
+          );
+        } else {
+          const data = JSON.parse(await f.text());
+          if (data.format === 'dc-studio-2' || data.format === 'dc-studio-3') {
+            const next = validateSession(data);
+            for (const item of next.songs)
+              bundles.push({ song: item.song, charts: item.charts, files: [], missingAssets: true });
+          } else if (data.format === 'dc-show-chart-2') {
+            const ch = DCShow.carrier(data);
+            bundles.push({
+              song: { title: data.title || f.name.replace(/\.json$/i, ''), artist: '' },
+              charts: [ch],
+              files: [],
+            });
+          } else {
+            const ch = C.fromMC(data, f.name);
+            bundles.push({
+              song: { title: data.meta?.song?.title || f.name, artist: data.meta?.song?.artist || '' },
+              charts: [ch],
+              files: [],
+            });
+          }
+        }
+      } catch (e) {
+        errors.push(f.name + '：' + e.message);
+      }
+    }
+  if (!bundles.length) {
+    if (errors.length) toast(errors.join('；'));
+    return;
+  }
+  beforeChange();
+  DCProject.sync(session);
+  for (const bundle of bundles) {
+    const id = C.uid(),
+      prefix = 'song-' + id + '/',
+      charts = bundle.charts.map((c) => C.validateChart({ ...c, id: C.uid() }));
+    for (const f of bundle.files) assets.set(prefix + f.name, { data: f.data, mime: mime(f.name) });
+    session.songs.push({
+      id,
+      song: bundle.song,
+      charts,
+      activeChartId: charts[0].id,
+      view: { bottomBeat: null, position: 0 },
+      assetPrefix: prefix,
+      expanded: true,
+      chartExpanded: {},
+    });
+    nativeDirty.add(id);
+  }
+  const added = session.songs.at(-bundles.length);
+  DCProject.activate(session, added.id);
+  selection.clear();
+  clipboard = [];
+  position = 0;
+  loadedAudioName = '';
+  audioBuffer = null;
+  analysis = null;
+  gridSignature = '';
+  librarySignature = '';
+  rebuildCaches();
+  syncUI();
+  await persistAssets();
+  await loadChartAssets();
+  changed();
+  flushSave();
+  toast(
+    `已添加 ${bundles.length} 首歌曲，原歌曲保留` +
+      (errors.length ? '；部分文件未导入：' + errors.join('；') : ''),
+  );
+  if (bundles.length === 1 && bundles[0].newAudio) creationWizard(true);
+  return bundles.length;
+}
+$('addSongsBtn').onclick = () => {
+  if (mutationAllowed()) $('chartFile').click();
+};
+$('importBtn').onclick = () => {
+  if (mutationAllowed()) $('chartFile').click();
+};
+$('exportBtn').onclick = exportModal;
+$('chartFile').onchange = (e) => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  handleImports(files).catch((err) => toast('导入失败：' + err.message));
+};

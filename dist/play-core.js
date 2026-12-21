@@ -101,8 +101,12 @@
         .map((n) => ({ n, time: (n.end ?? n.time) + 0.1 }))
         .sort((a, b) => a.time - b.time || a.n.time - b.n.time || a.n.lane - b.n.lane);
       this.deadlineCursor = 0;
+      // Fake notes ignore input: they turn Perfect on their own and carry no units, score or combo.
+      this.fakes = this.items.filter((n) => n.fake).sort((a, b) => a.time - b.time);
+      this.fakeCursor = 0;
       this.rows = [];
       this.score = 0;
+      this.lost = 0; // points that can no longer be earned
       this.combo = 0;
       this.maxCombo = 0;
       this.stats = Object.fromEntries(GRADES.map((k) => [k, { notes: 0, units: 0 }]));
@@ -125,6 +129,7 @@
       };
       this.rows.push(n.result);
       this.score += points;
+      this.lost += n.units * 100 - points;
       this.stats[grade].notes++;
       this.stats[grade].units += n.units;
       if (grade === 'miss') this.combo = 0;
@@ -155,6 +160,21 @@
           this.activeHolds.delete(n);
           if (this.holding[n.lane] === n) this.holding[n.lane] = null;
         } else this.record(n, 'miss', { deltaMs: null, judgedAt: at });
+      }
+      while (this.fakeCursor < this.fakes.length && this.fakes[this.fakeCursor].time <= time + EPS) {
+        const n = this.fakes[this.fakeCursor++];
+        n.result = {
+          id: n.id,
+          lane: n.lane,
+          time: n.time,
+          end: n.end,
+          units: 0,
+          grade: 'perfect',
+          points: 0,
+          auto: true,
+          judgedAt: n.time,
+        };
+        this.onJudge?.(n.result);
       }
       this.time = time;
     }
@@ -214,6 +234,10 @@
       this.record(n, result.grade, { tier: result.tier, deltaMs: (time - n.time) * 1000, judgedAt: time });
       return n.result;
     }
+    /** Highest completion still reachable (0–1): every unit not judged yet counts as full score. */
+    potential() {
+      return this.model.maxScore ? (this.model.maxScore - this.lost) / this.model.maxScore : 1;
+    }
     release(time) {
       for (let lane = 0; lane < 6; lane++) this.setHeld(lane, false, time);
     }
@@ -230,6 +254,7 @@
         maxScore: this.model.maxScore,
         total: this.model.total,
         completion: this.score / this.model.maxScore,
+        potential: this.potential(),
         maxCombo: this.maxCombo,
         stats: JSON.parse(JSON.stringify(this.stats)),
         perfectTiers: this.perfectTiers.slice(),
@@ -278,7 +303,14 @@
       this.judgements = new Map();
     }
     hit(row, item, time) {
-      if (!item || C.isFake(item.n)) return;
+      if (!item) return;
+      if (row.auto) {
+        // Show Perfect for a fake note, but never cover the judgement of a real one.
+        const shown = this.judgements.get(row.lane);
+        if (!shown || shown.auto || time - shown.time >= 0.28)
+          this.judgements.set(row.lane, { n: item.n, time, grade: row.grade, auto: true });
+        return;
+      }
       this.judgements.set(row.lane, { n: item.n, time, grade: row.grade });
       if (row.end === null && row.deltaMs !== null) this.taps.push({ n: item.n, time, end: null });
     }
@@ -311,9 +343,8 @@
       0.46 / Math.max(...settings.map((p) => 0.3 * Number(p.distance) + 0.067 * Number(p.size))),
     );
   }
-  function pads(width, height, settings) {
-    const fit = fitScale(settings),
-      radius = Math.min(width, height) * fit * 0.3,
+  function pads(width, height, settings, fit = fitScale(settings)) {
+    const radius = Math.min(width, height) * fit * 0.3,
       cx = width / 2,
       cy = height / 2;
     return C.ANGLES.map((deg, i) => {
@@ -372,7 +403,8 @@
     }
     return found;
   }
-  function tracePads(x0, y0, x1, y1, list) {
+  /* Parameters 0..1 where a straight move crosses any pad border. */
+  function crossings(x0, y0, x1, y1, list) {
     const cuts = [0, 1],
       dx = x1 - x0,
       dy = y1 - y0;
@@ -395,8 +427,13 @@
         if (t > 0 && t < 1 && u >= 0 && u <= 1) cuts.push(t);
       }
     }
-    cuts.sort((a, b) => a - b);
-    const out = [];
+    return cuts.sort((a, b) => a - b);
+  }
+  function tracePads(x0, y0, x1, y1, list) {
+    const cuts = crossings(x0, y0, x1, y1, list),
+      dx = x1 - x0,
+      dy = y1 - y0,
+      out = [];
     let previous = hitPad(x0, y0, list);
     for (let i = 1; i < cuts.length; i++) {
       const t = (cuts[i - 1] + cuts[i]) / 2,
@@ -410,7 +447,37 @@
     if (lane !== previous) out.push({ lane, t: 1 });
     return out;
   }
+  /* Tap and slide use separate zones. A press picks its lane from the tap zones; while the finger moves,
+     another lane takes over only when the finger enters that lane's slide zone. The current lane is kept
+     as long as the finger is inside either of its own zones. */
+  function traceInput(x0, y0, x1, y1, current, tapList, slideList) {
+    const cuts = crossings(x0, y0, x1, y1, [...tapList, ...slideList]),
+      dx = x1 - x0,
+      dy = y1 - y0,
+      own = (lane, x, y) =>
+        lane !== null && [tapList[lane], slideList[lane]].some((pad) => pad && hitPad(x, y, [pad]) !== null),
+      out = [];
+    let lane = current ?? null,
+      zone = hitPad(x0, y0, slideList);
+    const visit = (x, y, t) => {
+      const next = hitPad(x, y, slideList),
+        entered = next !== null && next !== zone;
+      zone = next;
+      const target = entered ? next : own(lane, x, y) ? lane : next;
+      if (target !== lane) {
+        lane = target;
+        out.push({ lane, t });
+      }
+    };
+    for (let i = 1; i < cuts.length; i++) {
+      const t = (cuts[i - 1] + cuts[i]) / 2;
+      visit(x0 + dx * t, y0 + dy * t, cuts[i - 1]);
+    }
+    visit(x1, y1, 1);
+    return out;
+  }
   root.DCPlayCore = {
+    traceInput,
     MODES,
     windows,
     tapGrade,

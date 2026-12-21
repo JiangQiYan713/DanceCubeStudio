@@ -262,7 +262,18 @@
       throw Error('不是受支持的网站设置 JSON');
     return pack(value.settings).settings;
   }
+  /** Lighter defaults inside the Android app. Settings the user has saved are not touched. */
+  function forApp(settings) {
+    if (!root.DC_ANDROID) return settings;
+    return {
+      ...settings,
+      targetFps: 60,
+      spectrum: false,
+      background: { ...settings.background, enabled: false },
+    };
+  }
   root.DCSettings = {
+    forApp,
     DEFAULTS,
     COLORS,
     LINES,

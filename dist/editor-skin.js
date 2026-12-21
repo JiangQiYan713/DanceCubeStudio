@@ -7,20 +7,21 @@
       multi = e.multi,
       fake = e.end === e.beat,
       hold = e.end !== null && !fake,
+      hex = hold || fake,
       config = inner ? P.innerConfig(skin, 'note', e.position) : skin?.config('note-' + e.position) || {},
       size = P.pair(config.size, [52.8, 52.8]),
       height = (width * size[1]) / size[0],
       fallback = 'cursor' + ((inner ? (hold ? 7 : 3) : hold ? 5 : 1) + (multi ? 1 : 0)) + '.png';
     const glyph = (px, py, tail = false) => {
       if (
-        hold &&
+        hex &&
         root.DCPreviewAssets?.draw(c, root.DCPreviewAssets.name(inner, multi), px, py, width, height, skin)
       )
         return true;
       if (
         !inner &&
         !multi &&
-        !hold &&
+        !hex &&
         prefs.cursorOverride &&
         root.DCWebSettings?.drawCursor(c, px, py, width, height)
       )
@@ -81,7 +82,10 @@
       }
       glyph(x, ey, true);
     }
+    c.save();
+    if (fake) c.globalAlpha *= P.FAKE_ALPHA;
     glyph(x, y);
+    c.restore();
     return { width, height };
   }
   root.DCEditorSkin = { draw };

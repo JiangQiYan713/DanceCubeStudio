@@ -4,7 +4,7 @@
 
 应用为纯静态 HTML / CSS / JavaScript，发布目录 `dist/`，无需构建或第三方脚本 CDN。Web Audio 解码音乐并作为播放时钟，FFT / BPM 候选在本地 Worker 运行。账号模块按需直连官方服务，无后台代理、账号同步或外部 AI。HTTP 服务用于 Worker、fetch 与浏览器持久存储，不能依赖 file:// 打开。
 
-大版本更新时按功能整理全部 Markdown；后续小版本默认不更新 Markdown，除非维护者额外说明。文档描述当前完整行为，避免逐版本流水账。`plan.MD` 只作计划展示，其内容不自动成为开发范围。
+功能改变时同步修改对应的 Markdown。文档描述当前完整行为，避免逐版本流水账；旧版本记录放在 docs/history/。`plan.MD` 只作计划展示，其内容不自动成为开发范围。
 
 维护核心约束：先验证再修改 live chart；非法操作不能留下一半数据；假键不计物量；BPM 与 Effect 分开；未知原始字段尽量保留；不在源码、日志、测试或导出物中保存账号 token 和个人接口响应。
 
@@ -15,11 +15,12 @@
 | core.js | MC 与拍数组、BPM 积分、校验、镜像、ZIP 读写 |
 | project.js / local-library.js | 多歌曲别名、迁移、资源隔离、删除事务与缓存回收 |
 | show.js / show-editor.js | 秀谱规范、TXT / ZIP、12 / 18 轨编辑、滑条堆叠与降级备份 |
-| play-core.js / play-lab.js / play.css | 经典 6K 试玩时间判定、触控输入并集、局部物量、全屏加载、结果图与明细 |
+| play-core.js / play-lab.js / play-results.js | 经典 6K 试玩判定、点击区与滑动区、理论最高完成度、全屏加载、结果图与明细 |
 | units.js | 固定 0.2 秒物量索引，实时 Combo、总物量及大整数 |
 | beat-sound.js | 四种本地音效、上传起音分析、Web Audio 定时与取消 |
 | analysis-worker.js / timing.js | FFT、RMS、频带、频谱通量、BPM / 相位及分段估计 |
-| rhythm.js | 网格采音、双手生成约束、预览索引与预加载桶 |
+| rhythm.js | 网格采音、预览索引与预加载桶 |
+| charting.js | 自动写谱引擎，作者 Claude，设计见 docs/AUTO-CHARTING.md |
 | formats.js | MC2TXT 折算、合并同类、TXT / SV 反向映射与回读清单 |
 | skin.js / mui.js | 图集、UIS 支持子集、MUI 类型表单、末尾注释 |
 | preview-shared.js / preview-assets.js / preview-calibration.js | 内外圈共用几何、运动、特效、贴图与前缘对齐 |
@@ -29,7 +30,17 @@
 | account-profile.js / account-resources.js / account-people.js | 资料设置、道具图、玩家只读入口 |
 | recipes.js / recipes-ui.js | 配方格式、原子插入与本机模板库 |
 | docs.js | 转义 Markdown、允许的链接、表格与默认收起的作者条目 |
-| app.js | 会话协调、历史、播放时钟、共享采音绘制、主 Canvas、文档按需读取 |
+| app/*.js | 工作台，按功能拆分，见下节 |
+| app.js | 主绘制循环、启动、全部重置、`window.DC`；最后加载 |
+| css/*.css | base 主题与控件，shell 共用骨架，desktop / tablet / phone 三套布局，其余按功能命名 |
+
+## 工作台脚本与三套布局
+
+`dist/app/` 的文件是普通脚本，共享顶层名称，按 index.html 中的顺序加载：state、ui、storage、history、transport、device、editor-view、preview、display、analysis、library、editor-input、tempo、generator、controls、chart-actions、transfer、documents、labs，最后是 app.js。加载时立即执行的代码不能调用后面文件里的函数，事件处理和 `boot()` 之后没有限制。
+
+布局由 `deviceKind()` 判断，写在 `<html data-device="pc|tablet|phone">`。样式只在对应的 desktop / tablet / phone.css 中改，互不影响。工具按钮、菜单、账号和播放栏在三种布局里位置不同，由 `SLOTS` 表移动同一个元素，不要复制按钮。对话框由 `#modalBody` 滚动；自带底部按钮的长表单（试玩、设置）自己收缩并在内部滚动，按钮因此始终可见。
+
+安卓应用在 `<head>` 之后注入一个脚本并设置 `window.DC_ANDROID`。更轻的默认值（60 FPS、关闭频谱与在线壁纸）由 `DCSettings.forApp` 处理。已安装的旧版应用仍依赖这些约定，不能改：index.html 中有原样的 `<head>`，存在 app.js，`pause()` 与 `flushSave()` 是全局函数，根目录 `VERSION` 有效。
 
 ## 会话与资源隔离
 
@@ -126,7 +137,7 @@ Worker 用 Hann 窗 FFT、RMS、频带正向对数谱通量与局部峰值。频
 
 候选保存 observedTime、time、errorMs、division 与数组标签。编辑器、候选表、时间轴、生成器都读同一份结果；修改 BPM / Offset / 频带须更新网格。app 的 drawAnalysis 由经典和秀谱共用，禁止各自复制一套算法而结果不一致。showHooks.hover 使用相同拍数与带符号音频时间。
 
-生成器创建新经典难度，原谱保留；等级控制最短间隔、每秒预算、细分及九种配置权重。默认两手占用限制，长条占用对应手区，预留换手与同轨释放间距；密集片段倾向长条，allowMulti 才放宽多押。100 级是极端密度，不代表官方定级。秀谱自动生成暂禁用，但本地音频分析可用。
+生成器（charting.js）创建新经典难度，原谱保留。它先按三个频段评估每个网格位置，再逐小节分配物量、逐乐句选择配置，最后用束搜索安排双手，算法与实测见 docs/AUTO-CHARTING.md。allowMulti 才放宽双手限制。100 级是极端密度，不代表官方定级。秀谱自动生成暂禁用，但本地音频分析可用。
 
 ## 格式转换
 
@@ -176,22 +187,9 @@ README.md、DEVELOPMENT.md、plan.MD、LEGAL.md 只在对应按钮点击后 fetc
 
 ## 验证与发布
 
-先对改动脚本运行 node --check，再执行 tests 下相关检查。纯 Node 覆盖格式、时间、生成、皮肤、资料规则；DOM 检查使用 jsdom、fake-indexeddb 与 @napi-rs/canvas，路径可通过 DC_JSDOM / DC_FAKE_IDB / DC_CANVAS 配置，Canvas 也可从 CODEX_PRIMARY_RUNTIME_NODE_MODULES 解析。PowerShell 检查可设 PWSH。
+`npm install` 后运行 `npm test`，范围与限制见 docs/testing.md。模拟的 DOM 与音频时钟可以证明调度与写入保护，不能测量实际扬声器延迟、真实屏幕 FPS、官方服务可用性或机台判定。
 
-```
-node tests/core.cjs
-node tests/analysis.cjs
-node tests/timing.cjs
-node tests/skin.cjs
-node tests/units382.cjs
-node tests/beat40.cjs
-node tests/app40.cjs
-node tests/settings40.cjs
-```
-
-其余 test 文件的历史编号是文件标识，不代表使用过时的产品规则；相关断言须跟随固定 0.2 秒规则。完整运行器见 docs/testing.md。DOM / 模拟音频时钟可以证明调度与写入保护，不能测量实际扬声器延迟、真实屏幕 FPS、官方服务可用性或机台判定。
-
-保持既有静态托管 manifest 和访问范围；源仓库同步、归档与部署需匹配同一 commit。GitHub Actions 只在维护者选定的仓库运行，v* 标签生成 Release，手动构建只出产物。安装器不包含 Git 凭据或账号缓存，详见 installer/README.md 与 SOURCE-NOTICE.md。真实 Windows、Malody、舞立方机台与账号写入须单独验收。
+发布：改动合并后运行 `node tools/version.cjs 新版本号`，它修改根目录 VERSION，并同步 index.html、全部 `?v=` 缓存标记与 package.json。安卓 build.gradle 与安装器 setup.nsi 直接读取 VERSION。推送到 main 后客户端即可检测到更新。APK 与 EXE 需要单独构建，签名密钥不进仓库。真实 Windows、Malody、舞立方机台与账号写入须单独验收。
 
 
 ## 5.0.1 REC 本地视频转换
@@ -220,6 +218,10 @@ rec501.cjs、rec501-video.cjs、rec50.cjs、rec50-vision.cjs 和 app50.cjs 覆�
 
 长条覆盖累计窗口为 [head − .1, tail + .1]，练习时不越过区间开始；以原长条持续秒数为分母；仅在有效新按下激活后，对累计时长加一次 .2 秒，可超过 100%。超过 .8 为 Perfect、[.6,.8] Great、[.05,.6) Good，其余 Miss。排序的头 / 尾队列只增量激活在场长条；按最后时间与窗口交集积分。Inputs 将每个物理键 / pointerId 当作独立 owner，同轨 pressed 为 owner 的并集。新进入优先绑定同轨最早的可判定单点或长条，持续按住不自动绑定后续长条；松手时比例超过 .8 立即完成并移除，释放一个 owner 不终止其他输入，键盘 repeat 不触发纵连。
 
+假键不进入计分队列：`advance()` 到时生成 `auto:true`、0 物量的 Perfect，只用于显示，不进 rows、stats 与 Combo。`Engine.potential()` 返回 `(maxScore − 已失分数) / maxScore`，界面向下取整到两位小数，任何失分都会看得见；长条的失分在结算时才计入。
+
+点击与滑动使用两套区域：`pads` 用于按下，`slidePads` 用于移动，由 `traceInput` 沿手指路径逐段判断，手指仍在当前轨任一区域内时不换轨。
+
 键位几何沿用经典六轨方向，pointy 六边形 hit-test 和线段穿入检测支持快速滑动；每轨距离 / 大小独立，整体缩放保证可见。渲染沿用 DCPreview 的皮肤几何、贴图与 scroll 积分，判定始终基于音频时间，SV 不改变计分时刻。过线未按单点保留至 +100ms；已过线的未按长条头固定在判定点，100ms 后透明度 .5，按回为 1。皮肤有对应判定帧时绘制，文字始终显示真实判定作为回退。
 
 静态曲绘与判定框在尺寸改变时缓存为底图，默认皮肤绘制不执行无效的 0° / 100% Canvas 滤镜。试玩时暂时移出网页背景 iframe、暂停背景视频，返回时恢复；背景设置不改写。独立 requestAnimationFrame 循环无 targetFps 限制；试玩期间编辑器主绘制循环跳过工作，快捷键不传入编辑器。Web Audio 时钟驱动时间，输入校准同时作用于 Engine 的输入与推进，避免负校准产生逆时序。只停止自己的 source / gain，不 suspend 共享 AudioContext。暂停、blur、visibility / 音频中断 / fullscreen 退出均停止 source 并释放 owner；继续延后一秒启动新 source，不重计暂停间隙。取消、异常与退出移除监听、RAF、图像、下载 URL 和 inert，结果图 / CSV 由用户主动下载。
@@ -235,3 +237,9 @@ DCPreview.flight(speed) 是 1～12 流速的统一入口，返回 3 / speed 秒�
 全局键位开关分别控制大小 / 距离，逐轨字段禁用且同步；几何采用六边形分离轴检测防重叠，统一视口缩放不改变判定形状比例。按键反馈是独立的 CSS 图层，默认不透明度为零，不影响 hitFx。play-results.js 计算 D～SSS、非空 AP / FC，并生成早按蓝色、晚按品红、长条失分灰色柱形。CSV 同时保留原始 held、bonus、effectiveHeld。
 
 web-settings.js 直接用 DCSettings.effectiveURL 加载外部背景；删除默认 URL 转向本地 HTML 的特殊分支，删除 dist/assets/web-background/index.html，不在源码或部署中携带背景网页副本。保留 iframe sandbox 和 no-referrer；HTTPS 混合内容升级逻辑不变。远端不可用时允许设置中关闭或替换，不承诺离线背景。
+
+壁纸由 `watchWallpaper` 监视，`#webBackground` 的 `data-state` 为 loading / ready / failed，媒体下方始终有一层主题纯色。跨域网页无法得知内部是否真正渲染成功，只能判断地址能否连接。
+
+## 作者
+
+JiangQiYan 使用 OpenAI ChatGPT / GPT 完成 6.1.0 及以前的代码。6.2.0 由 Claude（Anthropic）完成：界面重做、app.js 与样式拆分、自动写谱引擎、试玩改进、安卓下载与更新、测试与文档整理。

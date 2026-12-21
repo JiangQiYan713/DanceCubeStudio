@@ -178,6 +178,8 @@
     return { head, tail, hold: true, progress };
   }
   // Editor preview and playtest deliberately use the same spawn, growth and retained-tail renderer.
+  /* Fake notes (start == end) are dimmed so they can be told apart from real ones. */
+  const FAKE_ALPHA = 0.4;
   function drawClassicNote(
     c,
     skin,
@@ -191,11 +193,13 @@
       size = pair(cfg.size, [52.8, 52.8]),
       sw = size[0] * l.scale,
       sh = size[1] * l.scale,
-      hold = item.end !== null && !C.isFake(n),
+      fake = C.isFake(n),
+      hold = item.end !== null && !fake,
+      hex = (hold || fake) && prefs.classicShowHolds,
       start = l.starts[lane],
       end = noteEnd(l, lane, false, multi, size, {
-        hex: hold && prefs.classicShowHolds,
-        cursor: !hold && !multi && prefs.cursorOverride,
+        hex,
+        cursor: !hold && !hex && !multi && prefs.cursorOverride,
       }),
       motion = ordinary(item, time, scrollNow, motionRate(speed), start, end, l.growth);
     if (late && !hold && time >= item.time && time < item.time + 0.1)
@@ -209,7 +213,7 @@
       x = l.cx + head.x * l.scale,
       y = l.cy + head.y * l.scale;
     c.save();
-    c.globalAlpha *= alpha;
+    c.globalAlpha *= alpha * (fake ? FAKE_ALPHA : 1);
     if (hold) {
       const tail = motion.tail,
         tx = l.cx + tail.x * l.scale,
@@ -231,8 +235,7 @@
     }
     if (
       !(
-        hold &&
-        prefs.classicShowHolds &&
+        hex &&
         root.DCPreviewAssets?.draw(
           c,
           root.DCPreviewAssets.name(false, multi),
@@ -243,7 +246,7 @@
           skin,
         )
       ) &&
-      !(!hold && !multi && root.DCWebSettings?.drawCursor(c, x, y, sw * head.size, sh * head.size)) &&
+      !(!hold && !hex && !multi && root.DCWebSettings?.drawCursor(c, x, y, sw * head.size, sh * head.size)) &&
       !skin?.draw(
         c,
         multi ? cfg.tex4 || 'guangbiaob.png' : cfg.tex || 'guangbiaoa.png',
@@ -610,6 +613,7 @@
     return [...out];
   }
   root.DCPreview = {
+    FAKE_ALPHA,
     REFERENCE,
     scene,
     spectrumBars,

@@ -1,0 +1,48 @@
+/* Settings entry and the Markdown documents. */
+'use strict';
+function settingsModal() {
+  DCWebSettings.open();
+}
+function renderMarkdown(text) {
+  return DCDocs.render(text);
+}
+async function docsModal(file, title) {
+  openModal(
+    header(title) +
+      `<div class="modal-content markdown-body" id="docsBody" data-file="${esc(file)}">正在读取 ${esc(file)}…</div>`,
+  );
+  try {
+    const response = await fetch(file, { cache: 'no-cache' });
+    if (!response.ok) throw Error('文档读取失败，请重试');
+    const text = await response.text();
+    if ($('docsBody')?.dataset.file !== file) return;
+    $('docsBody').innerHTML =
+      renderMarkdown(text) +
+      `<p><a href="${esc(file)}" target="_blank" rel="noopener">打开原始 Markdown 文件 ↗</a></p>`;
+    if (file === 'LEGAL.md') {
+      const box = document.createElement('div');
+      box.className = 'storage-estimate';
+      box.textContent = '正在查询当前来源的浏览器存储用量…';
+      $('docsBody').prepend(box);
+      try {
+        const value = await navigator.storage?.estimate();
+        if (!box.isConnected) return;
+        box.textContent = value
+          ? `当前来源已用约 ${((value.usage || 0) / 1048576).toFixed(1)} MB / 浏览器配额约 ${((value.quota || 0) / 1048576).toFixed(0)} MB。配额会变化，不表示已使用的内容都能永久保留。`
+          : '当前浏览器不提供来源存储用量统计。';
+      } catch {
+        box.textContent = '浏览器暂无法查询存储用量；请在浏览器网站设置中查看。';
+      }
+    }
+  } catch (e) {
+    if ($('docsBody')?.dataset.file === file) $('docsBody').textContent = e.message;
+  }
+}
+$('settingsBtn').onclick = settingsModal;
+$('userGuideBtn').onclick = () => docsModal('README.md', '用户指南');
+$('devGuideBtn').onclick = () => docsModal('DEVELOPMENT.md', '开发文档');
+$('planBtn').onclick = () => docsModal('plan.MD', '计划');
+$('legalBtn').onclick = () => docsModal('LEGAL.md', '法律声明与数据说明');
+$('onsetListBtn').onclick = onsetListModal;
+$('newSongBtn').onclick = newSongModal;
+$('mergeSongsBtn').onclick = mergeSongsModal;

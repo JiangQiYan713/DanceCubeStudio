@@ -408,6 +408,21 @@
       ids: transformed.map((n) => n.id),
     };
   }
+  /** Notes per second between the first and last note. */
+  function rateOf(chart) {
+    const notes = chart.notes.filter((n) => !isFake(n)).map((n) => n.beat);
+    if (notes.length < 2) return 0;
+    const span =
+      beatToTime(
+        chart,
+        notes.reduce((a, b) => Math.max(a, b)),
+      ) -
+      beatToTime(
+        chart,
+        notes.reduce((a, b) => Math.min(a, b)),
+      );
+    return span > 0 ? notes.length / span : 0;
+  }
   function learn(charts) {
     return charts.map((c) => {
       const groups = [];
@@ -443,6 +458,7 @@
         notes: c.notes.length,
         beats: c.beats,
         density: c.notes.length / c.beats,
+        rate: rateOf(c),
         chordRate: groups.filter((g) => g.lanes.length > 1).length / groups.length,
         holdRate: c.notes.filter((n) => n.end !== null).length / c.notes.length,
         transitions,
@@ -461,7 +477,7 @@
     };
   }
   function generatePlan(...args) {
-    return root.DCRhythm.generatePlan(...args);
+    return root.DCCharting.generatePlan(...args);
   }
   const crcTable = Array.from({ length: 256 }, (_, i) => {
     let c = i;
@@ -571,7 +587,9 @@
         }
       } else throw Error('不支持的 ZIP 压缩方式');
       if (data.length !== rawSize || crc32(data) !== crc) throw Error('ZIP 校验失败');
-      if (!name.endsWith('/') && !name.includes('..') && !name.startsWith('/')) files.push({ name, data });
+      // Only a real parent-directory step is unsafe; song names may contain ".." or "...".
+      const safe = !/^[\\/]/.test(name) && !name.split(/[\\/]/).includes('..');
+      if (!name.endsWith('/') && safe) files.push({ name, data });
       p += 46 + nl + el + cl;
     }
     return files;

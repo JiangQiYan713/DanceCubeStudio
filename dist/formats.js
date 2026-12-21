@@ -22,10 +22,14 @@
       firstConverted = (C.rawTime(ch, first) * base) / 60,
       convert = (b) => (C.rawTime(ch, b) * base) / 60 - firstConverted,
       format = (x) => (Math.abs(x) < 0.5 * 10 ** -precision ? 0 : x).toFixed(precision),
-      lines = ch.notes.map(
-        (n) =>
-          `${n.lane + 1}-${format(convert(n.beat))}` + (n.end !== null ? '-' + format(convert(n.end)) : ''),
-      ),
+      lines = ch.notes.map((n) => {
+        const start = format(convert(n.beat));
+        if (n.end === null) return `${n.lane + 1}-${start}`;
+        let end = format(convert(n.end));
+        // Rounding must not turn a very short hold into a fake note (same start and end).
+        if (end === start && n.end > n.beat) end = format(Number(start) + 10 ** -precision);
+        return `${n.lane + 1}-${start}-${end}`;
+      }),
       sv = ch.effects
         .filter((e) => 'scroll' in e)
         .map((e) => `${format(convert(C.beatValue(e.beat)))},${e.scroll}`);

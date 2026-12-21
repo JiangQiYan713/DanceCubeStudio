@@ -222,14 +222,12 @@
             chains.set(key, item);
             shownotes.push(item);
           }
-          chains
-            .get(key)
-            .segments.push({
-              id: C.uid(),
-              direction: e.direction,
-              angle: Number(e.angle),
-              end: C.clone(e.end),
-            });
+          chains.get(key).segments.push({
+            id: C.uid(),
+            direction: e.direction,
+            angle: Number(e.angle),
+            end: C.clone(e.end),
+          });
         }
         continue;
       }
@@ -582,25 +580,36 @@
     files.push({ name: folder + 'dc-show.json', data: enc(JSON.stringify(m, null, 2)) });
     return files;
   }
+  /* Plain decimal text: String() would print tiny values as 3.3e-7, which TXT readers reject. */
+  function decimal(value) {
+    const text = value.toFixed(8).replace(/\.?0+$/, '');
+    return text === '-0' || text === '' ? '0' : text;
+  }
   function serializeTXT(input, { maxLines = 200000, merge = true } = {}) {
     const ch = input.events && !input.shownotes ? { ...input, ...splitEvents(input) } : rawChart(input),
       rows = [],
       timing = timeChart(ch),
       convert = (b) => (C.rawTime(timing, b) * timing.bpm) / 60,
-      fmt = (b) => String(Number(convert(b).toFixed(8))),
+      fmt = (b) => decimal(convert(b)),
+      // A hold shorter than the printed precision must not turn into a fake note (same start and end).
+      span = (from, to) => {
+        const a = fmt(from),
+          b = fmt(to);
+        return a === b && to > from ? a + '-' + decimal(convert(from) + 1e-8) : a + '-' + b;
+      },
       add = (row) => {
         if (rows.length >= maxLines) throw Error('TXT 堆叠展开超过 200000 行；请用 ZIP 保留未展开的堆叠次数');
         rows.push(row);
       };
     const groups = new Map();
     for (const n of ch.notes || []) {
-      const key = fmt(n.beat) + (n.end === null ? '' : '-' + fmt(n.end));
+      const key = n.end === null ? fmt(n.beat) : span(n.beat, n.end);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(String(n.lane + 1));
     }
     for (const n of ch.shownotes || [])
       if (n.kind !== 'slide') {
-        const key = fmt(C.beatValue(n.beat)) + (n.end === null ? '' : '-' + fmt(C.beatValue(n.end)));
+        const key = n.end === null ? fmt(C.beatValue(n.beat)) : span(C.beatValue(n.beat), C.beatValue(n.end));
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(n.position);
       }
@@ -648,7 +657,7 @@
       if (includeSV) {
         const rows = source.effects
           .filter((e) => 'scroll' in e)
-          .map((e) => (C.rawTime(ch, C.beatValue(e.beat)) * ch.bpm) / 60 + ',' + e.scroll)
+          .map((e) => decimal((C.rawTime(ch, C.beatValue(e.beat)) * ch.bpm) / 60) + ',' + e.scroll)
           .join('\n');
         source.svFile = stem + '-sv.txt';
         files.push({ name: source.svFile, data: enc(rows) });

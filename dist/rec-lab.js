@@ -189,7 +189,7 @@
   }
   class Vision {
     constructor() {
-      this.worker = new Worker('rec-worker.js?v=5.0.3');
+      this.worker = new Worker('rec-worker.js?v=6.2.0');
       this.pending = new Map();
       this.seq = 0;
       this.worker.onmessage = (e) => {
@@ -853,7 +853,7 @@
           mono[i] += (data[Math.floor((i * buffer.sampleRate) / sr)] || 0) / buffer.numberOfChannels;
       }
       const timing = await new Promise((resolve, reject) => {
-        const w = new Worker('analysis-worker.js?v=5.0.3'),
+        const w = new Worker('analysis-worker.js?v=6.2.0'),
           abort = () => {
             w.terminate();
             reject(new DOMException('已取消', 'AbortError'));

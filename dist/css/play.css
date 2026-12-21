@@ -19,7 +19,7 @@
 }
 .play-setup summary {
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
   margin-bottom: 10px;
 }
 .play-setup-aside {
@@ -52,7 +52,7 @@
   display: none !important;
 }
 .play-custom label {
-  font-size: 10px;
+  font-size: 12px;
 }
 .play-pad-table {
   overflow: auto;
@@ -60,7 +60,7 @@
 .play-pad-table table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 13px;
 }
 .play-pad-table th,
 .play-pad-table td {
@@ -92,7 +92,7 @@
 }
 .play-setup-footer p {
   margin: 0 auto 0 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--danger);
   line-height: 1.6;
 }
@@ -143,12 +143,12 @@
 }
 .play-game .field-hint {
   color: #bfb0d0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.7;
 }
 .play-game .eyebrow {
   color: #c7a8ed;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.12em;
 }
 .play-game .modal-actions {
@@ -230,7 +230,7 @@
   white-space: nowrap;
 }
 .play-hud p {
-  font-size: 12px;
+  font-size: 13px;
   color: #c5b7d5;
   margin: 0;
   max-width: 55vw;
@@ -251,14 +251,14 @@
   font-variant-numeric: tabular-nums;
 }
 .play-score > b {
-  font-size: clamp(20px, 3vw, 34px);
+  font-size: clamp(16px, 2vw, 22px);
 }
 .play-score > span {
   font-size: 18px;
   color: #e0bbff;
 }
 .play-score > small {
-  font-size: 10px;
+  font-size: 12px;
   color: #ad9bbd;
 }
 .play-transport {
@@ -271,16 +271,52 @@
   align-items: center;
   padding: 16px 26px;
   background: linear-gradient(#08070e00, #08070ee8);
-  font-size: 12px;
+  font-size: 13px;
   color: #c4b2d7;
   pointer-events: none;
   font-variant-numeric: tabular-nums;
 }
-.play-transport progress {
+.play-transport > i {
   flex: 1;
 }
+/* Whole-song progress, on the very top edge of the screen */
+.play-game .play-progress {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 6px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  appearance: none;
+  background: #ffffff24;
+  pointer-events: none;
+}
+.play-progress::-webkit-progress-bar {
+  background: #ffffff24;
+}
+.play-progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.play-progress::-moz-progress-bar {
+  background: var(--accent);
+}
+.play-score > .play-potential {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.play-potential > small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.play-potential > b {
+  font-size: clamp(22px, 3.2vw, 36px);
+}
 .play-transport #playFps {
-  font-size: 10px;
+  font-size: 12px;
   min-width: 90px;
   text-align: right;
 }
@@ -372,7 +408,7 @@
 .play-result-card details {
   margin-top: 20px;
   color: #cbb8dc;
-  font-size: 12px;
+  font-size: 13px;
 }
 .play-result-card summary {
   cursor: pointer;
@@ -386,7 +422,7 @@
 .play-detail-table table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: 12px;
   text-align: left;
   white-space: nowrap;
 }
@@ -398,7 +434,7 @@
 .play-game .download-ready {
   color: #e3c2ff;
   padding: 8px;
-  font-size: 12px;
+  font-size: 13px;
 }
 @media (max-width: 760px) {
   .play-setup {
@@ -431,26 +467,26 @@
   }
   .play-hud p {
     max-width: 45vw;
-    font-size: 10px;
+    font-size: 12px;
   }
   .play-hud h2 {
     max-width: 45vw;
   }
   .play-hud > button {
     padding: 7px;
-    font-size: 11px;
+    font-size: 12px;
   }
   .play-score > small {
-    font-size: 9px;
+    font-size: 11px;
   }
   .play-transport {
     padding: 12px;
     gap: 8px;
-    font-size: 10px;
+    font-size: 12px;
   }
   .play-transport #playFps {
     min-width: 60px;
-    font-size: 8px;
+    font-size: 10px;
   }
   .play-cover {
     padding: 12px;
@@ -462,7 +498,7 @@
     padding: 12px;
   }
   .play-result-card .modal-actions > button {
-    font-size: 12px;
+    font-size: 13px;
     flex: 1;
   }
   .play-live-judge {
@@ -572,13 +608,13 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   background: color-mix(in srgb, var(--panel) 88%, transparent);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.7;
 }
 .play-judgements > small {
   display: block;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .play-judgements > div:not(.play-live-judge) {
   display: flex;
@@ -607,7 +643,7 @@
 .play-setup .check-line {
   display: flex;
   align-items: center;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   line-height: 1.7;
   margin-top: 14px;
@@ -636,7 +672,7 @@
   box-shadow: var(--shadow);
 }
 .play-cal-card > p {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.8;
 }
 .play-cal-card .modal-heading {
@@ -681,7 +717,7 @@
   background: color-mix(in srgb, var(--accent) 30%, var(--panel));
 }
 .play-cal-stage small {
-  font-size: 9px;
+  font-size: 11px;
 }
 .play-cal-samples {
   display: grid;
@@ -689,7 +725,7 @@
   gap: 8px;
   list-style: none;
   padding: 0;
-  font-size: 11px;
+  font-size: 12px;
 }
 .play-cal-samples li {
   padding: 9px;
@@ -770,7 +806,7 @@
 .play-game .range-field {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   text-align: left;
 }
 .play-game .range-field output {
@@ -871,7 +907,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
-  font-size: 11px;
+  font-size: 12px;
   margin: 12px 0;
 }
 .play-chart-legend span::before {
@@ -896,7 +932,7 @@
   border: 1px solid var(--border);
   border-radius: 6px;
   color: var(--text);
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -916,4 +952,80 @@
 }
 .play-chart input[type='range'] {
   width: 100%;
+}
+
+/* Setup dialog: the form scrolls, the footer with the start button never leaves the screen and stays
+   above everything inside the dialog. */
+.play-setup {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 0;
+}
+.play-setup-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 -24px;
+  padding: 12px 24px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+.play-setup-footer p {
+  flex: 1;
+  margin: 0;
+}
+.play-setup-footer button {
+  min-height: 42px;
+}
+#playStart {
+  min-width: 150px;
+}
+.play-setup-aside {
+  position: static;
+}
+@media (max-width: 760px) {
+  .play-setup-aside {
+    order: 0;
+  }
+  .play-setup-footer {
+    margin: 0 -12px;
+    padding-inline: 12px;
+  }
+  .play-setup-footer button {
+    flex: 1;
+  }
+}
+.play-setup .settings-grid,
+.play-pad-table {
+  min-width: 0;
+}
+.play-pad-table input {
+  min-width: 62px;
+}
+
+/* The screen itself never shows the browser's own (blue) tap, focus or selection highlight. */
+.play-game,
+.play-game * {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.play-game .play-touch-pad,
+.play-game .play-touch-pad:hover,
+.play-game .play-touch-pad:active,
+.play-game .play-touch-pad:focus {
+  outline: none;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  transition: none;
+}
+/* Task popups wait behind the playtest screen. */
+.playtest-on > .task-panel,
+.playtest-on > .mobile-tabs,
+.playtest-on > #appearanceSettingsShortcut {
+  visibility: hidden;
 }

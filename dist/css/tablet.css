@@ -1,0 +1,203 @@
+/* Tablet layout: icon rail on the left, library as a drawer, editor and preview side by side in
+   landscape and stacked in portrait, transport docked at the bottom within thumb reach. */
+html[data-device='tablet'] {
+  --topbar-height: 54px;
+  --rail-width: 84px;
+}
+html[data-device='tablet'] .topbar button {
+  min-height: 42px;
+  padding: 0 14px;
+}
+html[data-device='tablet'] #mobileLibraryBtn {
+  display: none;
+}
+html[data-device='tablet'] .app-shell {
+  display: grid;
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  height: calc(100dvh - var(--topbar-height));
+}
+html[data-device='tablet'] .side-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-right: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+}
+html[data-device='tablet'] .side-rail button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  max-width: none;
+  min-height: 58px;
+  padding: 4px 2px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text);
+}
+html[data-device='tablet'] .side-rail button.active {
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  color: var(--accent);
+}
+html[data-device='tablet'] .side-rail .icon {
+  width: 22px;
+  height: 22px;
+}
+html[data-device='tablet'] .side-rail .creation-buttons {
+  flex-direction: column;
+  gap: 4px;
+  padding-block: 4px;
+  border-block: 1px solid var(--border);
+}
+html[data-device='tablet'] .side-rail .lab-badge,
+html[data-device='tablet'] .side-rail .menu-title,
+html[data-device='tablet'] .side-rail .theme-group {
+  display: none;
+}
+html[data-device='tablet'] .side-rail button.doc-link {
+  min-height: 38px;
+}
+html[data-device='tablet'] .side-rail button.doc-link .icon {
+  display: none;
+}
+html[data-device='tablet'] .sidebar {
+  position: fixed;
+  z-index: 30;
+  left: var(--rail-width);
+  top: var(--topbar-height);
+  bottom: 0;
+  width: 350px;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  box-shadow: 12px 0 40px #0006;
+  transform: translateX(calc(-100% - var(--rail-width) - 40px));
+  visibility: hidden;
+  transition:
+    transform 0.2s,
+    visibility 0.2s;
+}
+html[data-device='tablet'].show-library .sidebar {
+  transform: none;
+  visibility: visible;
+}
+html[data-device='tablet'] .main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+}
+html[data-device='tablet'] .workspace-heading,
+html[data-device='tablet'] .main-footer,
+html[data-device='tablet'] .preload-status,
+html[data-device='tablet'] .more-menu,
+html[data-device='tablet'] .version {
+  display: none;
+}
+html[data-device='tablet'] .workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(330px, 0.85fr) minmax(0, 1fr);
+  gap: 8px;
+}
+html[data-device='tablet'][data-orientation='portrait'] .workspace {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 0.8fr) minmax(0, 1fr);
+}
+html[data-device='tablet'][data-orientation='portrait'] .preview-panel {
+  order: -1;
+}
+html[data-device='tablet'] .editor-toolbar,
+html[data-device='tablet'] .selection-toolbar {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html[data-device='tablet'] .editor-toolbar button,
+html[data-device='tablet'] .selection-toolbar button,
+html[data-device='tablet'] .selection-toolbar select {
+  min-height: 40px;
+  min-width: 42px;
+  flex: none;
+  justify-content: center;
+}
+html[data-device='tablet'] .touch-navigation {
+  display: flex;
+}
+html[data-device='tablet'] .touch-navigation button {
+  min-height: 38px;
+}
+html[data-device='tablet'] .editor-footer > span:last-child {
+  display: none;
+}
+html[data-device='tablet'] #viewScroll {
+  width: 18px;
+}
+html[data-device='tablet'] .transport-dock .transport {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+}
+html[data-device='tablet'] .transport-dock .transport-row {
+  display: contents;
+}
+html[data-device='tablet'] .transport-dock .playback-controls {
+  grid-column: 1;
+  grid-row: 1 / 4;
+  padding: 0 12px;
+}
+html[data-device='tablet'] .transport-dock .volume-controls {
+  grid-column: 3;
+  grid-row: 2 / 4;
+  padding: 0 14px 8px;
+}
+html[data-device='tablet'] .transport-dock .beat-display {
+  grid-column: 3;
+  grid-row: 1;
+  padding: 6px 14px 0;
+}
+html[data-device='tablet'] .transport-dock .timeline-labels,
+html[data-device='tablet'] .transport-dock .timeline-wrap,
+html[data-device='tablet'] .transport-dock .timeline-extra {
+  grid-column: 2;
+}
+html[data-device='tablet'] .transport-dock .timeline-labels {
+  padding-top: 4px;
+}
+html[data-device='tablet'] .transport-dock .timeline-wrap {
+  height: 38px;
+}
+html[data-device='tablet'] .play-button {
+  width: 52px;
+  height: 52px;
+  font-size: 18px;
+}
+html[data-device='tablet'] .playback-controls .icon-button {
+  width: 42px;
+  height: 42px;
+}
+html[data-device='tablet'][data-orientation='portrait'] .total-time,
+html[data-device='tablet'][data-orientation='portrait'] .timeline-zoom-controls,
+html[data-device='tablet'][data-orientation='portrait'] .legend {
+  display: none;
+}
+html[data-device='tablet'] .task-panel {
+  bottom: 150px;
+}
+html[data-device='tablet'] input[type='checkbox'] {
+  width: 19px;
+  height: 19px;
+}
+html[data-device='tablet'] .field input:not([type='checkbox'], [type='range'], [type='file']),
+html[data-device='tablet'] .field select,
+html[data-device='tablet'] .sidebar button {
+  min-height: 40px;
+}

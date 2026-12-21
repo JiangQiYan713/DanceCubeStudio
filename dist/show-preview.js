@@ -296,9 +296,8 @@
         size = P.pair(config.size, [52.8, 52.8]),
         start = item.inner ? l.innerStart[index] : l.starts[index],
         end = P.noteEnd(l, index, item.inner, item.multi, size, {
-          hex: item.end !== null && !C.isFake(item.n),
-          cursor:
-            !item.inner && !item.multi && (item.end === null || C.isFake(item.n)) && prefs.cursorOverride,
+          hex: item.end !== null,
+          cursor: !item.inner && !item.multi && item.end === null && prefs.cursorOverride,
         }),
         growth = l.growth,
         motion = P.ordinary(item, time, scrollNow, 1 / engine.flight, start, end, growth);
@@ -308,12 +307,15 @@
         width = size[0] * l.scale,
         height = size[1] * l.scale,
         hold = motion.hold,
+        // In show mode a fake note is an extremely short hexagonal hold with no units.
+        fake = C.isFake(item.n),
         number = (item.inner ? (hold ? 7 : 3) : hold ? 5 : 1) + (item.multi ? 1 : 0),
         fallback = 'cursor' + number + '.png',
         headTex = item.multi ? config.tex4 : config.tex;
       if (item.inner && time < item.time) P.approachRing(c, l, end, width / 2, motion.progress);
       c.save();
       if (item.inner) c.globalAlpha *= (prefs.innerNoteOpacity ?? 100) / 100;
+      if (fake) c.globalAlpha *= P.FAKE_ALPHA;
       if (hold) {
         const tx = l.cx + motion.tail.x * l.scale,
           ty = l.cy + motion.tail.y * l.scale,
@@ -368,7 +370,7 @@
         )
           sprite(c, skin, null, fallback, tx, ty, width * motion.tail.size, height * motion.tail.size);
       }
-      if (hold)
+      if (hold || fake)
         root.DCPreviewAssets.draw(
           c,
           root.DCPreviewAssets.name(item.inner, item.multi),

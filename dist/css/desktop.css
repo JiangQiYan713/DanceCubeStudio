@@ -1,0 +1,125 @@
+/* Desktop layout: song library | editor | live preview with its transport.
+   Everything is visible at once; the library can be folded away with the first top-bar button. */
+html[data-device='pc'] {
+  --topbar-height: 56px;
+}
+html[data-device='pc'] .app-shell {
+  display: grid;
+  grid-template-columns: 292px minmax(0, 1fr);
+  height: calc(100dvh - var(--topbar-height));
+}
+html[data-device='pc'].hide-library .app-shell {
+  grid-template-columns: minmax(0, 1fr);
+}
+html[data-device='pc'].hide-library .sidebar {
+  display: none;
+}
+html[data-device='pc'] .sidebar {
+  border-right: 1px solid var(--border);
+  opacity: var(--panel-opacity-sidebar, 0.7);
+}
+html[data-device='pc'] .main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 14px 8px;
+  overflow: auto;
+}
+html[data-device='pc'] .workspace-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex: none;
+}
+html[data-device='pc'] h1 {
+  font-size: 17px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+html[data-device='pc'] .lab-action {
+  background: var(--panel2);
+  min-height: 38px;
+}
+html[data-device='pc'] .workspace {
+  flex: 1;
+  min-height: 600px;
+  display: grid;
+  grid-template-columns: minmax(330px, 0.72fr) minmax(0, 1.28fr);
+  gap: 12px;
+}
+html[data-device='pc'] .show-editing .workspace {
+  grid-template-columns: minmax(420px, 1fr) minmax(0, 1.1fr);
+}
+html[data-device='pc'] .editor-toolbar,
+html[data-device='pc'] .selection-toolbar {
+  flex-wrap: wrap;
+}
+html[data-device='pc'] .touch-moves {
+  display: none;
+}
+html[data-device='pc'] .preview-panel .transport {
+  margin: 0 10px;
+  border-radius: 8px;
+}
+
+/* "More" menu: skins, themes and documents */
+html[data-device='pc'] .more-menu {
+  position: relative;
+  opacity: 1;
+}
+html[data-device='pc'] .more-menu > summary {
+  list-style: none;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 0 12px;
+  background: var(--panel2);
+}
+html[data-device='pc'] .more-menu > summary::-webkit-details-marker {
+  display: none;
+}
+html[data-device='pc'] .more-menu .menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: 250px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--panel);
+  box-shadow: 0 16px 50px #0007;
+}
+
+@media (max-width: 1280px) {
+  html[data-device='pc'] .app-shell {
+    grid-template-columns: 250px minmax(0, 1fr);
+  }
+  html[data-device='pc'] .lab-badge,
+  html[data-device='pc'] .legend {
+    display: none;
+  }
+}
+@media (max-width: 1080px) {
+  html[data-device='pc'] .topbar button span,
+  html[data-device='pc'] .version,
+  html[data-device='pc'] .save-state {
+    display: none;
+  }
+  html[data-device='pc'] .menu-list button span {
+    display: inline;
+  }
+  html[data-device='pc'] .workspace-heading h1 {
+    display: none;
+  }
+  html[data-device='pc'] .workspace {
+    grid-template-columns: minmax(290px, 0.8fr) minmax(0, 1fr);
+  }
+  html[data-device='pc'] .live-body {
+    grid-template-columns: minmax(0, 1fr) 104px;
+  }
+  html[data-device='pc'] .beat-display {
+    display: none;
+  }
+}

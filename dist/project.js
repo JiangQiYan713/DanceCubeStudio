@@ -49,6 +49,7 @@
     exportFormat: 'zip',
     ...root.DCSettings?.DEFAULTS,
   };
+  if (root.DCSettings) Object.assign(DEFAULT_SETTINGS, root.DCSettings.forApp(DEFAULT_SETTINGS));
   function sync(v) {
     const item = v.songs?.find((s) => s.id === v.activeSongId);
     if (item) {
@@ -150,13 +151,15 @@
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',
+        hour: '2-digit',
+        hourCycle: 'h23',
         minute: '2-digit',
         second: '2-digit',
       })
         .formatToParts(date)
         .map((p) => [p.type, p.value]),
     );
-    return p.year + p.month + p.day + p.minute + p.second;
+    return p.year + p.month + p.day + p.hour + p.minute + p.second;
   }
   function fileName(name) {
     return String(name || 'Untitled')
