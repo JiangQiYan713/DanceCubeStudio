@@ -1,4 +1,9 @@
 plugins { id 'com.android.application' version '8.6.1' }
+
+// One version for everything: the VERSION file in the repository root. 6.2.0 becomes versionCode 60200.
+def studioVersion = file('../VERSION').text.trim()
+def studioParts = studioVersion.tokenize('-')[0].tokenize('.')*.toInteger()
+
 android {
     namespace 'studio.dancecube.android'
     compileSdk 35
@@ -6,18 +11,32 @@ android {
         applicationId 'studio.dancecube.android'
         minSdk 24
         targetSdk 35
-        versionCode 2
-        versionName '1.0.1-preview'
+        versionCode studioParts[0] * 10000 + studioParts[1] * 100 + studioParts[2]
+        versionName studioVersion
     }
-    sourceSets { main { manifest.srcFile 'AndroidManifest.xml'; java.srcDirs = ['src']; assets.srcDirs = ['assets']; res.srcDirs = ['res'] } }
-    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['src']
+            assets.srcDirs = ['assets']
+            res.srcDirs = ['res']
+        }
+    }
+    compileOptions {
+        encoding 'UTF-8'
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    // The signing key stays on the maintainer's machine. Never put it in this repository.
     if (System.getenv('DC_KEYSTORE')) {
-        signingConfigs { preview {
-            storeFile file(System.getenv('DC_KEYSTORE'))
-            storePassword file(System.getenv('DC_KEY_PASSWORD_FILE')).text.trim()
-            keyAlias 'dancecube'
-            keyPassword storePassword
-        } }
+        signingConfigs {
+            preview {
+                storeFile file(System.getenv('DC_KEYSTORE'))
+                storePassword file(System.getenv('DC_KEY_PASSWORD_FILE')).text.trim()
+                keyAlias 'dancecube'
+                keyPassword storePassword
+            }
+        }
         buildTypes { release { signingConfig signingConfigs.preview } }
     }
 }

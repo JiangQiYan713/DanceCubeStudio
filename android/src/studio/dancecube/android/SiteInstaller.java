@@ -1,32 +1,162 @@
 package studio.dancecube.android;
-import java.io.*;
-import java.net.*;
-import java.util.zip.*;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * Keeps the website in private storage.
+ * A new version is collected in "site-staging" (unchanged files are copied, the rest is downloaded and
+ * checked) and only then takes the place of "site". A failed update never touches the installed copy.
+ */
 final class SiteInstaller {
- static void remove(File f){if(f.isDirectory()){File[] list=f.listFiles();if(list!=null)for(File c:list)remove(c);}f.delete();}
- static File prepare(MainActivity app,boolean update)throws Exception{
-  File base=app.getFilesDir(),live=new File(base,"site"),old=new File(base,"site-old"),stage=new File(base,"site-staging");
-  if(!new File(live,"index.html").isFile()&&new File(old,"index.html").isFile()){remove(live);if(!old.renameTo(live))throw new IOException("无法恢复本地副本");}
-  if(!update&&new File(live,"index.html").isFile())return live;
-  remove(stage);if(!stage.mkdirs())throw new IOException("无法创建下载目录");
-  app.progress("正在从 GitHub 下载站点…首次运行需要网络。\n下载完成后可离线使用；后续不会在播放时更新。");
-  HttpURLConnection conn=(HttpURLConnection)new URL("https://api.github.com/repos/JiangQiYan713/DanceCubeStudio/zipball").openConnection();
-  conn.setConnectTimeout(20000);conn.setReadTimeout(30000);conn.setRequestProperty("User-Agent","DanceCubeStudio-Android/1.0.0");
-  long total=0;int count=0;long started=System.currentTimeMillis();
-  try{if(conn.getResponseCode()!=200)throw new IOException("GitHub HTTP "+conn.getResponseCode()+"，请确认仓库已公开并上传 dist");
-   try(ZipInputStream zip=new ZipInputStream(new BufferedInputStream(conn.getInputStream()))){ZipEntry e;byte[] buffer=new byte[65536];while((e=zip.getNextEntry())!=null){
-    if(Thread.currentThread().isInterrupted())throw new IOException("已取消");
-    if(++count>25000||System.currentTimeMillis()-started>300000)throw new IOException("下载超时或文件过多");
-    String n=e.getName();int slash=n.indexOf('/');if(slash<0)continue;n=n.substring(slash+1);if(!n.startsWith("dist/"))continue;n=n.substring(5);if(n.isEmpty())continue;
-    File out=new File(stage,n);if(!out.getCanonicalPath().startsWith(stage.getCanonicalPath()+File.separator))throw new IOException("非法压缩路径");
-    if(e.isDirectory()){out.mkdirs();continue;}if(!out.getParentFile().isDirectory()&&!out.getParentFile().mkdirs())throw new IOException("无法创建目录");
-    try(OutputStream file=new FileOutputStream(out)){int len;while((len=zip.read(buffer))!=-1){total+=len;if(total>512L*1024*1024||System.currentTimeMillis()-started>300000)throw new IOException("站点过大或下载超时");file.write(buffer,0,len);}}
-    app.progress("正在下载站点："+(total/1048576)+" MB\n"+n);
-   }}
-   if(!new File(stage,"index.html").isFile()||!new File(stage,"app.js").isFile())throw new IOException("仓库根目录缺少完整的 dist/index.html 和 dist/app.js");
-   remove(old);if(live.exists()&&!live.renameTo(old))throw new IOException("无法备份旧副本");
-   if(!stage.renameTo(live)){old.renameTo(live);throw new IOException("无法保存站点");}remove(old);return live;
-  }catch(Exception e){remove(stage);throw e;}finally{conn.disconnect();}
- }
+    interface Progress {
+        void show(String message);
+    }
+
+    private static final long LIMIT_MS = 15 * 60 * 1000;
+    private static final long MAX_BYTES = 512L << 20;
+    private static final String VERSION_FILE = ".site-version";
+
+    private final File live, old, stage;
+    private final GitHubSource source;
+
+    SiteInstaller(File base, GitHubSource source) {
+        live = new File(base, "site");
+        old = new File(base, "site-old");
+        stage = new File(base, "site-staging");
+        this.source = source;
+    }
+
+    /** The installed site, or null. Also repairs a swap that was cut off half-way. */
+    File installed() throws IOException {
+        if (!complete(live) && complete(old)) {
+            remove(live);
+            if (!old.renameTo(live)) throw new IOException("无法恢复本地副本");
+        }
+        return complete(live) ? live : null;
+    }
+
+    String installedVersion() {
+        File file = new File(live, VERSION_FILE);
+        if (!file.isFile() || file.length() > 200) return null;
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] data = new byte[200];
+            int n = in.read(data);
+            return n < 1 ? null : VersionPolicy.clean(new String(data, 0, n, "UTF-8"));
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** Version waiting in the repository when it is newer than the installed one, otherwise null. */
+    String available() throws IOException {
+        String remote = source.version(source.resolve());
+        return VersionPolicy.newer(remote, installedVersion()) ? remote : null;
+    }
+
+    File update(final Progress progress) throws Exception {
+        progress.show("正在连接 GitHub 与加速节点…");
+        final GitHubSource.Listing listing = source.listing();
+        long bytes = 0;
+        boolean index = false, app = false;
+        for (GitHubSource.Entry entry : listing.files) {
+            bytes += entry.size;
+            index |= entry.path.equals("index.html");
+            app |= entry.path.equals("app.js");
+        }
+        if (!index || !app) throw new IOException("仓库缺少完整的 dist/index.html 和 dist/app.js");
+        if (bytes > MAX_BYTES) throw new IOException("站点过大");
+
+        remove(stage);
+        if (!stage.mkdirs()) throw new IOException("无法创建下载目录");
+        final List<GitHubSource.Entry> wanted = new ArrayList<>();
+        long missing = 0;
+        for (GitHubSource.Entry entry : listing.files) {
+            File target = inside(stage, entry.path);
+            File folder = target.getParentFile();
+            if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("无法创建目录");
+            File current = inside(live, entry.path);
+            if (GitHubSource.matches(current, entry)) copy(current, target);
+            else {
+                wanted.add(entry);
+                missing += entry.size;
+            }
+        }
+        final long total = Math.max(1, missing);
+        final AtomicLong done = new AtomicLong();
+        final AtomicInteger files = new AtomicInteger();
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        long deadline = System.currentTimeMillis() + LIMIT_MS;
+        try {
+            List<Future<?>> jobs = new ArrayList<>();
+            for (final GitHubSource.Entry entry : wanted)
+                jobs.add(pool.submit(() -> {
+                    source.fetch(listing.ref, entry, inside(stage, entry.path));
+                    long ready = done.addAndGet(entry.size);
+                    progress.show("正在下载 " + listing.version + " · " + ready * 100 / total + "%\n"
+                            + files.incrementAndGet() + " / " + wanted.size() + " 个文件 · "
+                            + (ready >> 10) + " / " + (total >> 10) + " KB");
+                    return null;
+                }));
+            for (Future<?> job : jobs)
+                job.get(Math.max(1, deadline - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
+        } catch (ExecutionException e) {
+            remove(stage);
+            throw e.getCause() instanceof Exception ? (Exception) e.getCause() : e;
+        } catch (TimeoutException e) {
+            remove(stage);
+            throw new IOException("下载超时，请检查网络后重试");
+        } finally {
+            pool.shutdownNow();
+        }
+        try (OutputStream out = new FileOutputStream(new File(stage, VERSION_FILE))) {
+            out.write(listing.version.getBytes("UTF-8"));
+        }
+        remove(old);
+        if (live.exists() && !live.renameTo(old)) throw new IOException("无法备份旧副本");
+        if (!stage.renameTo(live)) {
+            old.renameTo(live);
+            throw new IOException("无法保存站点");
+        }
+        remove(old);
+        return live;
+    }
+
+    private static boolean complete(File site) {
+        return new File(site, "index.html").isFile() && new File(site, "app.js").isFile();
+    }
+
+    private static File inside(File root, String path) throws IOException {
+        File file = new File(root, path);
+        if (!file.getCanonicalPath().startsWith(root.getCanonicalPath() + File.separator))
+            throw new IOException("非法文件路径");
+        return file;
+    }
+
+    private static void copy(File from, File to) throws IOException {
+        try (InputStream in = new FileInputStream(from); OutputStream out = new FileOutputStream(to)) {
+            byte[] buffer = new byte[65536];
+            for (int n; (n = in.read(buffer)) != -1; ) out.write(buffer, 0, n);
+        }
+    }
+
+    static void remove(File file) {
+        File[] children = file.isDirectory() ? file.listFiles() : null;
+        if (children != null) for (File child : children) remove(child);
+        file.delete();
+    }
 }

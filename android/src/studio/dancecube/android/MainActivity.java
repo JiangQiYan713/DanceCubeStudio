@@ -1,69 +1,328 @@
 package studio.dancecube.android;
 
-import android.app.*;
-import android.os.*;
-import android.content.*;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
-import android.view.*;
-import android.webkit.*;
-import android.widget.*;
-import android.util.Base64;
-import java.io.*;
-import java.util.concurrent.*;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.JsResult;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.TextView;
+import java.io.File;
+import java.io.IOException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
+/** One full-screen WebView showing the locally installed site. Follows the device's own orientation. */
 public class MainActivity extends Activity {
-    static final String ORIGIN="http://127.0.0.1:18964/";
-    WebView web; TextView status; LocalServer server; View customView; WebChromeClient.CustomViewCallback customCallback;
-    ExecutorService io=Executors.newSingleThreadExecutor();
-    ValueCallback<Uri[]> chooser; File exportFile; OutputStream exportStream; String exportName; boolean busy;
-    @Override public void onCreate(Bundle b){
-        super.onCreate(b);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        immersive(); status=new TextView(this);status.setTextSize(20);status.setPadding(32,32,32,32);setContentView(status);
+    private static final String ORIGIN = "http://127.0.0.1:" + LocalServer.PORT + "/";
+    private static final String PAUSE = "if(typeof pause==='function')pause();";
+    private static final String SAVE = PAUSE + "if(typeof flushSave==='function')flushSave();";
+    private static final int CHOOSE_FILES = 10;
+
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExportBridge exports = new ExportBridge(this);
+    private SiteInstaller installer;
+    private LocalServer server;
+    private WebView web;
+    private TextView status;
+    private View customView;
+    private WebChromeClient.CustomViewCallback customCallback;
+    private ValueCallback<Uri[]> chooser;
+    private boolean busy, checked;
+
+    @Override
+    public void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        immersive();
+        status = new TextView(this);
+        status.setTextSize(18);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(32, 32, 32, 32);
+        setContentView(status);
+        installer = new SiteInstaller(getFilesDir(), new GitHubSource());
         start(false);
     }
-    void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894);}
-    @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)immersive();}
-    void progress(final String message){runOnUiThread(new Runnable(){public void run(){if(status!=null)status.setText(message);}});}
-    void start(final boolean update){
-        if(busy)return;busy=true;
-        if(web!=null){web.evaluateJavascript("if(typeof pause==='function')pause();if(typeof flushSave==='function')flushSave();",null);web.setVisibility(View.GONE);setContentView(status);}
-        io.execute(new Runnable(){public void run(){try{
-            if(server!=null){server.close();server=null;}
-            File root=SiteInstaller.prepare(MainActivity.this,update);
-            server=new LocalServer(root,18964,getAssets());server.start();
-            runOnUiThread(new Runnable(){public void run(){busy=false;openWeb();}});
-        }catch(final Exception e){runOnUiThread(new Runnable(){public void run(){busy=false;progress("站点准备失败："+e.getMessage());new AlertDialog.Builder(MainActivity.this).setTitle("无法加载站点").setMessage("请检查 GitHub 网络访问。已有本地副本不会被删除。\n"+e.getMessage()).setPositiveButton("重试",(d,w)->start(update)).setNeutralButton("离线打开",(d,w)->start(false)).setNegativeButton("退出",(d,w)->finish()).show();}});}}});
+
+    private void immersive() {
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
-    void openWeb(){
-        if(web!=null)web.destroy();web=new WebView(this);WebSettings s=web.getSettings();
-        s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(true);
-        s.setMediaPlaybackRequiresUserGesture(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        s.setSupportMultipleWindows(false);s.setBuiltInZoomControls(false);s.setUserAgentString(s.getUserAgentString()+" DanceCubeAndroid/1.0.1");
-        web.addJavascriptInterface(new ExportBridge(),"DCAndroid");
-        web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,String url){if(url.startsWith(ORIGIN))return false;try{Uri u=Uri.parse(url);if("https".equals(u.getScheme())||"http".equals(u.getScheme()))startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception ignored){}return true;}});
-        web.setWebChromeClient(new WebChromeClient(){
-            @Override public void onShowCustomView(View view,CustomViewCallback callback){if(customView!=null){callback.onCustomViewHidden();return;}customView=view;customCallback=callback;setContentView(view);immersive();}
-            @Override public void onHideCustomView(){if(customView==null)return;setContentView(web);customView=null;if(customCallback!=null)customCallback.onCustomViewHidden();customCallback=null;immersive();}
-            @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> cb,FileChooserParams p){if(chooser!=null)chooser.onReceiveValue(null);chooser=cb;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,p.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);try{startActivityForResult(i,10);}catch(Exception e){chooser.onReceiveValue(null);chooser=null;}return true;}
-            @Override public boolean onJsAlert(WebView v,String url,String message,final JsResult r){new AlertDialog.Builder(MainActivity.this).setMessage(message).setPositiveButton("确定",(d,w)->r.confirm()).setOnCancelListener(d->r.cancel()).show();return true;}
-            @Override public boolean onJsConfirm(WebView v,String url,String message,final JsResult r){new AlertDialog.Builder(MainActivity.this).setMessage(message).setPositiveButton("确定",(d,w)->r.confirm()).setNegativeButton("取消",(d,w)->r.cancel()).setOnCancelListener(d->r.cancel()).show();return true;}
+
+    private String appVersion() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "";
+        }
+    }
+
+    /* ---- Installing and updating the site ---- */
+
+    private void start(final boolean update) {
+        if (busy) return;
+        busy = true;
+        if (web != null) {
+            web.evaluateJavascript(SAVE, null);
+            setContentView(status);
+        }
+        status.setText("正在准备站点…");
+        io.execute(() -> {
+            try {
+                File site = installer.installed();
+                // The old copy keeps being served until a complete new one is in place.
+                if (update || site == null)
+                    site = installer.update(message -> runOnUiThread(() -> status.setText(
+                            message + "\n\n首次运行需要网络，之后可离线使用")));
+                if (server != null) server.close();
+                server = new LocalServer(site, getAssets());
+                server.start();
+                runOnUiThread(() -> {
+                    busy = false;
+                    openWeb();
+                    if (!checked) check(false);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    busy = false;
+                    failed(update, e);
+                });
+            }
         });
-        setContentView(web);web.loadUrl(ORIGIN);immersive();
     }
-    class ExportBridge {
-        @JavascriptInterface public synchronized boolean begin(String name){try{if(exportFile!=null)return false;exportName=name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]","_");exportFile=File.createTempFile("export-",".bin",getCacheDir());exportStream=new FileOutputStream(exportFile);return true;}catch(Exception e){cleanup();return false;}}
-        @JavascriptInterface public synchronized boolean chunk(String data){try{if(exportStream==null||data.length()>400000||exportFile.length()>512L*1024*1024)throw new IOException("导出文件过大");exportStream.write(Base64.decode(data,Base64.DEFAULT));return true;}catch(Exception e){cleanup();return false;}}
-        @JavascriptInterface public synchronized void cancel(){cleanup();}
-        @JavascriptInterface public synchronized void finish(){try{exportStream.close();exportStream=null;runOnUiThread(()->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/octet-stream");i.putExtra(Intent.EXTRA_TITLE,exportName);try{startActivityForResult(i,11);}catch(Exception e){cleanup();toast("无法打开保存对话框");}});}catch(Exception e){cleanup();}}
+
+    private void failed(boolean update, Exception reason) {
+        if (isFinishing()) return;
+        status.setText("站点准备失败：" + reason.getMessage());
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+                .setTitle(update ? "更新未完成" : "无法加载站点")
+                .setMessage("已尝试 GitHub 与内置加速节点。已有的本地副本没有改动。\n\n" + reason.getMessage())
+                .setCancelable(false)
+                .setPositiveButton("重试", (d, w) -> start(update));
+        if (update) dialog.setNegativeButton("继续使用本地版本", (d, w) -> start(false));
+        else dialog.setNegativeButton("退出", (d, w) -> finish());
+        dialog.show();
     }
-    synchronized void cleanup(){try{if(exportStream!=null)exportStream.close();}catch(Exception ignored){}exportStream=null;if(exportFile!=null)exportFile.delete();exportFile=null;}
-    void toast(String s){runOnUiThread(()->Toast.makeText(this,s,Toast.LENGTH_LONG).show());}
-    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);
-        if(request==10&&chooser!=null){Uri[] uris=null;if(result==RESULT_OK&&data!=null){if(data.getClipData()!=null){int n=data.getClipData().getItemCount();uris=new Uri[n];for(int j=0;j<n;j++)uris[j]=data.getClipData().getItemAt(j).getUri();}else if(data.getData()!=null)uris=new Uri[]{data.getData()};}chooser.onReceiveValue(uris);chooser=null;}
-        if(request==11){if(result==RESULT_OK&&data!=null&&data.getData()!=null){final Uri uri=data.getData();io.execute(()->{try{try(InputStream in=new FileInputStream(exportFile);OutputStream out=getContentResolver().openOutputStream(uri)){byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);}toast("导出完成");}catch(Exception e){toast("导出失败："+e.getMessage());}finally{cleanup();}});}else cleanup();}
+
+    /** Looks for a newer version in the background. Stays silent at start-up when there is none. */
+    private void check(final boolean asked) {
+        checked = true;
+        io.execute(() -> {
+            String found = null, problem = null;
+            try {
+                found = installer.available();
+            } catch (IOException e) {
+                problem = e.getMessage();
+            }
+            final String version = found, error = problem, local = installer.installedVersion();
+            runOnUiThread(() -> {
+                if (isFinishing() || busy || customView != null) return;
+                if (version != null) offer(local, version);
+                else if (asked)
+                    new AlertDialog.Builder(this)
+                            .setMessage(error == null ? "已是最新版本 " + local : "检查更新失败：" + error)
+                            .setPositiveButton("确定", null)
+                            .show();
+            });
+        });
     }
-    @Override public void onBackPressed(){if(customView!=null){setContentView(web);customView=null;if(customCallback!=null)customCallback.onCustomViewHidden();customCallback=null;immersive();return;}if(busy)return;if(web!=null)web.evaluateJavascript("if(typeof pause==='function')pause();",null);new AlertDialog.Builder(this).setTitle("DanceCube Studio · Android 1.0.1 预览版").setItems(new String[]{"继续编辑","更新站点（请先导出备份）","退出"},(d,w)->{if(w==1)new AlertDialog.Builder(this).setMessage("更新会重新加载网页；未导出的修改请先保存。继续？").setPositiveButton("更新",(dd,ww)->start(true)).setNegativeButton("取消",null).show();if(w==2)finish();}).show();}
-    @Override protected void onPause(){if(web!=null){web.evaluateJavascript("if(typeof pause==='function')pause();if(typeof flushSave==='function')flushSave();",null);web.onPause();}super.onPause();}
-    @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();immersive();}
-    @Override protected void onDestroy(){if(server!=null)server.close();if(web!=null){web.removeJavascriptInterface("DCAndroid");web.destroy();}if(chooser!=null)chooser.onReceiveValue(null);io.shutdownNow();cleanup();super.onDestroy();}
+
+    private void offer(String local, String version) {
+        new AlertDialog.Builder(this)
+                .setTitle("发现新版本 " + version)
+                .setMessage("当前版本 " + (local == null ? "未知" : local)
+                        + "。歌曲和设置会保留，更新后页面会重新加载；只下载有变化的文件。")
+                .setPositiveButton("更新", (d, w) -> start(true))
+                .setNegativeButton("稍后", null)
+                .show();
+    }
+
+    /* ---- The page ---- */
+
+    private void openWeb() {
+        if (web != null) web.destroy();
+        web = new WebView(this);
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(true);
+        settings.setMediaPlaybackRequiresUserGesture(true);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setSupportMultipleWindows(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setUserAgentString(settings.getUserAgentString() + " DanceCubeAndroid/" + appVersion());
+        web.addJavascriptInterface(exports, "DCAndroid");
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                if (url.startsWith(ORIGIN)) return false;
+                Uri target = Uri.parse(url);
+                try {
+                    if ("https".equals(target.getScheme()) || "http".equals(target.getScheme()))
+                        startActivity(new Intent(Intent.ACTION_VIEW, target));
+                } catch (Exception ignored) {
+                    // No browser installed.
+                }
+                return true;
+            }
+        });
+        web.setWebChromeClient(new PageClient());
+        setContentView(web);
+        web.loadUrl(ORIGIN);
+        immersive();
+    }
+
+    private final class PageClient extends WebChromeClient {
+        @Override
+        public void onShowCustomView(View view, CustomViewCallback callback) {
+            if (customView != null) {
+                callback.onCustomViewHidden();
+                return;
+            }
+            customView = view;
+            customCallback = callback;
+            setContentView(view);
+            immersive();
+        }
+
+        @Override
+        public void onHideCustomView() {
+            leaveFullscreen();
+        }
+
+        @Override
+        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+            if (chooser != null) chooser.onReceiveValue(null);
+            chooser = callback;
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .setType("*/*")
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+            try {
+                startActivityForResult(intent, CHOOSE_FILES);
+            } catch (Exception e) {
+                chooser.onReceiveValue(null);
+                chooser = null;
+            }
+            return true;
+        }
+
+        @Override
+        public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
+            new AlertDialog.Builder(MainActivity.this)
+                    .setMessage(message)
+                    .setPositiveButton("确定", (d, w) -> result.confirm())
+                    .setOnCancelListener(d -> result.cancel())
+                    .show();
+            return true;
+        }
+
+        @Override
+        public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
+            new AlertDialog.Builder(MainActivity.this)
+                    .setMessage(message)
+                    .setPositiveButton("确定", (d, w) -> result.confirm())
+                    .setNegativeButton("取消", (d, w) -> result.cancel())
+                    .setOnCancelListener(d -> result.cancel())
+                    .show();
+            return true;
+        }
+    }
+
+    private boolean leaveFullscreen() {
+        if (customView == null) return false;
+        setContentView(web);
+        customView = null;
+        if (customCallback != null) customCallback.onCustomViewHidden();
+        customCallback = null;
+        immersive();
+        return true;
+    }
+
+    /* ---- Activity events ---- */
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == CHOOSE_FILES && chooser != null) {
+            chooser.onReceiveValue(result == RESULT_OK ? chosen(data) : null);
+            chooser = null;
+        }
+        if (request == ExportBridge.REQUEST) {
+            final Uri target = result == RESULT_OK && data != null ? data.getData() : null;
+            if (target == null) exports.cancel();
+            else io.execute(() -> exports.save(target));
+        }
+    }
+
+    private static Uri[] chosen(Intent data) {
+        if (data == null) return null;
+        ClipData clip = data.getClipData();
+        if (clip == null) return data.getData() == null ? null : new Uri[] {data.getData()};
+        Uri[] files = new Uri[clip.getItemCount()];
+        for (int i = 0; i < files.length; i++) files[i] = clip.getItemAt(i).getUri();
+        return files;
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (leaveFullscreen() || busy) return;
+        if (web != null) web.evaluateJavascript(PAUSE, null);
+        new AlertDialog.Builder(this)
+                .setTitle("DanceCube Studio · Android " + appVersion())
+                .setItems(new String[] {"继续编辑", "检查更新", "重新下载站点", "退出"}, (d, choice) -> {
+                    if (choice == 1) check(true);
+                    if (choice == 2) start(true);
+                    if (choice == 3) finish();
+                })
+                .show();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) immersive();
+    }
+
+    @Override
+    protected void onPause() {
+        if (web != null) {
+            web.evaluateJavascript(SAVE, null);
+            web.onPause();
+        }
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) web.onResume();
+        immersive();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (server != null) server.close();
+        if (web != null) {
+            web.removeJavascriptInterface("DCAndroid");
+            web.destroy();
+        }
+        if (chooser != null) chooser.onReceiveValue(null);
+        io.shutdownNow();
+        exports.cancel();
+        super.onDestroy();
+    }
 }
