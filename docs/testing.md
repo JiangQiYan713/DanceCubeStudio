@@ -2,13 +2,24 @@
 
 ## 执行方式
 
-所有检查在仓库根目录执行。无需构建网站。纯逻辑测试直接用 Node，DOM 测试需要 jsdom、fake-indexeddb 与 @napi-rs/canvas。可将它们安装在仓库外，通过 DC_JSDOM、DC_FAKE_IDB、DC_CANVAS 指定模块路径；Canvas 也支持运行时依赖目录。PowerShell 验证可设置 PWSH。
+需要 Node 18 或更高版本。网站不用构建，下列依赖只供测试使用：
 
 ```sh
-for test in tests/*.cjs; do node "$test" || exit 1; done
+npm install
+npm test                 # 全部，约一分半钟，每个文件独立进程，并行运行
+npm test -- play app60   # 只运行名称包含这些词的测试
 ```
 
-完整检查包含 installer.cjs；没有 PowerShell 时先为它准备可用运行时。不要为方便让失败自动忽略。语法检查可对 dist/*.js 运行 node --check。
+依赖装在别处时用 `DC_TEST_MODULES` 指定 node_modules 目录。`installer.cjs` 需要 PowerShell 7，用 `PWSH` 指定路径，未设置时标为 SKIP。文件名中的数字是最初加入时的版本。
+
+`tests/setup.cjs` 补齐旧版 Node 缺少的接口，`tests/load-app.cjs` 按 index.html 的顺序把整个网站装入 jsdom。
+
+安卓部分在 JVM 上单独测试，命令见 android/README.md。
+
+## 6.2.0 新增
+
+- `charting.cjs`：自动写谱引擎，用答案已知的合成音乐检查对拍、漂移、静音、双手限制、等级密度与权重。
+- `fixes620.cjs`：6.2.0 修复的问题，以及假键自动 Perfect、理论最高完成度、点击区与滑动区、安卓默认值、版本一致。
 
 ## 核心规则覆盖
 
