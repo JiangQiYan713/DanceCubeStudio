@@ -26,7 +26,7 @@ function releaseAndroidLayout() {
 const SLOTS = {
   labTools: { pc: 'labs-heading', tablet: 'labs-rail', phone: 'labs-page' },
   menuList: { pc: 'menu-top', tablet: 'menu-rail', phone: 'menu-page' },
-  accountBtn: { pc: 'account-top', tablet: 'account-rail', phone: 'account-left' },
+  accountBtn: { pc: 'account-top', tablet: 'account-rail', phone: 'account-side' },
   crumbBtn: { pc: 'crumb-heading', tablet: 'crumb-top', phone: 'crumb-top' },
   transport: { pc: 'transport-preview', tablet: 'transport-dock', phone: 'transport-dock' },
 };

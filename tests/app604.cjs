@@ -225,8 +225,14 @@ async function until(test, message) {
     assert(rows('distance').every((e) => e.disabled && e.value === '0.9'));
     assert.equal($('playPadFeedback').value, '0');
     input('playAllSize', '3');
+    assert(!$('playStart').disabled, 'tap zones may overlap');
+    input('playSlideSize', '3');
     assert($('playStart').disabled);
-    assert($('playError').textContent.includes('重叠'));
+    assert($('playError').textContent.includes('滑动判定区重叠'));
+    input('playSlideSize', '1.6');
+    input('playSlideStretch', '80');
+    assert(!$('playStart').disabled);
+    assert.equal($('playSlideStretchValue').textContent, '80%');
     input('playAllDistance', '2');
     assert(!$('playStart').disabled);
     assert(rows('size').every((e) => e.value === '3'));

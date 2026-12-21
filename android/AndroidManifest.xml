@@ -4,10 +4,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Asked for only when the user opens the machine login scanner. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Updating the app itself. Android asks the user before the first installation, and again for each one. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- No screenOrientation: the site has its own portrait and landscape layouts. -->
     <application
         android:label="@string/app_name"
-        android:icon="@drawable/ic_launcher"
+        android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:hardwareAccelerated="true"
         android:usesCleartextTraffic="true"
@@ -24,5 +26,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver android:name=".AppInstaller" android:exported="false" />
     </application>
 </manifest>

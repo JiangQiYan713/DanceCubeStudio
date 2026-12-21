@@ -7,8 +7,9 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
-import android.view.Gravity;
+import android.provider.Settings;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JsResult;
@@ -18,11 +19,11 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.TextView;
 import java.io.File;
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /** One full-screen WebView showing the locally installed site. Follows the device's own orientation. */
 public class MainActivity extends Activity {
@@ -30,14 +31,16 @@ public class MainActivity extends Activity {
     private static final String PAUSE = "if(typeof pause==='function')pause();";
     private static final String SAVE = PAUSE + "if(typeof flushSave==='function')flushSave();";
     private static final String BACK = "!!(window.DCBack&&window.DCBack())";
-    private static final int CHOOSE_FILES = 10, ASK_CAMERA = 12;
+    private static final int CHOOSE_FILES = 10, ASK_CAMERA = 12, ALLOW_INSTALL = 13;
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ExportBridge exports = new ExportBridge(this);
+    private final GitHubSource source = new GitHubSource();
     private SiteInstaller installer;
+    private GitHubSource.AppRelease waitingApp;
     private LocalServer server;
     private WebView web;
-    private TextView status;
+    private StartScreen screen;
     private View customView;
     private WebChromeClient.CustomViewCallback customCallback;
     private ValueCallback<Uri[]> chooser;
@@ -49,12 +52,9 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         immersive();
-        status = new TextView(this);
-        status.setTextSize(18);
-        status.setGravity(Gravity.CENTER);
-        status.setPadding(32, 32, 32, 32);
-        setContentView(status);
-        installer = new SiteInstaller(getFilesDir(), new GitHubSource());
+        screen = new StartScreen(this, appVersion());
+        setContentView(screen);
+        installer = new SiteInstaller(getFilesDir(), source);
         start(false);
     }
 
@@ -80,16 +80,16 @@ public class MainActivity extends Activity {
         busy = true;
         if (web != null) {
             web.evaluateJavascript(SAVE, null);
-            setContentView(status);
+            setContentView(screen);
         }
-        status.setText("正在准备站点…");
+        screen.restart();
+        screen.show(update ? "检查网站更新" : "检查本地副本");
         io.execute(() -> {
             try {
                 File site = installer.installed();
                 // The old copy keeps being served until a complete new one is in place.
                 if (update || site == null)
-                    site = installer.update(message -> runOnUiThread(() -> status.setText(
-                            message + "\n\n首次运行需要网络，之后可离线使用")));
+                    site = installer.update(screen);
                 if (server != null) server.close();
                 server = new LocalServer(site, getAssets());
                 server.start();
@@ -109,7 +109,7 @@ public class MainActivity extends Activity {
 
     private void failed(boolean update, Exception reason) {
         if (isFinishing()) return;
-        status.setText("站点准备失败：" + reason.getMessage());
+        screen.fail(String.valueOf(reason.getMessage()));
         AlertDialog.Builder dialog = new AlertDialog.Builder(this)
                 .setTitle(update ? "更新未完成" : "无法加载站点")
                 .setMessage("已尝试 GitHub 与内置加速节点。已有的本地副本没有改动。\n\n" + reason.getMessage())
@@ -130,13 +130,25 @@ public class MainActivity extends Activity {
             } catch (IOException e) {
                 problem = e.getMessage();
             }
+            GitHubSource.AppRelease release = null;
+            try {
+                release = source.appRelease();
+                if (release != null && release.code <= appCode()) release = null;
+            } catch (IOException e) {
+                if (problem == null && asked) problem = e.getMessage();
+            }
+            final GitHubSource.AppRelease app = release;
             final String version = found, error = problem, local = installer.installedVersion();
             runOnUiThread(() -> {
                 if (isFinishing() || busy || customView != null) return;
-                if (version != null) offer(local, version);
+                // The app first: a new site may need it.
+                if (app != null) offerApp(app, () -> {
+                    if (version != null) offer(local, version);
+                });
+                else if (version != null) offer(local, version);
                 else if (asked)
                     new AlertDialog.Builder(this)
-                            .setMessage(error == null ? "已是最新版本 " + local : "检查更新失败：" + error)
+                            .setMessage(error == null ? "已是最新版本。网站 " + local + "，应用 " + appVersion() : "检查更新失败：" + error)
                             .setPositiveButton("确定", null)
                             .show();
             });
@@ -151,6 +163,75 @@ public class MainActivity extends Activity {
                 .setPositiveButton("更新", (d, w) -> start(true))
                 .setNegativeButton("稍后", null)
                 .show();
+    }
+
+    /* ---- Updating the app itself ---- */
+
+    private long appCode() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (PackageManager.NameNotFoundException e) {
+            return Long.MAX_VALUE;
+        }
+    }
+
+    private void offerApp(final GitHubSource.AppRelease app, final Runnable later) {
+        new AlertDialog.Builder(this)
+                .setTitle("安卓应用有新版本 " + app.version)
+                .setMessage("当前应用 " + appVersion() + "。下载 " + Math.max(1, app.size >> 10)
+                        + " KB 后覆盖安装，歌曲和设置会保留。\n\n第一次更新时，系统会询问是否允许本应用安装应用。")
+                .setPositiveButton("更新应用", (d, w) -> updateApp(app))
+                .setNegativeButton("稍后", (d, w) -> later.run())
+                .show();
+    }
+
+    private boolean mayInstall() {
+        return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
+    }
+
+    private void updateApp(final GitHubSource.AppRelease app) {
+        if (web != null) web.evaluateJavascript(SAVE, null);
+        if (!mayInstall()) {
+            waitingApp = app;
+            try {
+                startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName())), ALLOW_INSTALL);
+            } catch (Exception e) {
+                message("请在系统设置中允许本应用“安装未知应用”，再重新检查更新。");
+            }
+            return;
+        }
+        final Future<?>[] job = new Future<?>[1];
+        final AlertDialog progress = new AlertDialog.Builder(this)
+                .setTitle("更新应用")
+                .setMessage("正在准备下载…")
+                .setCancelable(false)
+                .setNegativeButton("取消", (d, w) -> job[0].cancel(true))
+                .create();
+        progress.show();
+        job[0] = io.submit(() -> {
+            File apk = new File(getCacheDir(), "update.apk");
+            String problem = null;
+            try {
+                source.fetchApp(app, apk, text -> runOnUiThread(() -> progress.setMessage(text)));
+                if (Thread.interrupted()) return;
+                AppInstaller.install(this, apk);
+            } catch (Exception e) {
+                problem = Thread.interrupted() ? null : e.getMessage();
+            } finally {
+                apk.delete();
+            }
+            final String error = problem;
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (progress.isShowing()) progress.dismiss();
+                if (error != null) message("应用更新失败，当前版本可以继续使用。\n\n" + error);
+            });
+        });
+    }
+
+    private void message(String text) {
+        new AlertDialog.Builder(this).setMessage(text).setPositiveButton("确定", null).show();
     }
 
     /* ---- The page ---- */
@@ -277,8 +358,17 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int request, String[] names, int[] results) {
         super.onRequestPermissionsResult(request, names, results);
-        if (request == ASK_CAMERA)
-            answerCamera(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
+        if (request != ASK_CAMERA) return;
+        boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        answerCamera(granted);
+        // Refused for good: Android will not ask again, only its settings can change that.
+        if (!granted && results.length > 0 && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
+            new AlertDialog.Builder(this)
+                    .setMessage("扫码登录机台需要相机权限。可以在系统设置中允许，或在页面上改用“从图片识别”。")
+                    .setPositiveButton("去设置", (d, w) -> startActivity(new Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
+                    .setNegativeButton("取消", null)
+                    .show();
     }
 
     private boolean leaveFullscreen() {
@@ -299,6 +389,12 @@ public class MainActivity extends Activity {
         if (request == CHOOSE_FILES && chooser != null) {
             chooser.onReceiveValue(result == RESULT_OK ? chosen(data) : null);
             chooser = null;
+        }
+        if (request == ALLOW_INSTALL && waitingApp != null) {
+            GitHubSource.AppRelease app = waitingApp;
+            waitingApp = null;
+            if (mayInstall()) updateApp(app);
+            else message("没有允许安装应用，这次不更新。之后可以在返回键菜单中重新检查。");
         }
         if (request == ExportBridge.REQUEST) {
             final Uri target = result == RESULT_OK && data != null ? data.getData() : null;

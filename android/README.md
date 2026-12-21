@@ -18,6 +18,18 @@
 
 节点列表在 `GitHubSource.NODES`。某个节点失效时直接改这里，新增节点必须能原样返回仓库文件。2026-12-21 用公开探针从中国、日本、美国、德国、巴西逐一测过，全部节点均可访问；第三方节点的可用性会随时间变化。GitHub 接口与 jsDelivr 清单都连不上时不会更新，因为无法确认内容。
 
+## 应用自身的更新
+
+启动时与“检查更新”都会读取仓库的 `android/release.json`，其中写明最新 APK 的版本、大小与 SHA-256。版本更高时询问是否更新，然后按 `GitHubSource.APP_NODES` 的顺序从 GitHub release 或代理节点下载，校验一致后交给系统覆盖安装，歌曲与设置保留。第一次会打开系统设置询问是否允许本应用安装应用，每次安装还要在系统弹窗中确认。签名不同的安装包会被系统拒绝。
+
+发布新 APK：
+
+1. 构建并签名，文件名以版本号结尾，例如 `DanceCube-Studio-Android-6.4.0.apk`，上传到 GitHub release。
+2. `node tools/android-release.cjs <release 标签> <apk 文件>` 生成 `android/release.json`。
+3. 提交并推送到 `main`，已安装的应用随即能检测到。
+
+6.4.0 起使用新的签名密钥（旧密钥已丢失）。1.1.0 及更早的应用不能直接覆盖，需要先导出歌曲，卸载后重新安装。新密钥务必备份，丢失后又会遇到同样的问题。
+
 ## 显示
 
 不锁定方向，跟随系统的自动旋转；手机、平板界面由网站自己选择。应用内默认 60 FPS、关闭预览频谱与在线壁纸，可在网页设置中修改，已保存的设置优先。
@@ -35,7 +47,7 @@ gradle assembleDebug
 DC_KEYSTORE=/绝对路径/key.jks DC_KEY_PASSWORD_FILE=/绝对路径/password.txt gradle assembleRelease
 ```
 
-版本号取自根目录 `VERSION`（6.3.1 → versionCode 60301）。要让用户直接覆盖安装，必须使用与旧 APK 相同的签名密钥（别名 `dancecube`）。密钥与密码不要放进仓库。
+版本号取自根目录 `VERSION`（6.4.0 → versionCode 60400）。要让用户直接覆盖安装，必须使用与旧 APK 相同的签名密钥（别名 `dancecube`）。密钥与密码不要放进仓库。
 
 ## 测试
 
@@ -49,6 +61,6 @@ java -cp out:json.jar studio.dancecube.android.ServerTest          # 离线
 java -cp out:json.jar studio.dancecube.android.ServerTest online   # 真实下载，另测屏蔽 GitHub 的情况
 ```
 
-6.3.0 的源码已通过编译检查与上述测试，但还没有构建 APK，也没有在真机上验证。相机扫码、逐层返回、文件导入导出、全屏、旋转和切后台需要真机确认。
+6.4.0 已构建，但没有在真机上验证。相机扫码、应用内更新、逐层返回、文件导入导出、全屏、旋转和切后台需要真机确认。
 
-6.2.0 的下载更新与应用代码由 Claude（Anthropic）重写。
+应用代码、下载更新与启动界面由 Claude（Anthropic）编写。

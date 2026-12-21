@@ -25,6 +25,15 @@ import java.util.concurrent.atomic.AtomicLong;
 final class SiteInstaller {
     interface Progress {
         void show(String message);
+
+        /** Another node is asked, because the one before did not deliver. */
+        default void node(int position, int total, String host) {
+            show("正在尝试节点 " + position + " / " + total + "\n" + host);
+        }
+
+        default void percent(int value, String detail) {
+            show("正在下载 · " + value + "%\n" + detail);
+        }
     }
 
     private static final long LIMIT_MS = 15 * 60 * 1000;
@@ -105,6 +114,7 @@ final class SiteInstaller {
         final long total = Math.max(1, missing);
         final AtomicLong done = new AtomicLong();
         final AtomicInteger files = new AtomicInteger();
+        progress.show("网站 " + listing.version + "：需要下载 " + wanted.size() + " / " + listing.files.size() + " 个文件");
         ExecutorService pool = Executors.newFixedThreadPool(4);
         long deadline = System.currentTimeMillis() + LIMIT_MS;
         try {
@@ -113,9 +123,8 @@ final class SiteInstaller {
                 jobs.add(pool.submit(() -> {
                     source.fetch(listing.ref, entry, inside(stage, entry.path));
                     long ready = done.addAndGet(entry.size);
-                    progress.show("正在下载 " + listing.version + " · " + ready * 100 / total + "%\n"
-                            + files.incrementAndGet() + " / " + wanted.size() + " 个文件 · "
-                            + (ready >> 10) + " / " + (total >> 10) + " KB");
+                    progress.percent((int) (ready * 100 / total), files.incrementAndGet() + " / " + wanted.size()
+                            + " 个文件 · " + (ready >> 10) + " / " + (total >> 10) + " KB");
                     return null;
                 }));
             for (Future<?> job : jobs)
@@ -132,6 +141,7 @@ final class SiteInstaller {
         try (OutputStream out = new FileOutputStream(new File(stage, VERSION_FILE))) {
             out.write(listing.version.getBytes("UTF-8"));
         }
+        progress.show("全部文件校验一致，正在安装");
         remove(old);
         if (live.exists() && !live.renameTo(old)) throw new IOException("无法备份旧副本");
         if (!stage.renameTo(live)) {

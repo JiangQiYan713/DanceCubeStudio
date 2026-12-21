@@ -87,6 +87,57 @@ for (const p of P.pads(700, 400, settings(100, 100))) {
   assert(Number.isFinite(p.x) && Number.isFinite(p.r));
   assert(p.x - p.r >= 0 && p.x + p.r <= 700);
 }
+{
+  // Overlapping tap zones: the nearest centre wins, whatever the sizes are.
+  const list = settings(4);
+  list[0].size = 6;
+  const pads = P.pads(1000, 1000, list, 1);
+  assert(P.overlappingPads(list).length);
+  let shared = 0;
+  for (let x = 0; x < 1000; x += 13)
+    for (let y = 0; y < 1000; y += 13) {
+      const inside = pads.filter((p) => P.hitPad(x, y, [p]) !== null),
+        far = (p) => Math.hypot(p.x - x, p.y - y);
+      if (inside.length > 1) shared++;
+      const hit = P.hitPad(x, y, pads);
+      if (!inside.length) assert.equal(hit, null);
+      else near(far(pads[hit]), Math.min(...inside.map(far)));
+    }
+  assert(shared > 50);
+  // Slide zones reach towards the centre without ever touching each other.
+  for (const stretch of [0, 0.05, 0.5, 1]) {
+    const slide = settings(1.6).map((p) => ({ ...p, stretch }));
+    assert.equal(P.overlappingPads(slide).length, 0, 'stretch ' + stretch);
+    for (const p of P.pads(1000, 1000, slide, 1)) {
+      const at = (k) => P.hitPad(500 + (p.x - 500) * k, 500 + (p.y - 500) * k, [p]);
+      assert.equal(at(1), p.lane);
+      assert.equal(at(0.3), stretch >= 0.8 ? p.lane : null);
+      assert.equal(at(0.5), stretch >= 0.5 ? p.lane : null);
+      const corners = P.outline(p);
+      if (!stretch) assert.equal(corners.length, 6);
+      else assert(corners.includes(p.tip) && corners.length >= 5 && corners.length <= 7);
+    }
+  }
+  assert(P.overlappingPads(settings(3).map((p) => ({ ...p, stretch: 1 }))).length);
+  // At the largest offered stretch, a finger crossing the centre touches no other lane.
+  const tap = P.pads(1000, 1000, settings(2), 1),
+    long = P.pads(
+      1000,
+      1000,
+      settings(1.6).map((p) => ({ ...p, stretch: 0.8 })),
+      1,
+    );
+  for (const [from, to] of [
+    [1, 4],
+    [0, 5],
+    [3, 2],
+  ])
+    for (const off of [-20, 0, 20]) {
+      const [a, b] = [tap[from], tap[to]],
+        path = P.traceInput(a.x + off, a.y + off, b.x + off, b.y + off, from, tap, long);
+      assert.equal(path.map((s) => s.lane).join(), [null, to].join(), `${from} to ${to}, ${off}`);
+    }
+}
 const result = (score, stats) => ({
   score,
   maxScore: 100000,

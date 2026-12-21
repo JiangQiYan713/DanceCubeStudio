@@ -158,8 +158,8 @@
 
 ## 安卓应用的下载节点
 
-安卓应用从本项目的 GitHub 仓库下载网站。GitHub 无法连接时，会按列表依次尝试以下第三方节点，传输相同的文件：jsDelivr（cdn、fastly、gcore、testingcf、quantil、jsdelivr.b-cdn.net）、cdn.jsdmirror.com、gh-proxy.com、gh-proxy.org（含 hk、v6、edgeone、cdn）、gh.monlor.com、ghproxy.imciel.com、fastgit.cc。这些服务会看到设备的 IP 地址和请求的文件名。每个文件都与 GitHub 公布的校验值比对；GitHub 接口也无法连接时改用 jsDelivr 公布的校验值。节点由第三方运营，不保证持续可用。
+安卓应用从本项目的 GitHub 仓库下载网站。GitHub 无法连接时，会按列表依次尝试以下第三方节点，传输相同的文件：jsDelivr（cdn、fastly、gcore、testingcf、quantil、jsdelivr.b-cdn.net）、cdn.jsdmirror.com、gh-proxy.com、gh-proxy.org（含 hk、v6、edgeone、cdn）、gh.monlor.com、ghproxy.imciel.com、fastgit.cc。这些服务会看到设备的 IP 地址和请求的文件名。每个文件都与 GitHub 公布的校验值比对；GitHub 接口也无法连接时改用 jsDelivr 公布的校验值。应用自身有新版本时，经用户同意后同样从 GitHub release 或上述代理下载安装包，与仓库公布的 SHA-256 比对后交由系统安装。节点由第三方运营，不保证持续可用。
 
 ## 制作署名
 
-本工具由 JiangQiYan 制作。6.1.0 及以前的代码使用 OpenAI ChatGPT / GPT 完成；6.2.0 的界面、自动写谱引擎、代码整理、安卓更新机制与文档，以及 6.3.0 的手机与账号界面由 Claude（Anthropic）编写。Anthropic 与 OpenAI 均未参与、赞助或认可本项目。
+本工具由 JiangQiYan 制作。6.1.0 及以前的代码使用 OpenAI ChatGPT / GPT 完成；6.2.0 的界面、自动写谱引擎、代码整理、安卓更新机制与文档，以及 6.3.0 起的手机与账号界面、安卓应用由 Claude（Anthropic）编写。Anthropic 与 OpenAI 均未参与、赞助或认可本项目。

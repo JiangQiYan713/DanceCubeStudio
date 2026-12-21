@@ -97,6 +97,7 @@ public class ServerTest {
                     body = ("003d" + (liar.contains(host) ? COMMIT.replace('0', 'f') : COMMIT)
                             + " refs/heads/main\n").getBytes("US-ASCII");
                 else if (url.contains("/git/trees/")) body = list(true).getBytes("UTF-8");
+                else if (url.contains("/releases/download/")) body = files.get("APK");
                 else if (url.contains("data.jsdelivr.com")) body = list(false).getBytes("UTF-8");
                 else {
                     String path = URLDecoder.decode(url.replaceFirst(".*DanceCubeStudio[@/][^/]+/", ""), "UTF-8");
@@ -181,6 +182,42 @@ public class ServerTest {
             installer.update(message -> {});
             check("6.4.0".equals(installer.installedVersion()), "outdated VERSION of a node is not recorded");
             net.stale = "";
+
+            // The app itself: described in the repository, downloaded from the release, checked by its hash.
+            check(net.appRelease() == null, "no app release named");
+            byte[] apk = "pretend apk".getBytes("US-ASCII");
+            StringBuilder hash = new StringBuilder();
+            for (byte b : MessageDigest.getInstance("SHA-256").digest(apk)) hash.append(String.format("%02x", b));
+            net.files.put("APK", apk);
+            net.put("android/release.json", "{\"version\":\"6.4.0\",\"versionCode\":60400,\"file\":\"v6.4.0/app.apk\",\"size\":"
+                    + apk.length + ",\"sha256\":\"" + hash + "\"}");
+            GitHubSource.AppRelease app = net.appRelease();
+            check(app.code == 60400 && app.version.equals("6.4.0"), "app release found");
+            File saved = new File(base.toFile(), "app.apk");
+            net.down = "api.github.com github.com";
+            net.corrupt = "gh-proxy.com";
+            net.fetchApp(app, saved, message -> {});
+            check(Files.readAllBytes(saved.toPath()).length == apk.length && net.count("/releases/") == 3,
+                    "app downloaded past a blocked and an altering node");
+            net.corrupt = String.join(" ", GitHubSource.APP_NODES);
+            boolean refused = false;
+            try {
+                net.fetchApp(app, saved, message -> {});
+            } catch (IOException e) {
+                refused = !saved.exists();
+            }
+            check(refused, "altered app is never kept");
+            net.corrupt = "";
+            net.put("android/release.json", "{\"version\":\"6.4.0\",\"versionCode\":60400,\"file\":\"../x.apk\",\"size\":1,\"sha256\":\"" + hash + "\"}");
+            refused = false;
+            try {
+                net.appRelease();
+            } catch (IOException e) {
+                refused = true;
+            }
+            check(refused, "invalid app release rejected");
+            installer.update(message -> {});
+            check(!new File(site, "android").exists(), "app release is not part of the site");
 
             // A node that alters files is noticed and passed over.
             net.down = "";

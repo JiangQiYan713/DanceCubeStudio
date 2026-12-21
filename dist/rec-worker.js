@@ -1,5 +1,5 @@
 'use strict';
-importScripts('core.js?v=6.3.1', 'rec-core.js?v=6.3.1', 'rec-robust.js?v=6.3.1', 'rec-continuity.js?v=6.3.1');
+importScripts('core.js?v=6.4.0', 'rec-core.js?v=6.4.0', 'rec-robust.js?v=6.4.0', 'rec-continuity.js?v=6.4.0');
 let tracker,
   background,
   bodyTimeline = [],

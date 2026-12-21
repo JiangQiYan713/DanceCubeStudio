@@ -243,7 +243,7 @@ rec501.cjs、rec501-video.cjs、rec50.cjs、rec50-vision.cjs 和 app50.cjs 覆�
 
 DCPreview.flight(speed) 是 1～12 流速的统一入口，返回 3 / speed 秒，motionRate 为其倒数；出现时的孵化也计入飞行时长。经典预览 / 试玩的可视索引与渲染、DCShowPreview 的外圈 / 内圈 / 滑条索引都共享此入口。BPMList、Effect scrollIntegral 与音乐判定时间独立，SV 下的实际飞行时长由积分决定。REC 的等效流速也按 3 / 测量时间显示，不改识别所得运动时间。previewSpeedModel 标记为 flight-3；flight-2.5 会话保持原数值，重复保存不二次换算；更旧格式仍走原历史迁移路径。
 
-全局键位开关分别控制大小 / 距离，逐轨字段禁用且同步；几何采用六边形分离轴检测防重叠，统一视口缩放不改变判定形状比例。按键反馈是独立的 CSS 图层，默认不透明度为零，不影响 hitFx。play-results.js 计算 D～SSS、非空 AP / FC，并生成早按蓝色、晚按品红、长条失分灰色柱形。CSV 同时保留原始 held、bonus、effectiveHeld。
+全局键位开关分别控制大小 / 距离，逐轨字段禁用且同步；点击区允许重叠，`hitPad` 取几何中心最近的轨道；滑动区可向圆心拉长（`stretch`，六边形与尖点的凸包），用分离轴检测防重叠；统一视口缩放不改变判定形状比例。按键反馈是独立的 CSS 图层，默认不透明度为零，不影响 hitFx。play-results.js 计算 D～SSS、非空 AP / FC，并生成早按蓝色、晚按品红、长条失分灰色柱形。CSV 同时保留原始 held、bonus、effectiveHeld。
 
 web-settings.js 直接用 DCSettings.effectiveURL 加载外部背景；删除默认 URL 转向本地 HTML 的特殊分支，删除 dist/assets/web-background/index.html，不在源码或部署中携带背景网页副本。保留 iframe sandbox 和 no-referrer；HTTPS 混合内容升级逻辑不变。远端不可用时允许设置中关闭或替换，不承诺离线背景。
 

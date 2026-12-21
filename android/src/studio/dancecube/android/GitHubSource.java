@@ -20,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -34,8 +35,10 @@ class GitHubSource {
     static final String BRANCH = "main";
     static final String AGENT = "DanceCubeStudio-Android";
     private static final int CONNECT_MS = 6000, READ_MS = 20000;
-    /** Marks the VERSION file of the repository root in a list; it cannot clash with a file of the site. */
-    private static final String VERSION = "/VERSION";
+    /** Files outside dist/ keep their repository path behind a slash, so they cannot clash with the site. */
+    private static final String VERSION = "/VERSION", APP = "/android/release.json";
+    private static final Pattern APP_FILE = Pattern.compile("[\\w.-]+/[\\w.-]+\\.apk"), SHA256 = Pattern.compile("[0-9a-f]{64}");
+    private static final long MAX_APP = 64L << 20;
     private static final Pattern COMMIT = Pattern.compile("[0-9a-f]{40}");
     private static final Pattern HEAD = Pattern.compile("([0-9a-f]{40}) refs/heads/" + BRANCH + "\n");
     /** Proxies of different operators that also pass on GitHub's git server. */
@@ -69,6 +72,30 @@ class GitHubSource {
         "https://jsdelivr.b-cdn.net/gh/" + REPOSITORY + "@{ref}/{path}",
         "https://fastgit.cc/" + RAW,
     };
+
+    /** Where the installation file of the app comes from, in this order. All of them pass on release files. */
+    static final String[] APP_NODES = {
+        "", "https://gh-proxy.com/", "https://gh.monlor.com/", "https://ghproxy.imciel.com/", "https://gh-proxy.org/",
+        "https://hk.gh-proxy.org/", "https://v6.gh-proxy.org/", "https://edgeone.gh-proxy.org/",
+        "https://cdn.gh-proxy.org/", "https://fastgit.cc/",
+    };
+
+    /** The newest APK, as described by android/release.json in the repository. */
+    static final class AppRelease {
+        final String version, file, sha256;
+        final long code, size;
+
+        AppRelease(JSONObject json) throws IOException {
+            version = VersionPolicy.clean(json.optString("version"));
+            code = json.optLong("versionCode");
+            size = json.optLong("size");
+            file = json.optString("file");
+            sha256 = json.optString("sha256");
+            if (version == null || code <= 0 || size <= 0 || size > MAX_APP || !APP_FILE.matcher(file).matches()
+                    || file.contains("..") || !SHA256.matcher(sha256).matches())
+                throw new IOException("应用更新信息无效");
+        }
+    }
 
     static final class Entry {
         final String path, algorithm, hash;
@@ -189,35 +216,82 @@ class GitHubSource {
 
     Listing listing() throws IOException {
         String ref = resolve();
-        List<Entry> files;
+        List<Entry> files = entries(ref);
+        // Nodes cache a branch for hours, each on its own. The version must belong to this very list,
+        // or old files could be recorded as the new version.
+        Entry version = take(files, VERSION);
+        if (version == null) throw new IOException("仓库根目录没有 VERSION");
+        take(files, APP);
+        return new Listing(ref, verifiedVersion(ref, version), files);
+    }
+
+    private static Entry take(List<Entry> files, String path) {
+        for (Entry entry : files)
+            if (entry.path.equals(path)) {
+                files.remove(entry);
+                return entry;
+            }
+        return null;
+    }
+
+    private List<Entry> entries(String ref) throws IOException {
         try {
-            files = official(ref);
+            return official(ref);
         } catch (Exception first) {
             try {
-                files = delivered(ref);
+                return delivered(ref);
             } catch (Exception second) {
                 throw new IOException("无法取得文件清单：" + first.getMessage() + "；" + second.getMessage());
             }
         }
-        // Nodes cache a branch for hours, each on its own. The version must belong to this very list,
-        // or old files could be recorded as the new version.
-        Entry version = null;
-        for (Entry entry : files) if (entry.path.equals(VERSION)) version = entry;
-        if (version == null) throw new IOException("仓库根目录没有 VERSION");
-        files.remove(version);
-        return new Listing(ref, verifiedVersion(ref, version), files);
     }
 
     private String verifiedVersion(String ref, Entry entry) throws IOException {
-        File file = File.createTempFile("dancecube-version-", null);
+        String value = VersionPolicy.clean(verifiedText(ref, entry));
+        if (value == null) throw new IOException("VERSION 内容无效");
+        return value;
+    }
+
+    private String verifiedText(String ref, Entry entry) throws IOException {
+        File file = File.createTempFile("dancecube-text-", null);
         try {
             fetch(ref, entry, file);
-            String value = VersionPolicy.clean(new String(readAll(new FileInputStream(file), 200), "UTF-8"));
-            if (value == null) throw new IOException("VERSION 内容无效");
-            return value;
+            return new String(readAll(new FileInputStream(file), 1 << 16), "UTF-8");
         } finally {
             file.delete();
         }
+    }
+
+    /** The published APK, or null when the repository names none. */
+    AppRelease appRelease() throws IOException {
+        String ref = resolve();
+        Entry entry = take(entries(ref), APP);
+        if (entry == null) return null;
+        try {
+            return new AppRelease(new JSONObject(verifiedText(ref, entry)));
+        } catch (JSONException e) {
+            throw new IOException("应用更新信息无效");
+        }
+    }
+
+    /** Downloads the APK from one node after the other until the file matches the published hash. */
+    void fetchApp(AppRelease app, File target, SiteInstaller.Progress progress) throws IOException {
+        Entry entry = new Entry(app.file, app.size, "sha256-hex", app.sha256);
+        IOException last = null;
+        for (int i = 0; i < APP_NODES.length; i++) {
+            if (Thread.currentThread().isInterrupted()) throw new IOException("已取消");
+            String url = APP_NODES[i] + "https://github.com/" + REPOSITORY + "/releases/download/" + app.file;
+            progress.node(i + 1, APP_NODES.length, host(url));
+            try {
+                save(open(url, null), target, app.size);
+                if (matches(target, entry)) return;
+                throw new IOException("校验不一致 · " + host(url));
+            } catch (IOException e) {
+                target.delete();
+                last = e;
+            }
+        }
+        throw new IOException("安装包下载失败：" + last.getMessage(), last);
     }
 
     private List<Entry> official(String ref) throws Exception {
@@ -247,7 +321,8 @@ class GitHubSource {
 
     /** Keeps the website only. The installers offered for download are not part of the app. */
     private static void add(List<Entry> files, String path, long size, String algorithm, String hash) {
-        if (path.equals("VERSION")) files.add(new Entry(VERSION, size, algorithm, hash));
+        if (("/" + path).equals(VERSION) || ("/" + path).equals(APP))
+            files.add(new Entry("/" + path, size, algorithm, hash));
         if (path.startsWith("dist/") && !path.startsWith("dist/downloads/") && !path.contains(".."))
             files.add(new Entry(path.substring(5), size, algorithm, hash));
     }
@@ -260,12 +335,11 @@ class GitHubSource {
             for (String node : ranked()) {
                 position++;
                 SiteInstaller.Progress shown = watcher;
-                if (shown != null)
-                    shown.show("正在尝试节点 " + position + " / " + NODES.length + "\n" + host(node));
+                if (shown != null) shown.node(position, NODES.length, host(node));
                 if (Thread.currentThread().isInterrupted()) throw new IOException("已取消");
                 long started = System.currentTimeMillis();
                 try {
-                    String path = entry.path.equals(VERSION) ? "VERSION" : "dist/" + entry.path;
+                    String path = entry.path.startsWith("/") ? entry.path.substring(1) : "dist/" + entry.path;
                     save(open(address(node, ref, path), null), target, entry.size);
                     if (!matches(target, entry)) throw new IOException("校验不一致 · " + host(node));
                     score.put(node, System.currentTimeMillis() - started);
@@ -303,7 +377,7 @@ class GitHubSource {
             byte[] buffer = new byte[65536];
             for (int n; (n = in.read(buffer)) != -1; ) digest.update(buffer, 0, n);
             byte[] value = digest.digest();
-            return (git ? hex(value) : base64(value)).equals(entry.hash);
+            return (entry.algorithm.equals("sha256") ? base64(value) : hex(value)).equals(entry.hash);
         } catch (Exception e) {
             return false;
         }

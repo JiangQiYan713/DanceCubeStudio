@@ -343,62 +343,100 @@
       0.46 / Math.max(...settings.map((p) => 0.3 * Number(p.distance) + 0.067 * Number(p.size))),
     );
   }
+  /* One lane's zone. stretch 0..1 pulls it to a point on the way from its own edge to the centre; it stays
+     within its sixth of the circle, so lanes that do not overlap stay apart. */
+  function zone(lane, { stretch = 0 }, cx, cy, distance, r) {
+    const deg = C.ANGLES[lane],
+      a = (deg * Math.PI) / 180,
+      ux = Math.cos(a),
+      uy = Math.sin(a),
+      off = ((deg - Math.round(deg / 60) * 60) * Math.PI) / 180,
+      edge = distance - (r * Math.sqrt(3)) / 2 / Math.cos(off),
+      out = { x: cx + ux * distance, y: cy + uy * distance, r, lane };
+    if (stretch > 0 && edge > 0) out.tip = [cx + ux * edge * (1 - stretch), cy + uy * edge * (1 - stretch)];
+    return out;
+  }
   function pads(width, height, settings, fit = fitScale(settings)) {
     const radius = Math.min(width, height) * fit * 0.3,
       cx = width / 2,
       cy = height / 2;
-    return C.ANGLES.map((deg, i) => {
-      const a = (deg * Math.PI) / 180,
-        r = radius * Number(settings[i].distance);
-      return {
-        x: cx + Math.cos(a) * r,
-        y: cy + Math.sin(a) * r,
-        r: Math.min(width, height) * fit * 0.067 * Number(settings[i].size),
-        lane: i,
-      };
-    });
+    return C.ANGLES.map((_, i) =>
+      zone(
+        i,
+        settings[i],
+        cx,
+        cy,
+        radius * Number(settings[i].distance),
+        Math.min(width, height) * fit * 0.067 * Number(settings[i].size),
+      ),
+    );
   }
-  // Separating-axis test for the actual pointy hexagons, before viewport fitting.
+  const hexagon = (p) =>
+    Array.from({ length: 6 }, (_, i) => {
+      const a = ((i * 60 - 90) * Math.PI) / 180;
+      return [p.x + Math.cos(a) * p.r, p.y + Math.sin(a) * p.r];
+    });
+  /* Corners of a zone, clockwise on screen: the pointy hexagon, or its hull with the point it is stretched to. */
+  function outline(p) {
+    const points = hexagon(p);
+    if (!p.tip) return points;
+    const [x, y] = p.tip,
+      out = [];
+    for (let i = 0; i < 6; i++) {
+      const visible = (k) => {
+        const a = points[k % 6],
+          b = points[(k + 1) % 6];
+        return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) < -EPS;
+      };
+      // Edges seen from the tip are replaced by the two lines to the tip.
+      if (!(visible(i + 5) && visible(i))) out.push(points[i]);
+      if (visible(i) && !visible(i + 5)) out.push(p.tip);
+    }
+    return out;
+  }
+  // Separating-axis test for the actual zones, before viewport fitting.
   function overlappingPads(settings) {
     const magnitude = Math.max(...settings.map((p) => Math.max(p.distance, p.size))),
-      list = settings.map((p, i) => {
-        const a = (C.ANGLES[i] * Math.PI) / 180,
-          d = 0.3 * (p.distance / magnitude);
-        return { x: Math.cos(a) * d, y: Math.sin(a) * d, r: 0.067 * (p.size / magnitude) };
-      }),
-      axes = [
-        [1, 0],
-        [0.5, Math.sqrt(3) / 2],
-        [-0.5, Math.sqrt(3) / 2],
-      ],
+      list = settings.map((p, i) =>
+        outline(zone(i, p, 0, 0, 0.3 * (p.distance / magnitude), 0.067 * (p.size / magnitude))),
+      ),
       pairs = [];
+    const apart = (a, b) =>
+      a.some(([x, y], i) => {
+        const [x2, y2] = a[(i + 1) % a.length],
+          length = Math.hypot(x2 - x, y2 - y),
+          // Every corner of b lies on the outer side of this edge.
+          side = ([px, py]) => ((x2 - x) * (py - y) - (y2 - y) * (px - x)) / length;
+        return b.every((q) => side(q) <= 1e-12);
+      });
     for (let i = 0; i < list.length; i++)
-      for (let j = i + 1; j < list.length; j++) {
-        const a = list[i],
-          b = list[j],
-          extent = ((a.r + b.r) * Math.sqrt(3)) / 2;
-        if (axes.every(([x, y]) => Math.abs((a.x - b.x) * x + (a.y - b.y) * y) < extent * (1 - 1e-12)))
-          pairs.push([i, j]);
-      }
+      for (let j = i + 1; j < list.length; j++)
+        if (!apart(list[i], list[j]) && !apart(list[j], list[i])) pairs.push([i, j]);
     return pairs;
   }
+  function inside(x, y, p) {
+    if (p.tip)
+      return outline(p).every(([ax, ay], i, all) => {
+        const [bx, by] = all[(i + 1) % all.length];
+        return (bx - ax) * (y - ay) - (by - ay) * (x - ax) >= -EPS;
+      });
+    const dx = Math.abs(x - p.x),
+      dy = Math.abs(y - p.y),
+      r = p.r;
+    // Pointy hexagon, including its border.
+    return (
+      dx <= (r * Math.sqrt(3)) / 2 + EPS && dy <= r + EPS && Math.sqrt(3) * dy + dx <= Math.sqrt(3) * r + EPS
+    );
+  }
+  /* Zones may overlap: the lane whose centre is nearest to the point gets it. */
   function hitPad(x, y, pads) {
     let found = null,
       distance = Infinity;
     for (const p of pads) {
-      const dx = Math.abs(x - p.x),
-        dy = Math.abs(y - p.y),
-        r = p.r;
-      /* pointy hexagon, including its border */ if (
-        dx <= (r * Math.sqrt(3)) / 2 + EPS &&
-        dy <= r + EPS &&
-        Math.sqrt(3) * dy + dx <= Math.sqrt(3) * r + EPS
-      ) {
-        const d = Math.hypot(dx, dy) / r;
-        if (d < distance) {
-          found = p.lane;
-          distance = d;
-        }
+      const d = Math.hypot(x - p.x, y - p.y);
+      if (d < distance && inside(x, y, p)) {
+        found = p.lane;
+        distance = d;
       }
     }
     return found;
@@ -409,13 +447,10 @@
       dx = x1 - x0,
       dy = y1 - y0;
     for (const p of list) {
-      const vertices = Array.from({ length: 6 }, (_, i) => {
-        const a = ((i * 60 - 90) * Math.PI) / 180;
-        return [p.x + Math.cos(a) * p.r, p.y + Math.sin(a) * p.r];
-      });
-      for (let i = 0; i < 6; i++) {
+      const vertices = outline(p);
+      for (let i = 0; i < vertices.length; i++) {
         const a = vertices[i],
-          b = vertices[(i + 1) % 6],
+          b = vertices[(i + 1) % vertices.length],
           ex = b[0] - a[0],
           ey = b[1] - a[1],
           det = dx * ey - dy * ex;
@@ -491,6 +526,7 @@
     hitPad,
     fitScale,
     overlappingPads,
+    outline,
     tracePads,
   };
 })(typeof window === 'undefined' ? globalThis : window);

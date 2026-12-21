@@ -1697,8 +1697,9 @@ html[data-device='pc'] .account-picker-panel {
 /* Phone: the overview is the home screen (name, machine login, section tiles, figures).
    A section fills the screen, the back arrow returns to the overview. */
 html[data-device='phone'] .account-bar {
-  min-height: calc(52px + env(safe-area-inset-top));
-  padding-right: 10px;
+  min-height: calc(60px + env(safe-area-inset-top));
+  padding-right: max(var(--corner), env(safe-area-inset-right));
+  padding-left: max(14px, env(safe-area-inset-left));
 }
 html[data-device='phone'] .account-page .account-frame {
   display: block;
