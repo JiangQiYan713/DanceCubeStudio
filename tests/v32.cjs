@@ -156,7 +156,13 @@ assert.throws(() => L.plan(session, assets, { songId: 'a', chartId: 'missing' })
     })),
   ];
   const blob = C.zipStore(files);
-  fs.writeFileSync('/workspace/scratch/dc-cache-delete-qa.zip', Buffer.from(await blob.arrayBuffer()));
+  fs.writeFileSync(
+    require('node:path').join(
+      process.env.DC_TEST_OUTPUT || require('node:os').tmpdir(),
+      'dc-cache-delete-qa.zip',
+    ),
+    Buffer.from(await blob.arrayBuffer()),
+  );
   console.log(
     'PASS v3.2 exact remote ID request plans, keyword pagination, chart/song removal, shared resource and analysis retention, scoped cache cleanup and last-song blank fallback.',
   );

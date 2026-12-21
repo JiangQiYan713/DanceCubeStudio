@@ -28,6 +28,7 @@ for (const name of [
   'account-core',
   'show',
   'show-editor',
+  'preview-shared',
   'show-preview',
   'account-people',
 ])

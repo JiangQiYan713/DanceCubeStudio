@@ -29,6 +29,7 @@ for (const name of [
   'account-profile',
   'account-resources',
   'show',
+  'preview-shared',
   'show-preview',
 ])
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + name + '.js'), 'utf8'), ctx);
@@ -170,9 +171,9 @@ assert.equal(
   'unknown source grades must survive native roundtrip',
 );
 ctx.C = C;
-const app = fs.readFileSync(path.join(__dirname, '../dist/app.js'), 'utf8');
+const app = fs.readFileSync(path.join(__dirname, '../dist/app/transfer.js'), 'utf8');
 for (const [start, end] of [
-  ['function songEntries(', 'function scheduleNativeCache('],
+  ['function songEntries(', 'function exportModal('],
   ['async function bundleFromFiles(', 'async function handleImports('],
 ])
   vm.runInContext(app.slice(app.indexOf(start), app.indexOf(end)), ctx);

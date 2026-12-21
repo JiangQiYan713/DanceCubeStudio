@@ -171,7 +171,9 @@ function ridge(data, w, point, normal) {
   } finally {
     dom.window.close();
   }
-})().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+})()
+  .then(() => process.exit(0)) // timers of the closed page must not outlive the checks
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });

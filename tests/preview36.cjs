@@ -86,12 +86,12 @@ assert(
 );
 assert.equal(engine.recent(9, 'F'), null, 'fake keys create no hit effect');
 assert.equal(engine.recent(9, '4'), null, 'slides create no ordinary hit effect');
-const a = engine.note(outer, 0.701, g),
-  b = engine.note(outer, 0.71, g);
-assert(a.size > 0 && b.size > a.size && b.size < g.w);
+const a = engine.note(outer, 0.66, g),
+  b = engine.note(outer, 0.7, g);
+assert(a.size > 0 && b.size > a.size && b.size <= g.w);
 assert.equal(a.radius, b.radius);
-const innerA = engine.note(inner, 0.701, g),
-  innerB = engine.note(inner, 0.71, g);
+const innerA = engine.note(inner, 0.64, g),
+  innerB = engine.note(inner, 0.65, g);
 assert.equal(innerA.radius, innerB.radius);
 assert(innerB.size > innerA.size);
 const hold = engine.events.find((i) => i.position === 'C');

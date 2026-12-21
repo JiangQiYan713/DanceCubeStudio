@@ -157,15 +157,12 @@ w.fetch = async (input) => {
   if (!fs.existsSync(file)) return new Response('missing', { status: 404 });
   return new Response(fs.readFileSync(file));
 };
-const files = [...html.matchAll(/<script src="([^"?]+)/g)].map((m) => m[1]);
-for (const file of files)
-  w.eval(
-    fs.readFileSync(path.join(root, file), 'utf8') +
-      (file === 'app.js'
-        ? `
-window.__unitCounter={total:()=>chartUnits(chart()),render:()=>{let seen=null;const original=skin.drawNumber;skin.drawNumber=function(c,text,...args){seen=text;return original.call(this,c,text,...args)};try{drawPreview();}finally{skin.drawNumber=original;}return seen;}};window.__qa={audio:getAudio,setMusic:b=>audioBuffer=b,geometry,draw:drawEditor,bottom:viewBottom,pause,showHooks,setAnalysis:a=>{analysis=a;drawDirty=true;},analysisDraw:drawAnalysis};`
-        : ''),
-  );
+require('./load-app.cjs')(
+  w,
+  root,
+  `
+window.__unitCounter={total:()=>chartUnits(chart()),render:()=>{let seen=null;const original=skin.drawNumber;skin.drawNumber=function(c,text,...args){seen=text;return original.call(this,c,text,...args)};try{drawPreview();}finally{skin.drawNumber=original;}return seen;}};window.__qa={audio:getAudio,setMusic:b=>audioBuffer=b,geometry,draw:drawEditor,bottom:viewBottom,pause,showHooks,setAnalysis:a=>{analysis=a;drawDirty=true;},analysisDraw:drawAnalysis};`,
+);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(test, message) {
   for (let i = 0; i < 200; i++) {
@@ -179,7 +176,10 @@ async function until(test, message) {
   try {
     const $ = (id) => doc.getElementById(id);
     await until(() => w.DC?.state && $('boot').hidden, 'boot');
-    assert.equal(doc.querySelector('.version').textContent, '6.1.0');
+    assert.equal(
+      doc.querySelector('.version').textContent,
+      fs.readFileSync(path.join(__dirname, '../VERSION'), 'utf8').trim(),
+    );
     assert($('recLabBtn').textContent.includes('开发中'));
     assert($('playLabBtn'));
     const C = w.DCCore,
@@ -269,6 +269,8 @@ async function until(test, message) {
     key('keydown', 'Digit1');
     key('keydown', 'Digit2');
     assert.equal($('playScore').textContent, '0', 'HUD updates on a render');
+    assert.equal($('playPotential').textContent, '100.00%', 'best possible result starts at 100.00%');
+    assert.equal($('playProgress').parentElement, $('playCanvas').parentElement, 'progress spans the screen');
     await until(() => $('playScore').textContent === '100', 'first tap HUD');
     assert(doc.querySelector('[data-lane="1"]').classList.contains('pressed'));
     key('keydown', 'Digit1');
@@ -286,6 +288,7 @@ async function until(test, message) {
     key('keyup', 'Digit2');
     audio.now = start + 5.11;
     await until(() => $('playScore').textContent === '1,146', 'hold retake HUD');
+    assert(parseFloat($('playPotential').textContent) < 100, 'an 86% hold lowers the best possible result');
     assert.equal($('playScore').textContent, '1,146', '100 + 100 + 11*86 at exactly 80% hold');
     assert.equal(
       doc.querySelector('[data-tool].active')?.dataset.tool,
@@ -354,7 +357,9 @@ async function until(test, message) {
     w.__qa?.pause();
     dom.window.close();
   }
-})().catch((err) => {
-  console.error(err);
-  process.exitCode = 1;
-});
+})()
+  .then(() => process.exit(0)) // timers of the closed page must not outlive the checks
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });

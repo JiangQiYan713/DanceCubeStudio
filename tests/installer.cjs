@@ -6,7 +6,10 @@ const cp = require('node:child_process'),
   http = require('node:http'),
   assert = require('node:assert/strict');
 const pwsh = process.env.PWSH;
-if (!pwsh) throw Error('Set PWSH to a trusted PowerShell executable.');
+if (!pwsh) {
+  console.log('SKIP: set PWSH to a PowerShell 7 executable to test the Windows launcher.');
+  process.exit(77);
+}
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'dc-installer-')),
   script = path.resolve(__dirname, '../installer/Launch-Studio.ps1'),
   q = (s) => "'" + s.replaceAll("'", "''") + "'",
@@ -86,6 +89,7 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'dc-installer-')),
     git(['config', 'user.email', 'fixture@example.invalid'], work);
     fs.mkdirSync(path.join(work, 'dist'));
     fs.writeFileSync(path.join(work, 'dist/index.html'), 'first');
+    fs.writeFileSync(path.join(work, 'VERSION'), '1.0.0');
     git(['add', '.'], work);
     git(['commit', '-m', 'initial'], work);
     git(['push', 'origin', 'main'], work);
@@ -95,30 +99,38 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'dc-installer-')),
       GIT_CONFIG_KEY_0: `url.file://${origin}.insteadOf`,
       GIT_CONFIG_VALUE_0: url,
     };
-    const sync = () =>
-      run(
+    // Network, remote VERSION and the y/n question are answered by the test.
+    let version = '1.0.0';
+    const publish = () => {
+      fs.writeFileSync(path.join(work, 'VERSION'), version);
+      git(['add', '.'], work);
+      git(['commit', '-m', version], work);
+      git(['push', 'origin', 'main'], work);
+    };
+    const sync = () => {
+      const offline = `function Enable-StudioNetwork{return $null}; function Get-RemoteStudioVersion{return '${version}'}; function Read-Host{return 'y'};`;
+      return run(
         pwsh,
         [
           '-NoProfile',
           '-Command',
-          `$ErrorActionPreference='Stop'; . ${q(script)}; Sync-StudioRepository 'git' ${q(url)} ${q(target)}`,
+          `$ErrorActionPreference='Stop'; . ${q(script)}; ${offline} Sync-StudioRepository 'git' ${q(url)} ${q(target)}`,
         ],
         { env },
       );
+    };
     sync();
     assert.equal(fs.readFileSync(path.join(target, 'dist/index.html'), 'utf8'), 'first');
     fs.writeFileSync(path.join(work, 'dist/index.html'), 'second');
-    git(['add', '.'], work);
-    git(['commit', '-m', 'update'], work);
-    git(['push', 'origin', 'main'], work);
+    version = '1.0.1';
+    publish();
     sync();
     assert.equal(fs.readFileSync(path.join(target, 'dist/index.html'), 'utf8'), 'second');
     fs.writeFileSync(path.join(target, 'dist/index.html'), 'local edit');
     fs.writeFileSync(path.join(work, 'dist/index.html'), 'third');
-    git(['add', '.'], work);
-    git(['commit', '-m', 'update again'], work);
-    git(['push', 'origin', 'main'], work);
-    assert.throws(sync);
+    version = '1.0.2';
+    publish();
+    sync(); // reports the problem and keeps running the local copy
     assert.equal(fs.readFileSync(path.join(target, 'dist/index.html'), 'utf8'), 'local edit');
     assert.throws(() =>
       run(pwsh, [

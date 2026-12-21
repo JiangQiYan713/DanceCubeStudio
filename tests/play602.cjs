@@ -72,7 +72,7 @@ engine.advance(2.1);
 assert.equal(fx.records(engine, 2.1).length, 0, 'tail ends effect');
 fx.hit({ end: null, deltaMs: null }, byId.get('t'), 2);
 assert.equal(fx.records(engine, 2).length, 0, 'automatic misses do not flash');
-fx.hit({ end: null, deltaMs: 0 }, byId.get('f'), 2);
+fx.hit({ lane: byId.get('f').lane, end: null, units: 0, grade: 'perfect', auto: true }, byId.get('f'), 2);
 assert.equal(fx.records(engine, 2).length, 0, 'fake notes do not flash');
 const draws = [],
   skin = {

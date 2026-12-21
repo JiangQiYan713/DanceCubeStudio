@@ -130,15 +130,12 @@ w.fetch = async (input) => {
   if (!fs.existsSync(file)) return new Response('missing', { status: 404 });
   return new Response(fs.readFileSync(file));
 };
-const files = [...html.matchAll(/<script src="([^"?]+)/g)].map((m) => m[1]);
-for (const file of files)
-  w.eval(
-    fs.readFileSync(path.join(root, file), 'utf8') +
-      (file === 'app.js'
-        ? `
-window.__unitCounter={total:()=>chartUnits(chart()),render:()=>{let seen=null;const original=skin.drawNumber;skin.drawNumber=function(c,text,...args){seen=text;return original.call(this,c,text,...args)};try{drawPreview();}finally{skin.drawNumber=original;}return seen;}};`
-        : ''),
-  );
+require('./load-app.cjs')(
+  w,
+  root,
+  `
+window.__unitCounter={total:()=>chartUnits(chart()),render:()=>{let seen=null;const original=skin.drawNumber;skin.drawNumber=function(c,text,...args){seen=text;return original.call(this,c,text,...args)};try{drawPreview();}finally{skin.drawNumber=original;}return seen;}};`,
+);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(test, message) {
   for (let i = 0; i < 200; i++) {
@@ -216,7 +213,9 @@ async function until(test, message) {
   } finally {
     dom.window.close();
   }
-})().catch((err) => {
-  console.error(err);
-  process.exitCode = 1;
-});
+})()
+  .then(() => process.exit(0)) // timers of the closed page must not outlive the checks
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });

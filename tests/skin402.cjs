@@ -132,16 +132,23 @@ async function until(fn, msg) {
     $('skinAtlasBtn').click();
     await until(() => $('skinAssetCanvas')?.onpointermove, 'atlas overlay');
     const boxes = F.boxes(next.atlas),
-      box = boxes.find((b) => b.name === 'PressFX-0.png'),
+      // Repeated animation frames share one rectangle; use a frame that is alone at its centre.
+      alone = (a) => {
+        const x = a.x + a.w / 2,
+          y = a.y + a.h / 2;
+        return boxes.filter((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h).length === 1;
+      },
+      box = boxes.find(alone),
       cv = $('skinAssetCanvas');
-    cv.dispatchEvent(
+    // jsdom has no onpointermove property handler, so call it directly.
+    cv.onpointermove(
       new w.MouseEvent('pointermove', {
         clientX: ((box.x + box.w / 2) / cv.width) * 500,
         clientY: ((box.y + box.h / 2) / cv.width) * 500,
         bubbles: true,
       }),
     );
-    assert($('atlasHoverInfo').textContent.includes('PressFX-0.png'));
+    assert($('atlasHoverInfo').textContent.includes(box.name));
     assert($('atlasHoverInfo').textContent.includes('#' + box.index));
     assert($('atlasHoverInfo').textContent.includes('定位点'));
     if (process.env.DC_SKIN_QA_IMAGE)
@@ -183,7 +190,9 @@ async function until(fn, msg) {
   } finally {
     dom.window.close();
   }
-})().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+})()
+  .then(() => process.exit(0)) // timers of the closed page must not outlive the checks
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });

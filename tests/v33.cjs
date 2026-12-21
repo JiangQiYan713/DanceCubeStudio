@@ -18,6 +18,7 @@ const ctx = {
   crypto: require('node:crypto').webcrypto,
   setTimeout,
   clearTimeout,
+  AbortController,
 };
 vm.createContext(ctx);
 for (const name of ['core', 'project', 'formats', 'account-core', 'show'])

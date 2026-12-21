@@ -141,10 +141,11 @@ const $ = (id) => d.getElementById(id),
   try {
     await w.DCWebSettings.init(hooks);
     w.DCWebSettings.open();
-    assert.equal(d.querySelectorAll('.web-setting-group').length, 5);
+    assert.equal(d.querySelectorAll('.web-setting-group').length, 7);
     assert(
-      [...d.querySelectorAll('.web-setting-group')].every((el) => !el.open),
-      'all preference groups start collapsed',
+      d.querySelectorAll('.web-setting-group:not([hidden])').length === 1 &&
+        d.querySelectorAll('[data-settings-tab]').length === 7,
+      'one category is shown at a time',
     );
     assert(
       [...d.querySelectorAll('.settings-grid input[type=range]')].every((el) =>
@@ -272,7 +273,9 @@ const $ = (id) => d.getElementById(id),
     player.stop();
     dom.window.close();
   }
-})().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+})()
+  .then(() => process.exit(0)) // timers of the closed page must not outlive the checks
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });

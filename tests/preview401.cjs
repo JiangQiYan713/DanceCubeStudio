@@ -266,9 +266,9 @@ const near = (a, b, t = 1e-6) => assert(Math.abs(a - b) < t, `${a} != ${b}`),
       assert(!html.querySelector('.stage-canvas-box').contains(html.getElementById(id)));
     assert(html.querySelector('.stage-foot #fpsCounter'));
     assert(html.querySelector('.stage-canvas-box #spectrumCanvas'));
-    const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
-    assert(css.includes('#previewCanvas{opacity:var(--playfield-opacity,1)}'));
-    assert(css.includes('.preview-panel{opacity:1;'));
+    const css = fs.readFileSync(path.join(root, 'css/shell.css'), 'utf8').replace(/\s+/g, '');
+    assert(css.includes('#previewCanvas{opacity:var(--playfield-opacity,1);}'));
+    assert(!/\.preview-panel\{[^}]*;opacity:/.test(css), 'panel opacity never dims the playfield');
     if (process.env.DC_QA_IMAGE) {
       const bg = await loadImage(path.join(root, 'assets/Crush BETA(VIP).jpg')),
         chart = ctx.DCShow.parseTXT('1-4\nA-4\n2-5-8\nCD-6-9\n4R120-7-10\n', { bpm: 120, slot: 105 }),
@@ -308,7 +308,9 @@ const near = (a, b, t = 1e-6) => assert(Math.abs(a - b) < t, `${a} != ${b}`),
   } finally {
     dom.window.close();
   }
-})().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+})()
+  .then(() => process.exit(0)) // timers of the closed page must not outlive the checks
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });

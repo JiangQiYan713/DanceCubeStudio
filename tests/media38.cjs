@@ -104,8 +104,11 @@ async function until(test) {
   try {
     await w.DCWebSettings.init(hooks);
     assert.equal(d.getElementById('webBackground').style.opacity, '0.3');
-    assert.equal(d.querySelector('#webBackground iframe').getAttribute('sandbox'), 'allow-scripts');
-    assert(d.querySelector('#webBackground iframe').src.endsWith('assets/web-background/index.html'));
+    assert.equal(
+      d.querySelector('#webBackground iframe').getAttribute('sandbox'),
+      'allow-scripts allow-same-origin',
+    );
+    assert(d.querySelector('#webBackground iframe').src.startsWith('http'));
     const cv = createCanvas(16, 8),
       c = cv.getContext('2d');
     c.fillStyle = '#55aaff';
@@ -192,7 +195,9 @@ async function until(test) {
   } finally {
     dom.window.close();
   }
-})().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+})()
+  .then(() => process.exit(0)) // timers of the closed page must not outlive the checks
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });

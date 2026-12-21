@@ -15,7 +15,8 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/core.js'), 'utf8'), sandbox);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/rhythm.js'), 'utf8'), sandbox);
+for (const name of ['rhythm', 'charting'])
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + name + '.js'), 'utf8'), sandbox);
 const C = sandbox.DCCore;
 const sources = JSON.parse(
     fs.readFileSync(path.join(__dirname, '../dist/assets/default-charts.json'), 'utf8'),

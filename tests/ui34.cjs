@@ -294,7 +294,7 @@ const clickTab = (id) => doc.querySelector('[data-account-tab="' + id + '"]').cl
     await until(() => doc.getElementById('musicLoad'), 'detail');
     doc.getElementById('musicLoad').click();
     await until(() => loaded.length === 1, 'partial-media classic package');
-    assert(notices.some((s) => s.includes('部分媒体缺失')));
+    assert(notices.some((s) => s.includes('媒体缺失')));
     const classicFiles = await w.DCCore.unzip(await loaded[0].blob.arrayBuffer());
     assert(classicFiles.some((x) => x.name.endsWith('.mc')));
     w.DCAccount.open();

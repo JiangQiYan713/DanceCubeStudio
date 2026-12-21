@@ -206,7 +206,10 @@ assert.equal(A.expiry({}).text, '有效期待确认');
     A.readBytes(new Response('1234', { headers: { 'Content-Length': '9000000' } }), 100),
   );
   const fixture = R.bundle([recipe]);
-  fs.writeFileSync('/workspace/scratch/db5b8128bd90/recipe-qa.json', JSON.stringify(fixture, null, 2));
+  fs.writeFileSync(
+    require('node:path').join(process.env.DC_TEST_OUTPUT || require('node:os').tmpdir(), 'recipe-qa.json'),
+    JSON.stringify(fixture, null, 2),
+  );
   console.log(
     'V3.1 passed: recipe capture/import/insert/collisions, safe lazy docs, 7-day/shorter expiry, credential minimization, two-priority bag sorting, official TXT/SV-to-ZIP conversion and fake notes.',
   );

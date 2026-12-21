@@ -130,8 +130,7 @@ w.fetch = async (input) => {
   if (!fs.existsSync(file)) return new Response('missing', { status: 404 });
   return new Response(fs.readFileSync(file));
 };
-const files = [...html.matchAll(/<script src="([^"?]+)/g)].map((m) => m[1]);
-for (const file of files) w.eval(fs.readFileSync(path.join(root, file), 'utf8'));
+require('./load-app.cjs')(w, root);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(test, message) {
   for (let i = 0; i < 200; i++) {
@@ -185,11 +184,11 @@ async function until(test, message) {
     $('noteSpeed').value = '12';
     $('noteSpeed').dispatchEvent(new w.Event('input'));
     assert.equal(w.DC.state.settings.noteSpeed, 12);
-    assert($('speedHint').textContent.includes('0.2083'));
+    assert($('speedHint').textContent.includes('0.2500 秒（3 ÷ 流速）'));
     $('noteSpeed').value = '8';
     $('noteSpeed').dispatchEvent(new w.Event('input'));
     $('settingsBtn').click();
-    assert.equal(doc.querySelectorAll('.web-setting-group').length, 5);
+    assert.equal(doc.querySelectorAll('.web-setting-group').length, 7);
     assert(doc.querySelector('[data-pref="hitFx"]'));
     assert.equal(doc.querySelectorAll('[data-line]').length, w.DCSettings.LINES.length);
     doc.querySelector('[data-pref="theme"]').value = 'custom';
@@ -383,7 +382,9 @@ async function until(test, message) {
   } finally {
     dom.window.close();
   }
-})().catch((err) => {
-  console.error(err);
-  process.exitCode = 1;
-});
+})()
+  .then(() => process.exit(0)) // timers of the closed page must not outlive the checks
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });

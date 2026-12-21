@@ -15,7 +15,7 @@ const ctx = {
   DataView,
 };
 vm.createContext(ctx);
-for (const name of ['core', 'project', 'formats', 'rhythm'])
+for (const name of ['core', 'project', 'formats', 'rhythm', 'charting'])
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + name + '.js'), 'utf8'), ctx);
 const C = ctx.DCCore,
   F = ctx.DCFormats,
@@ -95,7 +95,7 @@ assert.equal(old.song.title, 'New');
 P.activate(old, old.songs[0].id);
 assert.equal(old.song.title, 'Edited Old');
 assert.equal(P.normalize(old).songs.length, 2);
-assert.equal(P.timestamp(new Date('2026-10-30T09:02:23Z')), '202610300223');
+assert.equal(P.timestamp(new Date('2026-10-30T09:02:23Z')), '20261030170223');
 const pack = F.txtPack({ title: '测试歌曲', artist: 'Test' }, [base], { merge: true });
 assert(pack.files.some((f) => f.name === '测试歌曲-13.txt'));
 assert(pack.files.some((f) => f.name === '测试歌曲-13-sv.txt'));
@@ -309,11 +309,19 @@ assert.equal(index.summary(100).count, 4, 'fake notes excluded from Combo');
       { name: 'song.wav', data: wav(hz) },
     ];
     fs.writeFileSync(
-      '/workspace/scratch/' + (hz === 220 ? 'dc-v3-test-a.zip' : 'dc-v3-test-b.mcz'),
+      require('node:path').join(process.env.DC_TEST_OUTPUT || require('node:os').tmpdir(), '') +
+        '/' +
+        (hz === 220 ? 'dc-v3-test-a.zip' : 'dc-v3-test-b.mcz'),
       Buffer.from(await C.zipStore(files).arrayBuffer()),
     );
   }
-  fs.writeFileSync('/workspace/scratch/dc-v3-test-txtpack.zip', Buffer.from(await zip.arrayBuffer()));
+  fs.writeFileSync(
+    require('node:path').join(
+      process.env.DC_TEST_OUTPUT || require('node:os').tmpdir(),
+      'dc-v3-test-txtpack.zip',
+    ),
+    Buffer.from(await zip.arrayBuffer()),
+  );
 })().catch((e) => {
   console.error(e);
   process.exitCode = 1;

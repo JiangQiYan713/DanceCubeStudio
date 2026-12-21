@@ -15,6 +15,7 @@ for (const file of [
   'account-core',
   'show',
   'show-editor',
+  'preview-shared',
   'show-preview',
 ])
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + file + '.js'), 'utf8'), ctx);

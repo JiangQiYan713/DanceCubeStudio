@@ -23,8 +23,8 @@ for (const f of ['core', 'settings-core', 'project', 'formats', 'account-core', 
   vm.runInContext(read(f), x);
 x.A = x.DCAccountCore;
 const resource = read('account')
-  .match(/async function fetchResource\([\s\S]*?\nasync function resources/)[0]
-  .replace(/\nasync function resources$/, '');
+  .match(/async function fetchResource\([\s\S]*?\n\s*async function resources/)[0]
+  .replace(/\n\s*async function resources$/, '');
 vm.runInContext(resource, x);
 (async () => {
   const base = 'https://dance-user-file.oss-cn-shanghai.aliyuncs.com/fixture/',

@@ -184,7 +184,10 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
     d.querySelector('[data-theme-hex=accent]').value = 'invalid';
     form.querySelector('button[type=submit]').click();
     await until(() => d.getElementById('webSettingsStatus').textContent.includes('色号无效'));
-    assert(d.getElementById('customThemeColors').open);
+    assert(
+      !d.getElementById('customThemeColors').closest('[data-settings-page]').hidden,
+      'the page with the error is shown',
+    );
     assert.equal(d.activeElement.dataset.themeHex, 'accent');
     d.querySelector('[data-theme-hex=accent]').value = '';
     for (const [key, v] of Object.entries({ sidebar: 42, topbar: 0, editor: 65, preview: 85 }))
@@ -219,7 +222,9 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
   } finally {
     dom.window.close();
   }
-})().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+})()
+  .then(() => process.exit(0)) // timers of the closed page must not outlive the checks
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
