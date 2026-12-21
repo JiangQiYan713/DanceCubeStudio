@@ -33,6 +33,8 @@ class GitHubSource {
     static final String BRANCH = "main";
     static final String AGENT = "DanceCubeStudio-Android";
     private static final int CONNECT_MS = 8000, READ_MS = 20000;
+    /** Marks the VERSION file of the repository root in a list; it cannot clash with a file of the site. */
+    private static final String VERSION = "/VERSION";
     private static final Pattern COMMIT = Pattern.compile("[0-9a-f]{40}");
 
     /** {ref} and {path} are filled in. The order is only the starting order: see {@link #ranked()}. */
@@ -137,7 +139,6 @@ class GitHubSource {
 
     Listing listing() throws IOException {
         String ref = resolve();
-        String version = version(ref);
         List<Entry> files;
         try {
             files = official(ref);
@@ -148,7 +149,25 @@ class GitHubSource {
                 throw new IOException("无法取得文件清单：" + first.getMessage() + "；" + second.getMessage());
             }
         }
-        return new Listing(ref, version, files);
+        // Nodes cache a branch for hours, each on its own. The version must belong to this very list,
+        // or old files could be recorded as the new version.
+        Entry version = null;
+        for (Entry entry : files) if (entry.path.equals(VERSION)) version = entry;
+        if (version == null) throw new IOException("仓库根目录没有 VERSION");
+        files.remove(version);
+        return new Listing(ref, verifiedVersion(ref, version), files);
+    }
+
+    private String verifiedVersion(String ref, Entry entry) throws IOException {
+        File file = File.createTempFile("dancecube-version-", null);
+        try {
+            fetch(ref, entry, file);
+            String value = VersionPolicy.clean(new String(readAll(new FileInputStream(file), 200), "UTF-8"));
+            if (value == null) throw new IOException("VERSION 内容无效");
+            return value;
+        } finally {
+            file.delete();
+        }
     }
 
     private List<Entry> official(String ref) throws Exception {
@@ -178,6 +197,7 @@ class GitHubSource {
 
     /** Keeps the website only. The installers offered for download are not part of the app. */
     private static void add(List<Entry> files, String path, long size, String algorithm, String hash) {
+        if (path.equals("VERSION")) files.add(new Entry(VERSION, size, algorithm, hash));
         if (path.startsWith("dist/") && !path.startsWith("dist/downloads/") && !path.contains(".."))
             files.add(new Entry(path.substring(5), size, algorithm, hash));
     }
@@ -190,7 +210,8 @@ class GitHubSource {
                 if (Thread.currentThread().isInterrupted()) throw new IOException("已取消");
                 long started = System.currentTimeMillis();
                 try {
-                    save(open(address(node, ref, "dist/" + entry.path), null), target, entry.size);
+                    String path = entry.path.equals(VERSION) ? "VERSION" : "dist/" + entry.path;
+                    save(open(address(node, ref, path), null), target, entry.size);
                     if (!matches(target, entry)) throw new IOException("校验不一致 · " + host(node));
                     score.put(node, System.currentTimeMillis() - started);
                     return;

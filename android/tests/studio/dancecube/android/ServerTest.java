@@ -60,7 +60,7 @@ public class ServerTest {
     private static final class Net extends GitHubSource {
         final Map<String, byte[]> files = new TreeMap<>();
         final List<String> requests = new ArrayList<>();
-        String down = "", corrupt = "";
+        String down = "", corrupt = "", stale = "";
 
         void put(String path, String text) {
             files.put(path, text.getBytes(StandardCharsets.UTF_8));
@@ -104,6 +104,8 @@ public class ServerTest {
             } catch (Exception e) {
                 throw new IOException(e);
             }
+            // A node that still has yesterday's VERSION.
+            if (stale.contains(host) && url.endsWith("/VERSION")) body = "1.0.0".getBytes("US-ASCII");
             if (corrupt.contains(host)) {
                 body = body.clone();
                 body[0] ^= 1;
@@ -151,6 +153,12 @@ public class ServerTest {
             net.put("dist/app.js", "three");
             installer.update(message -> {});
             check(text(site, "app.js").equals("three"), "works through acceleration nodes");
+
+            net.down = "";
+            net.stale = "raw.githubusercontent.com cdn.jsdelivr.net";
+            installer.update(message -> {});
+            check("6.4.0".equals(installer.installedVersion()), "outdated VERSION of a node is not recorded");
+            net.stale = "";
 
             // A node that alters files is noticed and passed over.
             net.down = "";
