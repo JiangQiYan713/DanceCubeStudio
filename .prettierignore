@@ -1,0 +1,9 @@
+node_modules
+release
+dist/assets
+dist/downloads
+reference-assets
+android
+*.md
+*.MD
+tests/fixtures
