@@ -180,11 +180,16 @@ for (const name of [
   'project',
   'formats',
   'account-core',
+  'account-store',
   'account-profile',
   'account-resources',
   'show',
   'account-people',
   'online-package',
+  'account-records',
+  'account-login',
+  'account-scan',
+  'account-page',
   'account',
 ])
   w.eval(fs.readFileSync(path.join(__dirname, '../dist/' + name + '.js'), 'utf8'));
@@ -193,11 +198,9 @@ const e = (s) =>
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
-new w.DCAccountCore.Vault(w.localStorage).save({
-  access_token: 'fixture-only-not-a-real-account',
-  expires_in: 3600,
-  user_id: 1,
-});
+const store = new w.DCAccountStore.Accounts(w.localStorage);
+for (const id of [2, 1])
+  store.save({ access_token: 'fixture-only-not-a-real-account-' + id, expires_in: 3600, userId: String(id) });
 w.DCAccount.init({
   esc: e,
   header: (title) => '<h3>' + e(title) + '</h3>',
@@ -231,36 +234,48 @@ async function until(test, message) {
 const clickTab = (id) => doc.querySelector('[data-account-tab="' + id + '"]').click(),
   submit = () =>
     doc.getElementById('shopForm').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+/* The user button lists the accounts; choosing the current one opens its page. */
+const openPage = () => {
+  w.DCAccount.open();
+  doc.querySelector('.account-picker-row.active [data-account-open]').click();
+};
 (async () => {
   try {
     w.DCAccount.open();
+    assert.equal(doc.querySelectorAll('[data-account-open]').length, 2);
+    assert(doc.getElementById('accountAdd'));
+    assert(!calls.length, 'listing the accounts reads nothing');
+    doc.querySelector('.account-picker-row.active [data-account-open]').click();
     await until(() => doc.querySelector('.power-chart'), 'profile and history');
     assert(!doc.querySelector('[data-account-tab="preferences"]'));
-    assert.equal(doc.querySelector('[data-account-tab="overview"]').textContent, '资料与设置');
+    assert.equal(doc.querySelector('[data-account-tab="overview"]').textContent.trim(), '概览');
     assert(doc.querySelector('.portrait-frame').src.endsWith('frame.gif'));
     assert(doc.querySelector('.portrait-title').src.endsWith('title.gif'));
     assert(!doc.getElementById('officialMetrics').textContent.includes('等级'));
     assert(!doc.getElementById('officialMetrics').textContent.includes('机台流速'));
     assert(doc.getElementById('officialMetrics').textContent.includes('12.34%'));
-    assert(doc.getElementById('profileCity'));
+    assert(doc.querySelector('.profile-overview #officialMetrics'));
+    assert(doc.querySelector('.profile-overview>#honourGroups'));
+    assert(doc.getElementById('honourGroups').textContent.includes('天梯'));
+    assert(doc.getElementById('honourGroups').textContent.includes('全民星'));
+    clickTab('info');
+    await until(() => doc.getElementById('profileCity'), 'personal info');
     assert.equal(
       doc.getElementById('personalInfoForm').querySelector('input[readonly]').value,
       '138****0000',
     );
-    assert(doc.getElementById('honourGroups').textContent.includes('天梯'));
-    assert(doc.getElementById('honourGroups').textContent.includes('全民星'));
     assert(
       calls.every((x) => x.method === 'GET'),
       'opening settings must not write an account',
     );
+    clickTab('machine');
+    await until(() => doc.querySelector('#machineGroups input[type=number]'), 'machine settings');
     assert(
       [...doc.querySelectorAll('#machineGroups input[type=number]')].every(
         (el) => !el.hasAttribute('min') && !el.hasAttribute('max'),
       ),
       'account numeric fields have no web min/max',
     );
-    assert(doc.querySelector('.profile-summary #officialMetrics'));
-    assert(doc.querySelector('.profile-overview>#honourGroups'));
     clickTab('shop');
     await until(() => doc.querySelector('[data-music-detail]'), 'shop');
     assert(doc.getElementById('shopName'));
@@ -297,7 +312,7 @@ const clickTab = (id) => doc.querySelector('[data-account-tab="' + id + '"]').cl
     assert(notices.some((s) => s.includes('媒体缺失')));
     const classicFiles = await w.DCCore.unzip(await loaded[0].blob.arrayBuffer());
     assert(classicFiles.some((x) => x.name.endsWith('.mc')));
-    w.DCAccount.open();
+    openPage();
     clickTab('shop');
     await until(() => doc.getElementById('shopSongId'), 'reopen shop');
     doc.getElementById('shopSongId').value = '3708';
@@ -311,7 +326,7 @@ const clickTab = (id) => doc.querySelector('[data-account-tab="' + id + '"]').cl
     await until(() => loaded.length === 2, 'show package load');
     const showFiles = await w.DCCore.unzip(await loaded[1].blob.arrayBuffer());
     assert(showFiles.some((x) => x.name === 'dc-show.json'));
-    w.DCAccount.open();
+    openPage();
     clickTab('resources');
     await until(
       () => doc.getElementById('resourceProgress')?.textContent.includes('分类加载完成'),
@@ -379,10 +394,9 @@ const clickTab = (id) => doc.querySelector('[data-account-tab="' + id + '"]').cl
     clickTab('published');
     await until(() => doc.getElementById('dataMusicCards'), 'published list');
     assert(doc.getElementById('dataMusicCards').classList.contains('compact-song-cards'));
-    assert(doc.getElementById('modal').classList.contains('account-modal'));
     clickTab('people');
     await until(() => doc.getElementById('peopleForm'), 'public search');
-    const beforeVault = w.localStorage.getItem(w.DCAccountCore.KEY),
+    const beforeVault = w.localStorage.getItem(w.DCAccountStore.KEY),
       rankCount = calls.filter((c) => c.url.pathname.endsWith('/GetMyRankNew')).length;
     doc.getElementById('peopleQuery').value = 'Club Night 日本語';
     doc
@@ -400,7 +414,7 @@ const clickTab = (id) => doc.querySelector('[data-account-tab="' + id + '"]').cl
     assert(!doc.getElementById('publicScores'));
     assert.equal(calls.filter((c) => c.url.pathname.endsWith('/GetMyRankNew')).length, rankCount);
     assert.equal(
-      w.localStorage.getItem(w.DCAccountCore.KEY),
+      w.localStorage.getItem(w.DCAccountStore.KEY),
       beforeVault,
       'public preview never rewrites own login identity',
     );
@@ -417,7 +431,7 @@ const clickTab = (id) => doc.querySelector('[data-account-tab="' + id + '"]').cl
         (c) => c.url.pathname.endsWith('/GetMyRankNew') && c.url.searchParams.get('userId') === '98',
       ),
     );
-    assert.equal(w.localStorage.getItem(w.DCAccountCore.KEY), beforeVault);
+    assert.equal(w.localStorage.getItem(w.DCAccountStore.KEY), beforeVault);
     doc.getElementById('peopleType').value = 'team';
     doc.getElementById('peopleMode').value = 'id';
     doc.getElementById('peopleQuery').value = '12';
@@ -432,6 +446,24 @@ const clickTab = (id) => doc.querySelector('[data-account-tab="' + id + '"]').cl
       calls.every((c) => c.method === 'GET'),
       'all search/preview/bag/filter flows are read only',
     );
+    // Switching accounts: another token, own cache, nothing of the previous person left on the page.
+    const before = calls.length;
+    doc.getElementById('accountSwitch').click();
+    doc.querySelector('.account-picker-row:not(.active) [data-account-open]').click();
+    await until(() => calls.length > before, 'the other account loads');
+    assert(!doc.getElementById('publicMembers'));
+    assert(
+      calls
+        .slice(before)
+        .filter((c) => c.url.hostname === 'dancedemo.shenghuayule.com')
+        .every((c) => c.headers.Authorization.endsWith('-account-2')),
+      'only the chosen account is used',
+    );
+    await until(
+      () => w.DCAccount.back() !== undefined && !doc.documentElement.classList.contains('account-open'),
+      'back',
+    );
+    assert.equal(w.DCAccount.back(), false);
     const apiCalls = calls.filter((c) => c.url.hostname === 'dancedemo.shenghuayule.com');
     for (let i = 1; i < apiCalls.length; i++)
       assert(apiCalls[i].at - apiCalls[i - 1].at >= 350, 'API start spacing');

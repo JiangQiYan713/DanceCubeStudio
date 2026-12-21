@@ -26,19 +26,23 @@ function releaseAndroidLayout() {
 const SLOTS = {
   labTools: { pc: 'labs-heading', tablet: 'labs-rail', phone: 'labs-page' },
   menuList: { pc: 'menu-top', tablet: 'menu-rail', phone: 'menu-page' },
-  accountBtn: { pc: 'account-top', tablet: 'account-rail', phone: 'account-page' },
+  accountBtn: { pc: 'account-top', tablet: 'account-rail', phone: 'account-left' },
+  crumbBtn: { pc: 'crumb-heading', tablet: 'crumb-top', phone: 'crumb-top' },
   transport: { pc: 'transport-preview', tablet: 'transport-dock', phone: 'transport-dock' },
 };
-/* "library" and "tools" are phone pages laid over the workspace; they are never saved. */
-let phonePage = null;
+/* The phone shows one page at a time: songs → editor (with the preview above it), or tools. It starts
+   at the songs, because a chart is reached by choosing a song and then a difficulty. */
+let phonePage = 'library';
+/* The editor page either splits between preview and editor, or shows the preview alone. */
+const phonePanel = () => (settings().mobilePanel === 'preview' ? 'preview' : 'both');
 function applyDeviceLayout() {
   const device = deviceKind(),
     html = document.documentElement;
   if (html.dataset.device !== device) html.classList.remove('show-library');
   html.dataset.device = device;
-  html.dataset.mobilePanel = settings().mobilePanel || 'editor';
+  html.dataset.mobilePanel = phonePanel();
   html.dataset.orientation = innerWidth < innerHeight ? 'portrait' : 'landscape';
-  if (device === 'phone' && phonePage) html.dataset.page = phonePage;
+  if (device === 'phone') html.dataset.page = phonePage;
   else delete html.dataset.page;
   for (const [id, places] of Object.entries(SLOTS)) {
     const slot = document.querySelector(`[data-slot="${places[device]}"]`);
@@ -46,9 +50,6 @@ function applyDeviceLayout() {
   }
   const keyboard = !touchDevice() || device === 'pc' || settings().mobileShortcuts;
   $('shortcutHint').hidden = !keyboard;
-  $$('[data-mobile-tab]').forEach((b) =>
-    b.classList.toggle('active', !phonePage && b.dataset.mobileTab === html.dataset.mobilePanel),
-  );
   $$('[data-page-tab]').forEach((b) => b.classList.toggle('active', b.dataset.pageTab === phonePage));
   $('railLibraryBtn').classList.toggle('active', html.classList.contains('show-library'));
   document.removeEventListener('keydown', keyboardHandler);
@@ -56,23 +57,70 @@ function applyDeviceLayout() {
   fitLiveStage();
   drawDirty = true;
 }
-$$('[data-mobile-tab]').forEach(
-  (b) =>
-    (b.onclick = () => {
-      phonePage = null;
-      settings().mobilePanel = b.dataset.mobileTab;
-      applyDeviceLayout();
-      drawTimeline();
-      save();
-    }),
-);
-$$('[data-page-tab]').forEach(
-  (b) =>
-    (b.onclick = () => {
-      phonePage = phonePage === b.dataset.pageTab ? null : b.dataset.pageTab;
-      applyDeviceLayout();
-    }),
-);
+function showPhonePage(name) {
+  phonePage = name;
+  applyDeviceLayout();
+  drawTimeline();
+}
+$$('[data-page-tab]').forEach((b) => (b.onclick = () => showPhonePage(b.dataset.pageTab)));
+/* From the song library to the editor, and back. */
+function openWorkspace() {
+  document.documentElement.classList.remove('show-library');
+  if (settings().mobilePanel === 'preview') settings().mobilePanel = 'both';
+  showPhonePage('editor');
+}
+function openLibrary() {
+  const html = document.documentElement;
+  if (html.dataset.device === 'pc') $('mobileLibraryBtn').click();
+  else {
+    if (html.dataset.device === 'tablet') html.classList.toggle('show-library');
+    showPhonePage('library');
+  }
+}
+function setPhonePanel(panel) {
+  settings().mobilePanel = panel;
+  applyDeviceLayout();
+  drawTimeline();
+  save();
+}
+$('bigPreviewBtn').onclick = () => setPhonePanel('preview');
+$('backToEditBtn').onclick = () => setPhonePanel('both');
+$('editMoreBtn').onclick = () => {
+  const open = document.documentElement.classList.toggle('edit-more');
+  $('editMoreBtn').setAttribute('aria-expanded', String(open));
+};
+/* Dragging the bar between preview and editor sets how much height the preview gets. */
+const PREVIEW_SHARE = 'dc-studio-preview-share';
+function setPreviewShare(value) {
+  const share = Math.max(0.18, Math.min(0.66, Number(value) || 0.42));
+  document.documentElement.style.setProperty('--preview-share', (share * 100).toFixed(1) + '%');
+  return share;
+}
+try {
+  setPreviewShare(localStorage.getItem(PREVIEW_SHARE));
+} catch (e) {
+  setPreviewShare(0);
+}
+$('splitHandle').addEventListener('pointerdown', (e) => {
+  const handle = $('splitHandle'),
+    area = document.querySelector('.workspace').getBoundingClientRect(),
+    offset = e.clientY - $('editStrip').getBoundingClientRect().top;
+  let share = 0;
+  e.preventDefault();
+  handle.setPointerCapture(e.pointerId);
+  const move = (event) => {
+      share = setPreviewShare((event.clientY - offset - area.top) / area.height);
+    },
+    end = () => {
+      handle.removeEventListener('pointermove', move);
+      for (const type of ['pointerup', 'pointercancel']) handle.removeEventListener(type, end);
+      try {
+        if (share) localStorage.setItem(PREVIEW_SHARE, String(share));
+      } catch (error) {}
+    };
+  handle.addEventListener('pointermove', move);
+  for (const type of ['pointerup', 'pointercancel']) handle.addEventListener(type, end);
+});
 const LIBRARY_HIDDEN = 'dc-studio-library-hidden';
 try {
   document.documentElement.classList.toggle('hide-library', localStorage.getItem(LIBRARY_HIDDEN) === '1');
@@ -90,7 +138,11 @@ $('railLibraryBtn').onclick = () => {
 /* A tap beside the open tablet drawer, or outside the desktop menu, closes it. */
 document.addEventListener('pointerdown', (e) => {
   const html = document.documentElement;
-  if (html.classList.contains('show-library') && e.target.closest('.main,.topbar')) {
+  if (
+    html.classList.contains('show-library') &&
+    e.target.closest('.main,.topbar') &&
+    !e.target.closest('#crumbBtn')
+  ) {
     html.classList.remove('show-library');
     applyDeviceLayout();
   }
@@ -110,3 +162,22 @@ if (typeof ResizeObserver !== 'undefined') {
     }
   }).observe($('gridWrap'));
 }
+/* The Android back key: closes the topmost layer. True when there was something to close. */
+window.DCBack = () => {
+  const html = document.documentElement;
+  if ($('modal').open) {
+    if (!deletionBusy) $('modal').close();
+    return true;
+  }
+  if (DCAccount.back()) return true;
+  if (window.DCPlayLab?.active()) return false;
+  if (html.classList.contains('show-library')) {
+    html.classList.remove('show-library');
+    applyDeviceLayout();
+    return true;
+  }
+  if (html.dataset.device !== 'phone' || phonePage === 'library') return false;
+  if (phonePage === 'editor' && phonePanel() === 'preview') setPhonePanel('both');
+  else showPhonePage('library');
+  return true;
+};

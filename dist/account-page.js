@@ -1,0 +1,168 @@
+/* The account page: a full page over the workspace with its own navigation, plus the account
+   picker that opens from the user button. Contents of a section are drawn by account.js. */
+'use strict';
+(function (root) {
+  const $ = (id) => document.getElementById(id);
+  const SECTIONS = [
+    [
+      '我的',
+      [
+        ['overview', '概览', 'home'],
+        ['scores', '成绩', 'chart'],
+        ['team', '战队', 'team'],
+        ['people', '玩家 / 战队搜索', 'search'],
+      ],
+    ],
+    [
+      '自制谱',
+      [
+        ['bag', '自制谱背包', 'bag'],
+        ['shop', '自制谱商店', 'shop'],
+        ['favorites', '收藏', 'heart'],
+        ['published', '我的发布', 'upload'],
+        ['orders', '订单', 'receipt'],
+      ],
+    ],
+    [
+      '装扮与设置',
+      [
+        ['resources', '道具 / 装扮', 'skin'],
+        ['machine', '机台设置', 'settings'],
+        ['info', '个人信息', 'user'],
+      ],
+    ],
+  ];
+  const labels = Object.fromEntries(
+    SECTIONS.flatMap(([, items]) => items.map(([key, label]) => [key, label])),
+  );
+  const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"></use></svg>`,
+    until = (time) =>
+      new Date(time).toLocaleString('zh-CN', {
+        timeZone: 'Asia/Shanghai',
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+
+  /* h: { esc, accounts(), portrait(), onSection(key), onScan(), onLogin(), onSwitch(key), onRemove(key),
+          onClose(), legal() } */
+  function create(h) {
+    const e = h.esc;
+    let view = '';
+    const isOpen = () => !!$('accountPage') && !$('accountPage').hidden;
+    const face = (user, size = '') =>
+      `<span class="account-face ${size}">${user?.avatar ? `<img src="${e(user.avatar)}" alt="" referrerpolicy="no-referrer">` : icon('user')}</span>`;
+
+    function build() {
+      const page = document.createElement('section');
+      page.id = 'accountPage';
+      page.className = 'account-page';
+      page.setAttribute('aria-label', '舞立方账号');
+      page.innerHTML = `<header class="account-bar"><button id="accountBack" class="icon-button" aria-label="返回">${icon('back')}</button><h2 id="accountTitle"></h2><button id="accountSwitch" class="account-switch" aria-haspopup="dialog" title="切换账号"></button></header><div class="account-frame"><aside class="account-side"><div id="accountHero" class="account-hero"></div><button id="accountScan" class="primary account-scan-button">${icon('scan')}<span>扫码登录机台</span></button><nav class="account-tabs" aria-label="账号功能">${SECTIONS.map(
+        ([title, items]) =>
+          `<div class="account-tab-group"><h3>${title}</h3><div>${items.map(([key, label, name]) => `<button data-account-tab="${key}">${icon(name)}<span>${label}</span></button>`).join('')}</div></div>`,
+      ).join(
+        '',
+      )}</nav><button id="accountLogout" class="danger-text">退出此账号</button></aside><div class="account-content"><p id="accountMessage" class="account-message" role="status"></p><div id="accountLoading" class="account-loading" hidden><label id="accountLoadingText"></label><progress id="accountLoadProgress" max="1" value="0"></progress></div><div id="accountBody"></div><p class="account-footnote">第三方玩家工具，直接连接官方服务。只有点击保存、装备、机台显示或扫码登录才会提交操作；歌曲与编辑内容始终留在本机。<button id="accountLegal" class="text-button">法律与数据说明 ↗</button></p></div></div>`;
+      document.body.append(page);
+      $('accountBack').onclick = back;
+      $('accountSwitch').onclick = openPicker;
+      $('accountScan').onclick = h.onScan;
+      $('accountLegal').onclick = h.legal;
+      $('accountLogout').onclick = () => h.onRemove(h.accounts().find((a) => a.active)?.key);
+      page.querySelectorAll('[data-account-tab]').forEach((b) => {
+        b.onclick = () => h.onSection(b.dataset.accountTab);
+      });
+      return page;
+    }
+    /* view: a section key, 'login' or 'scan' */
+    function show(next) {
+      const page = $('accountPage') || build(),
+        moved = view !== next || page.hidden;
+      view = next;
+      page.hidden = false;
+      document.documentElement.classList.add('account-open');
+      page.dataset.view = next === 'overview' ? 'home' : ['login', 'scan'].includes(next) ? next : 'section';
+      refresh();
+      if (moved) for (const el of [page, page.querySelector('.account-content')]) el.scrollTop = 0;
+    }
+    /* Everything outside the section body: name, avatar, active entry. */
+    function refresh() {
+      if (!$('accountPage')) return;
+      const account = h.accounts().find((a) => a.active),
+        user = account?.user;
+      $('accountTitle').textContent =
+        view === 'login' ? '登录舞立方账号' : view === 'scan' ? '扫码登录机台' : labels[view] || '';
+      $('accountSwitch').innerHTML = `${face(user)}<span>${e(user?.name || '选择账号')}</span><i>⌄</i>`;
+      $('accountHero').innerHTML = user
+        ? `${h.portrait() || face(user, 'large')}<div><b>${e(user.name)}</b><small>ID ${e(user.id || '待读取')}</small><small>${account.expired ? '登录已过期' : '登录有效至 ' + until(account.expiresAt)}</small></div>`
+        : `${face(null, 'large')}<div><b>游客</b><small>登录后可使用背包、成绩与机台功能</small></div>`;
+      $('accountLogout').hidden = !user;
+      $('accountPage')
+        .querySelectorAll('[data-account-tab]')
+        .forEach((b) => b.classList.toggle('active', b.dataset.accountTab === view));
+    }
+    function hide() {
+      closePicker();
+      if (!isOpen()) return;
+      $('accountPage').hidden = true;
+      document.documentElement.classList.remove('account-open');
+      $('accountBody').replaceChildren();
+      h.onClose();
+    }
+    /* One step back: section → overview → workspace. Desktop and tablet keep the navigation in view,
+       so there the first step already leaves. Returns false when nothing was open. */
+    function back() {
+      if ($('accountPicker')) {
+        closePicker();
+        return true;
+      }
+      if (!isOpen()) return false;
+      const phone = document.documentElement.dataset.device === 'phone',
+        usable = h.accounts().some((a) => a.active && !a.expired);
+      if (view === 'scan' || (phone && view !== 'overview' && usable)) h.onSection('overview');
+      else hide();
+      return true;
+    }
+    function openPicker() {
+      closePicker();
+      const layer = document.createElement('div'),
+        rows = h.accounts();
+      layer.id = 'accountPicker';
+      layer.className = 'account-picker';
+      layer.innerHTML = `<div class="account-picker-panel" role="dialog" aria-label="选择账号"><h3>账号 <small>${rows.length ? rows.length + ' 个已保存' : ''}</small></h3><div class="account-picker-list">${rows.map((a) => `<div class="account-picker-row ${a.active ? 'active' : ''}"><button data-account-open="${e(a.key)}">${face(a.user)}<span><b>${e(a.user.name)}</b><small>${a.user.id ? 'ID ' + e(a.user.id) + ' · ' : ''}${a.expired ? '需要重新登录' : '有效至 ' + until(a.expiresAt)}</small></span>${a.active ? icon('check') : ''}</button><button class="account-remove" data-account-remove="${e(a.key)}" aria-label="移除 ${e(a.user.name)}" title="从本机移除">×</button></div>`).join('')}</div><button id="accountAdd" class="account-add">${icon('plus')}<span>登录另一个账号</span></button><p class="field-hint">每个账号的背包、成绩与设置各自独立，互不影响。登录信息只保存在本机。</p></div>`;
+      document.body.append(layer);
+      layer.onclick = (event) => {
+        if (event.target === layer) closePicker();
+      };
+      $('accountAdd').onclick = () => {
+        closePicker();
+        h.onLogin();
+      };
+      layer.querySelectorAll('[data-account-open]').forEach((b) => {
+        b.onclick = () => {
+          closePicker();
+          h.onSwitch(b.dataset.accountOpen);
+        };
+      });
+      layer.querySelectorAll('[data-account-remove]').forEach((b) => {
+        b.onclick = () => {
+          h.onRemove(b.dataset.accountRemove);
+          if (h.accounts().length) openPicker();
+          else closePicker();
+        };
+      });
+      layer.querySelector('button').focus();
+    }
+    function closePicker() {
+      $('accountPicker')?.remove();
+    }
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || $('modal')?.open || document.fullscreenElement) return;
+      if (back()) event.preventDefault();
+    });
+    return { show, refresh, hide, back, openPicker, isOpen, view: () => view };
+  }
+  root.DCAccountPage = { create, labels, SECTIONS };
+})(typeof window === 'undefined' ? globalThis : window);

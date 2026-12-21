@@ -33,10 +33,32 @@ html[data-device='pc'] .workspace-heading {
   gap: 16px;
   flex: none;
 }
-html[data-device='pc'] h1 {
-  font-size: 17px;
-  letter-spacing: 0;
-  white-space: nowrap;
+html[data-device='pc'] .workspace-heading > .pill {
+  margin-right: auto;
+}
+html[data-device='pc'] .crumb {
+  font-size: 16px;
+  font-weight: 650;
+}
+html[data-device='pc'] .library-songs #songLibrary {
+  max-height: 34vh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+html[data-device='pc'] .library-detail {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+/* The tools below name the panel; undo and redo need the room. */
+html[data-device='pc'] .edit-strip h2 {
+  display: none;
+}
+html[data-device='pc'] #redoBtn {
+  margin-right: auto;
+}
+html[data-device='pc'] #startEditBtn {
+  display: none;
 }
 html[data-device='pc'] .lab-action {
   background: var(--panel2);
@@ -110,7 +132,8 @@ html[data-device='pc'] .more-menu .menu-list {
   html[data-device='pc'] .menu-list button span {
     display: inline;
   }
-  html[data-device='pc'] .workspace-heading h1 {
+  html[data-device='pc'] .workspace-heading > .pill,
+  html[data-device='pc'] .edit-strip .history-button span {
     display: none;
   }
   html[data-device='pc'] .workspace {

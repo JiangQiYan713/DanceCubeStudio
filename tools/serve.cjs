@@ -1,10 +1,16 @@
 'use strict';
-/* Local web server for development:  node tools/serve.cjs [port]   → http://localhost:8964/ */
+/* Local web server for development:
+     node tools/serve.cjs [port]              http://localhost:8964/
+     node tools/serve.cjs --fakeuser [port]   http://localhost:8965/ with made-up accounts, see dev/fakeuser
+   The two use different ports, so made-up accounts never mix with real ones in the browser's storage. */
 const fs = require('node:fs'),
   http = require('node:http'),
   path = require('node:path');
 const root = path.resolve(__dirname, '../dist'),
-  port = Number(process.argv[2]) || 8964,
+  args = process.argv.slice(2),
+  fakeUser = args.includes('--fakeuser'),
+  port = Number(args.find((a) => /^\d+$/.test(a))) || (fakeUser ? 8965 : 8964),
+  fakeScript = path.resolve(__dirname, '../dev/fakeuser/fakeuser.js'),
   types = {
     '.html': 'text/html; charset=utf-8',
     '.js': 'text/javascript; charset=utf-8',
@@ -25,7 +31,21 @@ http
     } catch {
       return response.writeHead(400).end();
     }
-    const stat = file.startsWith(root + path.sep) && fs.statSync(file, { throwIfNoEntry: false });
+    if (fakeUser && file === path.join(root, 'index.html')) {
+      const page = fs
+        .readFileSync(file, 'utf8')
+        .replace(
+          /(<script src="account-core\.js[^>]*><\/script>)/,
+          '$1<script src="__fakeuser.js"></script>',
+        );
+      return response
+        .writeHead(200, { 'Content-Type': types['.html'], 'Cache-Control': 'no-cache' })
+        .end(page);
+    }
+    if (fakeUser && file === path.join(root, '__fakeuser.js')) file = fakeScript;
+    const stat =
+      (file.startsWith(root + path.sep) || (fakeUser && file === fakeScript)) &&
+      fs.statSync(file, { throwIfNoEntry: false });
     if (!stat || !stat.isFile()) return response.writeHead(404).end('Not found');
     const headers = {
         'Content-Type': types[path.extname(file).toLowerCase()] || 'application/octet-stream',
@@ -46,4 +66,6 @@ http
     if (request.method === 'HEAD' || !stat.size) response.end();
     else fs.createReadStream(file, { start, end }).pipe(response);
   })
-  .listen(port, '127.0.0.1', () => console.log(`DanceCube Studio: http://localhost:${port}/`));
+  .listen(port, '127.0.0.1', () =>
+    console.log(`DanceCube Studio${fakeUser ? '（假用户模式）' : ''}: http://localhost:${port}/`),
+  );

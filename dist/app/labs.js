@@ -56,6 +56,7 @@ DCAccount.init({
   previewCursor: (record) => DCWebSettings.previewCursor(record),
   canEdit: () => ready && mutationAllowed(),
   download,
+  onLoaded: () => showPhonePage('library'),
   loadPackage: (blob, name) => handleImports([new File([blob], name, { type: 'application/zip' })]),
 });
 /* REC Lab imports a new difficulty atomically; never edits the source charts. */

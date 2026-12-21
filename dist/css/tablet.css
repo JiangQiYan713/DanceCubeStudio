@@ -73,7 +73,11 @@ html[data-device='tablet'] .sidebar {
   left: var(--rail-width);
   top: var(--topbar-height);
   bottom: 0;
-  width: 350px;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  width: min(620px, calc(100vw - var(--rail-width) - 40px));
+  padding: 0;
+  overflow: hidden;
   background: var(--panel);
   border-right: 1px solid var(--border);
   box-shadow: 12px 0 40px #0006;
@@ -86,6 +90,24 @@ html[data-device='tablet'] .sidebar {
 html[data-device='tablet'].show-library .sidebar {
   transform: none;
   visibility: visible;
+}
+html[data-device='tablet'] .library-songs,
+html[data-device='tablet'] .library-detail {
+  min-height: 0;
+  padding: 14px 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+html[data-device='tablet'] .library-songs {
+  background: var(--panel2);
+  border-right: 1px solid var(--border);
+}
+html[data-device='tablet'] .library-add {
+  flex-direction: column;
+}
+html[data-device='tablet'] .edit-strip button,
+html[data-device='tablet'] .snap-field select {
+  min-height: 40px;
 }
 html[data-device='tablet'] .main {
   display: flex;

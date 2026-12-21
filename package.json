@@ -1,10 +1,11 @@
 {
   "name": "dancecube-studio",
   "private": true,
-  "version": "6.2.0",
+  "version": "6.3.0",
   "description": "DanceCube Studio development tools. The website itself in dist/ needs no build step.",
   "scripts": {
     "start": "node tools/serve.cjs",
+    "start:fakeuser": "node tools/serve.cjs --fakeuser",
     "test": "node tests/run.cjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

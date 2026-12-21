@@ -6,7 +6,7 @@ for (const id of ['title', 'artist'])
     session.song[id] = e.target.value;
     activeSong().song = session.song;
     updateSongTitles();
-    for (const key of ['songHeading', 'stageTitle', 'waveTitle'])
+    for (const key of ['songHeading', 'stageTitle', 'waveTitle', 'crumbSong'])
       if (id === 'title') $(key).textContent = e.target.value;
     if (id === 'artist') $('artistHeading').textContent = e.target.value;
     save();

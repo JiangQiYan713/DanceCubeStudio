@@ -16,6 +16,13 @@ npm test -- play app60   # 只运行名称包含这些词的测试
 
 安卓部分在 JVM 上单独测试，命令见 android/README.md。
 
+## 6.3.0 新增
+
+- `account63.cjs`：机台扫码请求、成绩 / 订单 / 战队卡片、键位预览、页面元素齐全、假用户模块不在 `dist/` 且不外发请求。
+- `v31.cjs`、`ui34.cjs`：多账号存储与切换隔离。
+
+手动检查账号页：`node tools/serve.cjs --fakeuser`，见 dev/fakeuser/README.md。
+
 ## 6.2.0 新增
 
 - `charting.cjs`：自动写谱引擎，用答案已知的合成音乐检查对拍、漂移、静音、双手限制、等级密度与权重。

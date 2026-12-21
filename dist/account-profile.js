@@ -330,7 +330,9 @@
       .filter((x) => x && Number.isFinite(Number(x.LvRatio)))
       .map((x, i) => ({
         value: Number(x.LvRatio),
-        label: String(x.Date || x.RecordDate || x.AddTime || x.CreateTime || '记录 ' + (i + 1)),
+        label: String(
+          x.LogTime || x.Date || x.RecordDate || x.AddTime || x.CreateTime || '记录 ' + (i + 1),
+        ).slice(0, 10),
       }));
   }
   function settingValue(info, key) {
@@ -387,7 +389,7 @@
       .map(([key, label]) => {
         const item = value?.[key],
           index = badgeIndex(item?.LevelGrade, ladder);
-        return `<div><small>${label}</small>${index !== null ? `<img src="https://dancewebdemo.shenghuayule.com/dance/static/userCenter_img/quanminxingBadge${index}.png" alt="官方段位徽章 ${index}" referrerpolicy="no-referrer" loading="lazy">` : ''}<b>${e(item?.MatchName || '暂无官方记录')}</b>${item ? `<span>${number(item.LevelPoint)} 分</span>` : ''}</div>`;
+        return `<div><small>${label}</small>${index !== null ? `<img src="${e(A.mediaURL(`https://dancewebdemo.shenghuayule.com/dance/static/userCenter_img/quanminxingBadge${index}.png`))}" alt="官方段位徽章 ${index}" referrerpolicy="no-referrer" loading="lazy">` : ''}<b>${e(item?.MatchName || '暂无官方记录')}</b>${item ? `<span>${number(item.LevelPoint)} 分</span>` : ''}</div>`;
       })
       .join('')}</div></section>`;
   }
@@ -411,25 +413,31 @@
         /[&<>"']/g,
         (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
       );
-    return `<svg class="power-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="战力历史，横坐标为官方日期或记录序号"><path d="M${left},${top} V${h - bottom} H${w - right}" fill="none" stroke="currentColor" opacity=".35"/><polyline points="${poly}" fill="none" stroke="var(--accent)" stroke-width="2.5"/>${[min, max].map((v) => `<text x="${left - 8}" y="${y(v) + 4}" text-anchor="end">${number(v)}</text>`).join('')}${ticks.map((i) => `<text x="${x(i)}" y="${h - 12}" text-anchor="middle">${e(points[i].label.slice(0, 16))}</text>`).join('')}${points.length <= 200 ? points.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.value)}" r="3" fill="var(--accent)"><title>${e(p.label)} · ${number(p.value)}</title></circle>`).join('') : ''}</svg><p class="field-hint">${points.length} 条记录；未返回日期时使用记录序号，横向间隔不代表实际时间。</p>`;
+    return `<svg class="power-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="战力历史，横坐标为官方日期或记录序号"><path d="M${left},${top} V${h - bottom} H${w - right}" fill="none" stroke="currentColor" opacity=".35"/><polyline points="${poly}" fill="none" stroke="var(--accent)" stroke-width="2.5"/>${[min, max].map((v) => `<text x="${left - 8}" y="${y(v) + 4}" text-anchor="end">${number(v)}</text>`).join('')}${ticks.map((i) => `<text x="${x(i)}" y="${h - 12}" text-anchor="middle">${e(points[i].label)}</text>`).join('')}${points.length <= 200 ? points.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.value)}" r="3" fill="var(--accent)"><title>${e(p.label)} · ${number(p.value)}</title></circle>`).join('') : ''}</svg><p class="field-hint">${points.length} 条记录；未返回日期时使用记录序号，横向间隔不代表实际时间。</p>`;
   }
+  /* h.part: 'overview' (figures and history), 'machine' (arcade settings) or 'info' (personal data). */
   async function render(h) {
-    const { request, active, cache, body, status, esc: e, isCurrent } = h,
-      userId = active().user.id || 0;
-    let info =
+    const { request, active, cache, isCurrent } = h,
+      userId = active().user.id || 0,
+      info =
         cache.profile ||
-        (await request('/api/User/GetInfo', { params: { getNationRank: true, isSpeedNew: true, userId } })),
-      balance = cache.balance || {},
-      ladder = cache.ladder || null;
+        (await request('/api/User/GetInfo', { params: { getNationRank: true, isSpeedNew: true, userId } }));
     if (!isCurrent()) return;
     cache.profile = info;
     h.updateUser(info);
+    if (h.part === 'machine') machineSettings(h, info, userId);
+    else if (h.part === 'info') personalInfo(h, info, userId);
+    else await overview(h, info, userId);
+  }
+  async function overview(h, info, userId) {
+    const { request, cache, body, status, esc: e, isCurrent } = h;
+    let balance = cache.balance || {},
+      ladder = cache.ladder || null;
     const metrics = () =>
       profileValues(info, balance, ladder)
         .map((x) => `<div><small>${x.icon} ${e(x.label)}</small><b>${e(x.value)}</b></div>`)
         .join('');
-    body().innerHTML = `<div class="profile-overview"><div class="profile-summary"><div class="account-profile profile-expanded">${avatar(info, e)}<div><h4>${e(info.UserName || active().user.name)}</h4><p>ID ${e(info.UserID || userId)} · ${e(info.CityName || '地区未设置')}</p></div><button id="accountRefresh">刷新资料</button></div><div id="officialMetrics" class="account-metrics">${metrics()}</div></div><div id="honourGroups" class="honour-groups">${honours(ladder, true, e)}${honours(info, false, e)}</div></div><section class="account-group"><div class="account-list-heading"><h4>📈 战力变化</h4><button id="powerReload">重新加载</button></div><div id="powerHistory"><progress></progress><p class="field-hint">正在预加载官方战力历史…</p></div></section><section class="account-group"><h4>👤 个人信息</h4><form id="personalInfoForm" class="personal-fields"><label class="field">昵称<input id="profileName" maxlength="40" value="${e(info.UserName || '')}" required></label><label class="field">地区（自定义文字）<input id="profileCity" maxlength="80" value="${e(info.CityName || '')}" placeholder="例如 广东 广州"></label><label class="field">性别<select id="profileSex"><option value="0">未设置</option><option value="1">男</option><option value="2">女</option></select></label><label class="field">绑定手机<input readonly value="${e(info.Phone ? String(info.Phone).slice(0, 3) + '****' + String(info.Phone).slice(-4) : info.Mobile ? '已绑定（官方保留）' : '官方未返回号码')}" aria-label="绑定手机状态"></label><div class="personal-links"><a class="button-link" href="https://dancewebdemo.shenghuayule.com/dance/#/pages/userCenter/editInfo" target="_blank" rel="noopener noreferrer">头像 / 手机官方管理 ↗</a><button type="submit" class="primary">保存个人信息</button></div></form><p class="field-hint">仅点击保存才提交昵称、性别与地区；地区按文字发送，是否接受由官方校验。头像框与称号自动同步佩戴状态，动图按原文件播放。</p></section><section class="account-group settings-parent"><h4>⚙️ 个人设置 · 机台参数</h4><p class="field-hint">以下设置写入舞立方账号，与网页齿轮独立。只提交你点选保存的项目；数字无网页上下限；官方仍可能校验。缺失参数保留为未提供。</p><div id="machineGroups"></div><a class="button-link" href="https://dancewebdemo.shenghuayule.com/dance/#/pages/userCenter/setting" target="_blank" rel="noopener noreferrer">其它参数 / 歌曲偏移在官方设置 ↗</a></section>`;
-    $('profileSex').value = String(info.Sex ?? 0);
+    body().innerHTML = `<div class="profile-overview"><div id="officialMetrics" class="account-metrics">${metrics()}</div><div id="honourGroups" class="honour-groups">${honours(ladder, true, e)}${honours(info, false, e)}</div></div><section class="account-group"><div class="account-list-heading"><h4>📈 战力变化</h4><button id="powerReload">重新加载</button></div><div id="powerHistory"><progress></progress><p class="field-hint">正在读取官方战力历史…</p></div></section><button id="accountRefresh">刷新资料</button>`;
     $('accountRefresh').onclick = () => {
       delete cache.profile;
       delete cache.balance;
@@ -437,6 +445,48 @@
       delete cache.power;
       h.refresh();
     };
+    async function loadHistory() {
+      if (!isCurrent()) return;
+      try {
+        const data = cache.power || (await request('/api/User/GetLvRatioHistory', { params: { userId } }));
+        if (!isCurrent()) return;
+        cache.power = data;
+        $('powerHistory').innerHTML = drawHistory(historyPoints(data));
+      } catch (err) {
+        if (isCurrent()) $('powerHistory').textContent = '战力曲线暂未载入：' + err.message;
+      }
+    }
+    $('powerReload').onclick = () => {
+      delete cache.power;
+      loadHistory();
+    };
+    try {
+      balance = cache.balance || (await request('/api/User/GetAccountInfo', { params: { userId } }));
+      cache.balance = balance;
+    } catch (err) {
+      if (isCurrent()) status('余额暂不可用：' + err.message);
+    }
+    if (!isCurrent()) return;
+    $('officialMetrics').innerHTML = metrics();
+    try {
+      ladder =
+        cache.ladder ||
+        (await request('/api/User/GetInfo', {
+          params: { getNationRank: true, isSpeedNew: true, matchType: 4, userId },
+        }));
+      cache.ladder = ladder;
+    } catch (err) {
+      if (isCurrent()) status('天梯荣誉暂不可用：' + err.message);
+    }
+    if (!isCurrent()) return;
+    $('officialMetrics').innerHTML = metrics();
+    $('honourGroups').innerHTML = honours(ladder, true, e) + honours(info, false, e);
+    await loadHistory();
+  }
+  function personalInfo(h, info, userId) {
+    const { request, cache, body, status, esc: e, isCurrent } = h;
+    body().innerHTML = `<section class="account-group"><form id="personalInfoForm" class="personal-fields"><label class="field">昵称<input id="profileName" maxlength="40" value="${e(info.UserName || '')}" required></label><label class="field">地区（自定义文字）<input id="profileCity" maxlength="80" value="${e(info.CityName || '')}" placeholder="例如 广东 广州"></label><label class="field">性别<select id="profileSex"><option value="0">未设置</option><option value="1">男</option><option value="2">女</option></select></label><label class="field">绑定手机<input readonly value="${e(info.Phone ? String(info.Phone).slice(0, 3) + '****' + String(info.Phone).slice(-4) : info.Mobile ? '已绑定（官方保留）' : '官方未返回号码')}" aria-label="绑定手机状态"></label><div class="personal-links"><a class="button-link" href="https://dancewebdemo.shenghuayule.com/dance/#/pages/userCenter/editInfo" target="_blank" rel="noopener noreferrer">头像 / 手机官方管理 ↗</a><button type="submit" class="primary">保存个人信息</button></div></form><p class="field-hint">仅点击保存才提交昵称、性别与地区；地区按文字发送，是否接受由官方校验。头像框与称号自动同步佩戴状态，动图按原文件播放。</p></section>`;
+    $('profileSex').value = String(info.Sex ?? 0);
     $('personalInfoForm').onsubmit = async (event) => {
       event.preventDefault();
       const button = event.submitter || $('personalInfoForm').querySelector('button[type=submit]');
@@ -465,6 +515,10 @@
         if (button.isConnected) button.disabled = false;
       }
     };
+  }
+  function machineSettings(h, info, userId) {
+    const { request, cache, body, status, esc: e, isCurrent } = h;
+    body().innerHTML = `<section class="account-group settings-parent"><p class="field-hint">这些设置保存在舞立方账号里，下次在机台登录时生效，与本站的网页设置互不影响。每项点“保存”后才提交。</p><div id="machineGroups"></div><a class="button-link" href="https://dancewebdemo.shenghuayule.com/dance/#/pages/userCenter/setting" target="_blank" rel="noopener noreferrer">其它参数 / 歌曲偏移在官方设置 ↗</a></section>`;
     function settingsDraw() {
       if (!isCurrent() || !$('machineGroups')) return;
       $('machineGroups').innerHTML = groups
@@ -520,46 +574,10 @@
         );
     }
     settingsDraw();
-    async function loadHistory() {
-      if (!isCurrent()) return;
-      try {
-        const data = cache.power || (await request('/api/User/GetLvRatioHistory', { params: { userId } }));
-        if (!isCurrent()) return;
-        cache.power = data;
-        $('powerHistory').innerHTML = drawHistory(historyPoints(data));
-      } catch (err) {
-        if (isCurrent()) $('powerHistory').textContent = '战力曲线暂未载入：' + err.message;
-      }
-    }
-    $('powerReload').onclick = () => {
-      delete cache.power;
-      loadHistory();
-    };
-    try {
-      balance = cache.balance || (await request('/api/User/GetAccountInfo', { params: { userId } }));
-      cache.balance = balance;
-    } catch (err) {
-      if (isCurrent()) status('余额暂不可用：' + err.message);
-    }
-    if (!isCurrent()) return;
-    $('officialMetrics').innerHTML = metrics();
-    try {
-      ladder =
-        cache.ladder ||
-        (await request('/api/User/GetInfo', {
-          params: { getNationRank: true, isSpeedNew: true, matchType: 4, userId },
-        }));
-      cache.ladder = ladder;
-    } catch (err) {
-      if (isCurrent()) status('天梯荣誉暂不可用：' + err.message);
-    }
-    if (!isCurrent()) return;
-    $('officialMetrics').innerHTML = metrics();
-    $('honourGroups').innerHTML = honours(ladder, true, e) + honours(info, false, e);
-    await loadHistory();
   }
   root.DCAccountProfile = {
     render,
+    avatar,
     profileValues,
     badgeIndex,
     historyPoints,

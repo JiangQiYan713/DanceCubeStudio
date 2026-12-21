@@ -1,33 +1,28 @@
+/* The account center: official requests, per-account environments and the section contents.
+   The page frame, login forms, machine login and record cards live in account-*.js. */
 'use strict';
 (function (root) {
   const A = root.DCAccountCore,
+    R = root.DCAccountRecords,
     $ = (id) => document.getElementById(id);
-  let vault,
-    hooks,
-    tab = 'overview',
-    qrRun = 0,
-    qrTimer,
-    qrId = '',
-    qrDeadline = 0,
-    qrLink = '',
-    smsUntil = 0,
-    smsTimer,
-    qrPollingRun = null,
-    viewRun = 0,
-    requestControllers = new Set(),
-    cache = {},
-    bagItems = [],
-    machineSelection = [],
-    storePage = 1,
-    storeTotal = 0,
-    storeItems = [],
-    sortPrimary = 'expiry',
-    sortSecondary = 'id',
-    sortDir1 = 'asc',
-    sortDir2 = 'asc',
-    bagQuery = '',
-    bagAvailability = 'all',
-    shopFilter = {
+  /* What one account has loaded and chosen. Each account has its own; nothing is shared between them. */
+  const environment = () => ({
+    tab: 'overview',
+    cache: {},
+    bagItems: [],
+    machineSelection: [],
+    bagPage: 1,
+    bagQuery: '',
+    bagAvailability: 'all',
+    sortPrimary: 'expiry',
+    sortSecondary: 'id',
+    sortDir1: 'asc',
+    sortDir2: 'asc',
+    storePage: 1,
+    storeTotal: 0,
+    storeItems: [],
+    dataPage: 1,
+    shopFilter: {
       songName: '',
       songId: '',
       creatorId: '',
@@ -37,6 +32,16 @@
       direction: '2',
       show: 'all',
     },
+  });
+  const environments = new Map();
+  let vault,
+    page,
+    login,
+    scan,
+    hooks,
+    my = environment(),
+    viewRun = 0,
+    requestControllers = new Set(),
     pendingRequest = 0,
     enrichmentController = null,
     apiNext = 0,
@@ -45,18 +50,7 @@
     catalogueController = null,
     catalogueState = null,
     catalogueKey = '';
-  const labels = {
-    overview: '资料与设置',
-    shop: '自制谱商店',
-    bag: '自制谱背包',
-    scores: '成绩',
-    favorites: '收藏',
-    published: '我的发布',
-    resources: '道具 / 装扮',
-    people: '玩家 / 战队搜索',
-    orders: '订单',
-    team: '战队',
-  };
+  const labels = root.DCAccountPage.labels;
   const detailQueue = new A.DetailQueue((id, signal) =>
     request('/api/MusicData/GetGoodsInfo', { auth: !!active(), params: { musicId: id }, signal }),
   );
@@ -81,55 +75,66 @@
   function status(message) {
     if ($('accountMessage')) $('accountMessage').textContent = message;
   }
-  function stopQR() {
-    qrRun++;
-    clearTimeout(qrTimer);
-    qrId = '';
-    qrLink = '';
-    qrDeadline = 0;
-  }
-  function stopPrivate() {
+  /* Stops everything still running for the account on screen. */
+  function stopWork() {
+    login.stop();
+    scan.stop();
     stopCatalogue();
-    catalogue.clear();
-    catalogueState = null;
-    catalogueKey = '';
     stopEnrichment();
-    detailQueue.clear();
-    durationCache.clear();
     for (const c of requestControllers) c.abort();
     requestControllers.clear();
-    cache = {};
-    bagItems = [];
-    machineSelection = [];
-    storeItems = [];
     viewRun++;
     pendingRequest++;
   }
-  function expire() {
-    vault.clear();
-    vault.expired = true;
-    stopPrivate();
+  /* Search results and details may differ per account, so the shared stores are emptied on a change. */
+  function forgetShared() {
+    catalogue.clear();
+    catalogueState = null;
+    catalogueKey = '';
+    detailQueue.clear();
+    durationCache.clear();
+  }
+  /* Puts the environment of the current account in place. */
+  function enter() {
+    stopWork();
+    forgetShared();
+    const key = vault.activeKey;
+    if (!environments.has(key)) environments.set(key, environment());
+    my = environments.get(key);
     updateButton();
+  }
+  function expire(key = vault.activeKey) {
+    vault.expire(key);
+    if (key !== vault.activeKey) return;
+    environments.delete(key);
+    enter();
     hooks?.toast('舞立方登录已过期，请重新登录');
-    if ($('accountBody') && $('modal').open) showLogin();
+    if (page.isOpen()) showLogin();
   }
   function updateButton() {
+    page.refresh();
     if (!$('accountBtn')) return;
-    const value = active();
+    const value = vault.list().find((a) => a.active),
+      name = value
+        ? value.expired
+          ? '重新登录'
+          : value.user.name
+        : vault.list().length
+          ? '选择账号'
+          : '登录',
+      face = value?.user.avatar;
     $('accountBtn').innerHTML =
-      '<svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg><span>' +
-      (value ? hooks.esc(value.user.name || '账号') : vault?.expired ? '重新登录' : '登录') +
-      '</span>';
-    $('accountBtn').title = value
-      ? '舞立方账号 · 本机缓存至 ' +
-        new Date(value.expiresAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })
-      : '舞立方账号登录，与 ChatGPT 站点登录独立';
+      (face
+        ? `<img class="account-button-face" src="${hooks.esc(face)}" alt="" referrerpolicy="no-referrer">`
+        : '<svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>') +
+      `<span>${hooks.esc(name)}</span>`;
+    $('accountBtn').title = '舞立方账号：切换、登录与账号功能';
+    $('accountBtn').classList.toggle('signed-in', !!value && !value.expired);
   }
   async function request(path, { method = 'GET', params, body, auth = true, pending = false, signal } = {}) {
     if (!/^\/(?:token$|api\/[A-Za-z0-9/_]+$)/.test(path)) throw Error('接口路径无效');
     const account = active();
     if (auth && !account) {
-      if (vault.expired) expire();
       throw Error('请先登录舞立方账号');
     }
     const controller = new AbortController(),
@@ -170,7 +175,7 @@
         data = text ? JSON.parse(text) : null;
       } catch {}
       if ((response.status === 401 || data?.error === 'invalid_token') && !pending) {
-        if (auth) expire();
+        if (auth) expire(account.key);
         throw Error('登录已失效，请重新登录');
       }
       if (
@@ -184,6 +189,8 @@
           typeof data === 'object' ? data?.Message || data?.message || data?.error_description || '' : '';
         throw Error(String(reason || '官方接口返回 ' + response.status).slice(0, 220));
       }
+      if (controller.signal.aborted || (auth && account.key !== vault.activeKey))
+        throw new DOMException('Account changed', 'AbortError');
       return data;
     } catch (e) {
       if (e.name === 'AbortError') throw Error('请求已取消或超时，可重试');
@@ -199,269 +206,73 @@
   function content() {
     return $('accountBody');
   }
-  function shell() {
-    const value = active(),
-      e = hooks.esc;
-    hooks.openModal(
-      hooks.header('♙ 舞立方账号中心') +
-        `<div class="modal-content account-shell"><div class="account-banner"><div><b>${e(value?.user.name || '游客')}</b><span>${value ? 'ID ' + e(value.user.id || '待读取') + ' · 本机登录有效至 ' + new Date(value.expiresAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '第三方玩家工具 · 直接连接官方服务'}</span></div><button id="accountLogout">${value ? '退出本机登录' : '登录账号'}</button></div><nav class="account-tabs" aria-label="账号功能">${Object.entries(
-          labels,
-        )
-          .map(
-            ([key, label]) =>
-              `<button data-account-tab="${key}" class="${key === tab ? 'active' : ''}">${label}</button>`,
-          )
-          .join(
-            '',
-          )}</nav><p id="accountMessage" class="account-message" role="status"></p><div id="accountLoading" class="account-loading" hidden><label id="accountLoadingText"></label><progress id="accountLoadProgress" max="1" value="0"></progress></div><div id="accountBody"></div><p class="account-footnote">账号资料按需连接官方；编辑、模板和音频分析仍在本机运行。只有点击保存、装备或机台显示按钮才提交对应修改。秀谱支持外圈、内圈和滑条编辑；网页预览不代替机台判定。官方链接可能要求使用微信或官方 App，本站登录不会自动建立其会话。账号机台流速与网页预览流速分别保存；网页流速 1–12 使用 3 ÷ 流速计算基准出现时长，独立于账号机台设置。<button id="accountLegal" class="text-button">法律与数据说明 ↗</button></p></div>`,
-      true,
-    );
-    $('modal').classList.add('account-modal');
-    $('accountLogout').onclick = () => {
-      if (!active()) {
-        showLogin();
-        return;
-      }
-      vault.clear();
-      vault.expired = false;
-      stopQR();
-      stopPrivate();
-      updateButton();
-      showLogin();
-      hooks.toast('已退出本机登录；歌曲与模板保留');
-    };
-    $('accountLegal').onclick = () => {
-      stopQR();
-      hooks.legal();
-    };
-    document.querySelectorAll('[data-account-tab]').forEach(
-      (b) =>
-        (b.onclick = () => {
-          stopQR();
-          stopEnrichment();
-          stopCatalogue();
-          tab = b.dataset.accountTab;
-          render();
-        }),
-    );
-  }
   async function loginSuccess(data) {
-    detailQueue.clear();
-    const account = vault.save(data),
-      loginView = viewRun;
-    stopQR();
+    const account = vault.save(data);
+    environments.delete(account.key);
+    enter();
     if (!account.persisted) hooks.toast('浏览器阻止了登录缓存，当前登录只保留至页面关闭');
-    updateButton();
+    const loginView = viewRun;
     try {
       const info = await request('/api/User/GetInfo', {
         params: { getNationRank: true, isSpeedNew: true, userId: account.user.id || 0 },
       });
-      cache.profile = info;
-      vault.updateUser(info);
+      my.cache.profile = info;
+      vault.updateUser(info, account.key);
     } catch (e) {
       hooks.toast('已登录，但账号资料暂未读取：' + e.message);
     }
     updateButton();
-    if (loginView !== viewRun || !$('modal').open) return;
-    tab = 'overview';
-    shell();
-    render();
+    if (loginView === viewRun && page.isOpen()) go('overview');
   }
   function showLogin() {
-    stopCatalogue();
-    stopEnrichment();
-    cancelViewReads();
-    viewRun++;
-    pendingRequest++;
-    stopQR();
-    clearInterval(smsTimer);
-    shell();
-    const e = hooks.esc;
-    content().innerHTML = `<div class="account-login"><div class="account-login-heading"><span>♙</span><h4>${vault.expired ? '登录已过期，请重新登录' : '连接你的舞立方账号'}</h4><p>扫码或验证码提交到官方服务。本地缓存最长 7 天，按官方实际有效期提前失效。</p></div><label class="check-line"><input id="dcLoginAgree" type="checkbox"> 我已阅读<a href="LEGAL.md" target="_blank" rel="noopener">法律与数据说明</a>，了解本站为第三方玩家工具，并同意所选流程直接连接官方服务。</label><div class="login-methods"><button id="dcQrTab" class="active">微信扫码 / 手机微信</button><button id="dcPhoneTab">手机验证码</button></div><div id="dcQrForm"><div class="account-qr" id="dcQrFrame"><span>点击生成官方登录二维码</span></div><div class="button-row"><button id="dcQrGenerate" class="primary">生成 / 刷新二维码</button><a id="dcWeChatOpen" class="button-link" hidden target="_blank" rel="noopener noreferrer">在微信中打开</a></div><p id="dcQrStatus" class="field-hint">用微信扫一扫；确认后回到此页，网页会自动完成登录。手机微信直开仅在浏览器可识别官方二维码时提供；自动跳回浏览器还取决于官方配置。</p></div><form id="dcPhoneForm" hidden><label class="field">手机号<input id="dcPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="11" placeholder="请输入本人手机号" required pattern="1[3-9][0-9]{9}"></label><div class="captcha-row"><button type="button" id="dcCaptcha">读取图形验证码</button><img id="dcCaptchaImg" alt="官方图形验证码" hidden><label class="field">图形验证码<input id="dcGraphCode" autocomplete="off" maxlength="12"></label></div><div class="two-fields"><label class="field">短信验证码<input id="dcSmsCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required></label><button id="dcSendSms" type="button">发送短信验证码</button></div><button type="submit" class="primary" id="dcPhoneSubmit">登录账号</button></form><div class="account-login-help"><p>账号登录与本站的 ChatGPT 访问登录互相独立。关闭弹窗会停止二维码轮询；7 天到期或官方返回失效时需重新登录。</p><a href="https://dancewebdemo.shenghuayule.com/dance/#/pages/login" target="_blank" rel="noopener noreferrer">打开官方登录页面 ↗</a><p>官方页面登录不会把其凭证自动传给本站。本站不要求你在聊天中粘贴 token。</p></div></div>`;
-    const allowed = () => {
-      if (!$('dcLoginAgree').checked) throw Error('请先阅读并勾选法律与数据说明');
-    };
-    $('dcQrTab').onclick = () => {
-      clearInterval(smsTimer);
-      $('dcPhoneForm').hidden = true;
-      $('dcQrForm').hidden = false;
-      $('dcQrTab').classList.add('active');
-      $('dcPhoneTab').classList.remove('active');
-    };
-    $('dcPhoneTab').onclick = () => {
-      stopQR();
-      $('dcQrForm').hidden = true;
-      $('dcPhoneForm').hidden = false;
-      $('dcPhoneTab').classList.add('active');
-      $('dcQrTab').classList.remove('active');
-    };
-    $('dcQrGenerate').onclick = async () => {
-      try {
-        allowed();
-        stopQR();
-        const run = qrRun,
-          btn = $('dcQrGenerate');
-        btn.disabled = true;
-        status('正在请求官方二维码…');
-        try {
-          const data = await request('/api/Common/GetQrCode', { auth: false });
-          if (run !== qrRun || !$('dcQrForm')) return;
-          const url = A.mediaURL(data?.QrcodeUrl, { qr: true });
-          if (!url || !data.ID) throw Error('官方没有返回可识别的二维码');
-          qrId = String(data.ID);
-          qrDeadline = Math.min(Date.now() + 180000, A.dateValue(data.ExpireTime) || Infinity);
-          $('dcQrFrame').innerHTML =
-            `<img id="dcQrImage" src="${e(url)}" referrerpolicy="no-referrer" alt="舞立方官方登录二维码">`;
-          status('请使用微信扫描并确认登录');
-          $('dcQrStatus').textContent = '二维码最多等待 3 分钟。微信确认后回到此页，登录状态将自动更新。';
-          pollQR(run);
-          decodeWeChatLink(url, run);
-        } finally {
-          if ($('dcQrGenerate')) $('dcQrGenerate').disabled = false;
-        }
-      } catch (err) {
-        status(err.message);
-      }
-    };
-    $('dcCaptcha').onclick = async () => {
-      try {
-        allowed();
-        const phone = phoneValue();
-        $('dcCaptcha').disabled = true;
-        const data = await request('/api/Common/GetGraphCode', { auth: false, params: { phone } });
-        if (!$('dcPhoneForm')) return;
-        const value = String(data || '').replace(/^data:image\/[a-z]+;base64,/, '');
-        if (!/^[A-Za-z0-9+/=\r\n]+$/.test(value) || value.length > 200000) throw Error('验证码图片格式无效');
-        $('dcCaptchaImg').src = 'data:image/gif;base64,' + value;
-        $('dcCaptchaImg').hidden = false;
-        status('请填写图片中的验证码');
-      } catch (err) {
-        status(err.message);
-      } finally {
-        if ($('dcCaptcha')) $('dcCaptcha').disabled = false;
-      }
-    };
-    $('dcSendSms').onclick = async () => {
-      try {
-        allowed();
-        const phone = phoneValue(),
-          graphCode = $('dcGraphCode').value.trim();
-        if (!graphCode) throw Error('请先读取并填写图形验证码');
-        if (Date.now() < smsUntil) throw Error('请等待短信倒计时结束');
-        $('dcSendSms').disabled = true;
-        await request('/api/Common/GetSMSCode', { auth: false, params: { phone, graphCode } });
-        smsUntil = Date.now() + 60000;
-        startSmsCountdown();
-        status('短信请求已提交，请在手机查看验证码');
-      } catch (err) {
-        status(err.message);
-        if ($('dcSendSms')) $('dcSendSms').disabled = false;
-      }
-    };
-    $('dcPhoneForm').onsubmit = async (event) => {
-      event.preventDefault();
-      try {
-        allowed();
-        const phone = phoneValue(),
-          code = $('dcSmsCode').value.trim();
-        if (!/^\d{4,8}$/.test(code)) throw Error('请输入 4—8 位短信验证码');
-        $('dcPhoneSubmit').disabled = true;
-        status('正在登录…');
-        const data = await request('/token', {
-          method: 'POST',
-          auth: false,
-          body: new URLSearchParams({
-            client_type: 'phone',
-            grant_type: 'client_credentials',
-            client_id: phone,
-            client_secret: code,
-          }),
-        });
-        await loginSuccess(data);
-      } catch (err) {
-        status(err.message);
-      } finally {
-        if ($('dcPhoneSubmit')) $('dcPhoneSubmit').disabled = false;
-      }
-    };
-    startSmsCountdown();
+    stopWork();
+    page.show('login');
+    status('');
+    login.show(vault.expired);
   }
-  function phoneValue() {
-    const value = $('dcPhone').value.trim();
-    if (!/^1[3-9]\d{9}$/.test(value)) throw Error('请输入正确的本人手机号');
-    return value;
+  /* A new login must not run inside another account's environment. */
+  function addAccount() {
+    vault.switchTo('');
+    enter();
+    showLogin();
   }
-  function startSmsCountdown() {
-    clearInterval(smsTimer);
-    function tick() {
-      if (!$('dcSendSms')) {
-        clearInterval(smsTimer);
-        return;
-      }
-      const remaining = Math.max(0, Math.ceil((smsUntil - Date.now()) / 1000));
-      $('dcSendSms').disabled = remaining > 0;
-      $('dcSendSms').textContent = remaining ? remaining + ' 秒后可重试' : '发送短信验证码';
-      if (!remaining) clearInterval(smsTimer);
+  function go(section) {
+    stopWork();
+    my.tab = section;
+    render();
+  }
+  function showScan() {
+    if (!requireAccount()) return;
+    stopWork();
+    page.show('scan');
+    status('');
+    scan.show();
+  }
+  function switchAccount(key) {
+    if (key !== vault.activeKey) {
+      vault.switchTo(key);
+      enter();
     }
-    tick();
-    if (Date.now() < smsUntil) smsTimer = setInterval(tick, 1000);
+    if (active()) go(my.tab);
+    else showLogin();
   }
-  async function decodeWeChatLink(url, run) {
-    if (!('BarcodeDetector' in root)) return;
-    try {
-      const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' }),
-        blob = await response.blob(),
-        bitmap = await createImageBitmap(blob),
-        detector = new BarcodeDetector({ formats: ['qr_code'] }),
-        codes = await detector.detect(bitmap);
-      bitmap.close();
-      const candidate = new URL(codes[0]?.rawValue);
-      if (
-        !['weixin.qq.com', 'open.weixin.qq.com'].includes(candidate.hostname) ||
-        !['http:', 'https:'].includes(candidate.protocol)
-      )
-        return;
-      if (run !== qrRun || !$('dcWeChatOpen')) return;
-      qrLink = candidate.href;
-      $('dcWeChatOpen').href = qrLink;
-      $('dcWeChatOpen').hidden = false;
-    } catch {}
-  }
-  async function pollQR(run) {
-    if (qrPollingRun === run || run !== qrRun || !qrId || !$('dcQrForm') || $('dcQrForm').hidden) return;
-    if (Date.now() >= qrDeadline) {
-      stopQR();
-      status('二维码已到期，请刷新后扫码');
+  function removeAccount(key) {
+    if (!key) return;
+    const current = key === vault.activeKey;
+    vault.remove(key);
+    environments.delete(key);
+    if (!current) {
+      updateButton();
       return;
     }
-    qrPollingRun = run;
-    try {
-      const data = await request('/token', {
-        method: 'POST',
-        auth: false,
-        pending: true,
-        body: new URLSearchParams({
-          client_type: 'qrcode',
-          grant_type: 'client_credentials',
-          client_id: qrId,
-        }),
-      });
-      if (run !== qrRun) return;
-      if (data?.access_token) {
-        await loginSuccess(data);
-        return;
-      }
-    } catch (err) {
-      if (run === qrRun) status(err.message + '；仍可刷新二维码重试');
-    } finally {
-      if (qrPollingRun === run) qrPollingRun = null;
-    }
-    if (run === qrRun) qrTimer = setTimeout(() => pollQR(run), 2500);
+    enter();
+    hooks.toast('已退出并从本机移除该账号；歌曲与模板保留');
+    page.hide();
   }
   function requireAccount() {
     if (active()) return true;
     showLogin();
-    status(vault.expired ? '本机登录已到期，请重新登录' : '此功能需要登录你的舞立方账号');
+    status(vault.expired ? '登录已到期，请重新登录' : '此功能需要登录舞立方账号');
     return false;
   }
   async function render() {
@@ -469,39 +280,34 @@
     stopEnrichment();
     cancelViewReads();
     const run = ++viewRun;
-    if (!content()) {
-      shell();
-    }
-    document
-      .querySelectorAll('[data-account-tab]')
-      .forEach((b) => b.classList.toggle('active', b.dataset.accountTab === tab));
+    page.show(my.tab);
     status('');
-    if (tab !== 'shop' && !requireAccount()) return;
+    if (my.tab !== 'shop' && !requireAccount()) return;
     content().innerHTML = '<div class="empty-state">正在连接官方服务…</div>';
     try {
-      if (tab === 'shop') {
+      if (my.tab === 'shop') {
         renderShop();
         return;
       }
-      if (tab === 'bag') {
+      if (my.tab === 'bag') {
         await loadBag();
         if (run !== viewRun) return;
         renderBag();
         return;
       }
-      if (tab === 'overview') {
-        await overview(run);
+      if (['overview', 'machine', 'info'].includes(my.tab)) {
+        await profile(run, my.tab);
         return;
       }
-      if (tab === 'scores') {
+      if (my.tab === 'scores') {
         await scores(run);
         return;
       }
-      if (tab === 'resources') {
+      if (my.tab === 'resources') {
         await resources(run);
         return;
       }
-      if (tab === 'people') {
+      if (my.tab === 'people') {
         await root.DCAccountPeople.render({
           request,
           esc: hooks.esc,
@@ -518,17 +324,17 @@
           team: '/api/Team/GetTeamInfo',
         },
         params =
-          tab === 'published'
+          my.tab === 'published'
             ? { page: 1, pagesize: 100 }
-            : tab === 'orders'
+            : my.tab === 'orders'
               ? { status: 0, page: 1, pagesize: 100 }
-              : tab === 'team'
+              : my.tab === 'team'
                 ? { teamId: 0 }
                 : undefined,
-        data = await request(paths[tab], { params });
+        data = await request(paths[my.tab], { params });
       if (run !== viewRun) return;
-      cache[tab] = data;
-      renderDataView(data, tab);
+      my.cache[my.tab] = data;
+      renderDataView(data, my.tab);
     } catch (err) {
       if (run !== viewRun) return;
       content().innerHTML =
@@ -539,14 +345,12 @@
       status(err.message);
     }
   }
-  function metric(label, value) {
-    return `<div><small>${hooks.esc(label)}</small><b>${hooks.esc(value ?? '—')}</b></div>`;
-  }
-  async function overview(run) {
+  function profile(run, part) {
     return root.DCAccountProfile.render({
+      part,
       request,
       active,
-      cache,
+      cache: my.cache,
       body: content,
       status,
       esc: hooks.esc,
@@ -559,7 +363,7 @@
     });
   }
   async function loadBag(force = false) {
-    if (cache.bag && !force) return;
+    if (my.cache.bag && !force) return;
     const collected = [];
     let page = 1,
       total = Infinity;
@@ -573,35 +377,35 @@
       status('正在读取背包 ' + collected.length + ' / ' + total);
     }
     if (page > 100) throw Error('背包超过 10000 项，当前未载入完整列表');
-    machineSelection = A.list(await request('/api/User/GetMyMusicForSelect'));
-    bagItems = A.mergeSelection(collected, machineSelection);
-    cache.bag = true;
+    my.machineSelection = A.list(await request('/api/User/GetMyMusicForSelect'));
+    my.bagItems = A.mergeSelection(collected, my.machineSelection);
+    my.cache.bag = true;
   }
   function renderBag() {
-    content().innerHTML = `<div class="account-list-heading"><div><h4>自制谱背包 <span>${bagItems.length}</span></h4><p>有效期、机台显示与下架状态取自官方；已下架资源仍可尝试导出备份。</p></div><button id="bagRefresh">刷新背包</button></div><div class="bag-filters"><input id="bagQuery" placeholder="搜索曲名 / ID / 谱师" value="${hooks.esc(bagQuery)}" aria-label="搜索背包"><label>上架状态<select id="bagAvailability"><option value="all">全部</option><option value="unlisted">已下架</option><option value="listed">仍在售</option><option value="unknown">状态未提供</option></select></label><label>第一优先<select id="bagSort1">${sortOptions(sortPrimary)}</select></label><select id="bagDir1" aria-label="第一优先顺序"><option value="asc">升序 / 优先显示</option><option value="desc">降序 / 优先隐藏</option></select><label>第二优先<select id="bagSort2">${sortOptions(sortSecondary)}</select></label><select id="bagDir2" aria-label="第二优先顺序"><option value="asc">升序 / 优先显示</option><option value="desc">降序 / 优先隐藏</option></select></div><div id="bagCards" class="music-cards compact-song-cards"></div>`;
-    $('bagAvailability').value = bagAvailability;
+    content().innerHTML = `<div class="account-list-heading"><div><h4>自制谱背包 <span>${my.bagItems.length}</span></h4><p>有效期、机台显示与下架状态取自官方；已下架资源仍可尝试导出备份。</p></div><button id="bagRefresh">刷新背包</button></div><div class="bag-filters"><input id="bagQuery" placeholder="搜索曲名 / ID / 谱师" value="${hooks.esc(my.bagQuery)}" aria-label="搜索背包"><label>上架状态<select id="bagAvailability"><option value="all">全部</option><option value="unlisted">已下架</option><option value="listed">仍在售</option><option value="unknown">状态未提供</option></select></label><label>第一优先<select id="bagSort1">${sortOptions(my.sortPrimary)}</select></label><select id="bagDir1" aria-label="第一优先顺序"><option value="asc">升序 / 优先显示</option><option value="desc">降序 / 优先隐藏</option></select><label>第二优先<select id="bagSort2">${sortOptions(my.sortSecondary)}</select></label><select id="bagDir2" aria-label="第二优先顺序"><option value="asc">升序 / 优先显示</option><option value="desc">降序 / 优先隐藏</option></select></div><div id="bagCards" class="music-cards compact-song-cards"></div>`;
+    $('bagAvailability').value = my.bagAvailability;
     $('bagAvailability').onchange = (e) => {
-      bagAvailability = e.target.value;
-      bagPage = 1;
+      my.bagAvailability = e.target.value;
+      my.bagPage = 1;
       drawBag();
     };
-    $('bagDir1').value = sortDir1;
-    $('bagDir2').value = sortDir2;
+    $('bagDir1').value = my.sortDir1;
+    $('bagDir2').value = my.sortDir2;
     $('bagQuery').oninput = (e) => {
-      bagQuery = e.target.value;
-      bagPage = 1;
+      my.bagQuery = e.target.value;
+      my.bagPage = 1;
       drawBag();
     };
     for (const id of ['bagSort1', 'bagSort2', 'bagDir1', 'bagDir2'])
       $(id).onchange = () => {
-        sortPrimary = $('bagSort1').value;
-        sortSecondary = $('bagSort2').value;
-        sortDir1 = $('bagDir1').value;
-        sortDir2 = $('bagDir2').value;
+        my.sortPrimary = $('bagSort1').value;
+        my.sortSecondary = $('bagSort2').value;
+        my.sortDir1 = $('bagDir1').value;
+        my.sortDir2 = $('bagDir2').value;
         drawBag();
       };
     $('bagRefresh').onclick = async () => {
-      delete cache.bag;
+      delete my.cache.bag;
       detailQueue.clear();
       render();
     };
@@ -618,26 +422,24 @@
       .map(([key, label]) => `<option value="${key}" ${selected === key ? 'selected' : ''}>${label}</option>`)
       .join('');
   }
-  let bagPage = 1,
-    dataPage = 1;
   function pager(id, page, total) {
     return `<div class="shop-pagination"><button id="${id}Prev" ${page === 1 ? 'disabled' : ''}>← 上页</button><span>第 ${page} / ${Math.max(1, Math.ceil(total / 12))} 页 · 共 ${total} 首</span><button id="${id}Next" ${page * 12 >= total ? 'disabled' : ''}>下页 →</button></div>`;
   }
   function drawBag() {
     stopEnrichment();
-    const query = bagQuery.toLowerCase(),
+    const query = my.bagQuery.toLowerCase(),
       all = A.sortItems(
-        bagItems.filter(
+        my.bagItems.filter(
           (i) =>
             (A.name(i) + ' ' + A.musicId(i) + ' ' + (i.OwnerName || '')).toLowerCase().includes(query) &&
-            (bagAvailability === 'all' || A.availability(i) === bagAvailability),
+            (my.bagAvailability === 'all' || A.availability(i) === my.bagAvailability),
         ),
-        sortPrimary,
-        sortSecondary,
-        { primary: sortDir1, secondary: sortDir2 },
+        my.sortPrimary,
+        my.sortSecondary,
+        { primary: my.sortDir1, secondary: my.sortDir2 },
       );
-    bagPage = Math.min(bagPage, Math.max(1, Math.ceil(all.length / 12)));
-    const items = all.slice((bagPage - 1) * 12, bagPage * 12);
+    my.bagPage = Math.min(my.bagPage, Math.max(1, Math.ceil(all.length / 12)));
+    const items = all.slice((my.bagPage - 1) * 12, my.bagPage * 12);
     $('bagCards').innerHTML = items.length
       ? items.map((item, index) => card(item, index, 'bag')).join('')
       : '<p class="empty-state">没有匹配的自制谱</p>';
@@ -647,13 +449,13 @@
       nav.id = 'bagPaging';
       $('bagCards').after(nav);
     }
-    nav.innerHTML = pager('bag', bagPage, all.length);
+    nav.innerHTML = pager('bag', my.bagPage, all.length);
     $('bagPrev').onclick = () => {
-      bagPage--;
+      my.bagPage--;
       drawBag();
     };
     $('bagNext').onclick = () => {
-      bagPage++;
+      my.bagPage++;
       drawBag();
     };
     bindCards($('bagCards'), items, 'bag');
@@ -776,11 +578,14 @@
             next = item.Selected !== true;
           b.disabled = true;
           try {
-            machineSelection = A.list(await request('/api/User/GetMyMusicForSelect'));
-            const ids = A.selectMusic(machineSelection, A.musicId(item), next);
+            my.machineSelection = A.list(await request('/api/User/GetMyMusicForSelect'));
+            const ids = A.selectMusic(my.machineSelection, A.musicId(item), next);
             await request('/api/User/SaveMyMusicSelection', { method: 'POST', body: ids });
-            machineSelection = machineSelection.map((i) => ({ ...i, Selected: ids.includes(A.musicId(i)) }));
-            bagItems = A.mergeSelection(bagItems, machineSelection);
+            my.machineSelection = my.machineSelection.map((i) => ({
+              ...i,
+              Selected: ids.includes(A.musicId(i)),
+            }));
+            my.bagItems = A.mergeSelection(my.bagItems, my.machineSelection);
             drawBag();
             status('机台显示已更新，下次机台读取时生效');
           } catch (e) {
@@ -792,11 +597,11 @@
   }
   function renderShop() {
     const e = hooks.esc;
-    content().innerHTML = `<form id="shopForm" class="shop-filters"><label class="field">歌曲名<input id="shopName" placeholder="支持空格 / 外国语 / 纯数字曲名" value="${e(shopFilter.songName)}"></label><label class="field">歌曲 ID<input id="shopSongId" inputmode="numeric" placeholder="精确歌曲 ID" value="${e(shopFilter.songId)}"></label><label class="field">谱师 ID<input id="shopCreatorId" inputmode="numeric" placeholder="精确谱师账号编号" value="${e(shopFilter.creatorId)}"></label><select id="shopGood" aria-label="精选筛选"><option value="-1">所有（默认）</option><option value="1">精选</option></select><select id="shopShow" aria-label="谱面模式"><option value="all">全部模式</option><option value="show">仅含秀谱</option></select><input id="shopTag" placeholder="标签" value="${e(shopFilter.tag)}" aria-label="商店标签"><select id="shopOrder" aria-label="商店排序"><option value="1">时间（默认）</option><option value="3">价格</option><option value="2">热度</option><option value="5">谱面评分</option></select><select id="shopDirection" aria-label="排序方向"><option value="2">降序（默认）</option><option value="1">升序</option></select><div class="button-row"><button type="submit" class="primary">搜索</button><button type="button" id="shopRefresh">刷新</button></div></form><p class="account-note">指定歌曲 ID 时优先按 ID 精确查询，忽略曲名和谱师等筛选；商品信息缺失但官方返回匹配 ID 的谱面文件与有效时间参数时，可尝试加载。未输入 ID 时可组合筛选。歌曲名始终按文字搜索，包含空格、外国语或纯数字时会分页检索官方目录再匹配。谱师 ID 按官方作者编号校验，逐页读取，不会把同号歌曲当作者。完整检索每次最多读取 50 页，可停止或继续；只在全部读取后标记完整。</p><div class="button-row"><button id="shopStop" hidden>停止检索</button><button id="shopContinue" hidden>继续完整检索</button><button id="shopFull">完整曲名 / 谱师检索</button></div><div id="shopCards" class="music-cards compact-song-cards"></div><div class="shop-pagination"><button id="shopPrev">← 上页</button><span id="shopPageLabel"></span><button id="shopNext">下页 →</button></div>`;
-    $('shopGood').value = shopFilter.good;
-    $('shopShow').value = shopFilter.show;
-    $('shopOrder').value = shopFilter.order;
-    $('shopDirection').value = shopFilter.direction;
+    content().innerHTML = `<form id="shopForm" class="shop-filters"><label class="field">歌曲名<input id="shopName" placeholder="支持空格 / 外国语 / 纯数字曲名" value="${e(my.shopFilter.songName)}"></label><label class="field">歌曲 ID<input id="shopSongId" inputmode="numeric" placeholder="精确歌曲 ID" value="${e(my.shopFilter.songId)}"></label><label class="field">谱师 ID<input id="shopCreatorId" inputmode="numeric" placeholder="精确谱师账号编号" value="${e(my.shopFilter.creatorId)}"></label><select id="shopGood" aria-label="精选筛选"><option value="-1">所有（默认）</option><option value="1">精选</option></select><select id="shopShow" aria-label="谱面模式"><option value="all">全部模式</option><option value="show">仅含秀谱</option></select><input id="shopTag" placeholder="标签" value="${e(my.shopFilter.tag)}" aria-label="商店标签"><select id="shopOrder" aria-label="商店排序"><option value="1">时间（默认）</option><option value="3">价格</option><option value="2">热度</option><option value="5">谱面评分</option></select><select id="shopDirection" aria-label="排序方向"><option value="2">降序（默认）</option><option value="1">升序</option></select><div class="button-row"><button type="submit" class="primary">搜索</button><button type="button" id="shopRefresh">刷新</button></div></form><p class="account-note">指定歌曲 ID 时优先按 ID 精确查询，忽略曲名和谱师等筛选；商品信息缺失但官方返回匹配 ID 的谱面文件与有效时间参数时，可尝试加载。未输入 ID 时可组合筛选。歌曲名始终按文字搜索，包含空格、外国语或纯数字时会分页检索官方目录再匹配。谱师 ID 按官方作者编号校验，逐页读取，不会把同号歌曲当作者。完整检索每次最多读取 50 页，可停止或继续；只在全部读取后标记完整。</p><div class="button-row"><button id="shopStop" hidden>停止检索</button><button id="shopContinue" hidden>继续完整检索</button><button id="shopFull">完整曲名 / 谱师检索</button></div><div id="shopCards" class="music-cards compact-song-cards"></div><div class="shop-pagination"><button id="shopPrev">← 上页</button><span id="shopPageLabel"></span><button id="shopNext">下页 →</button></div>`;
+    $('shopGood').value = my.shopFilter.good;
+    $('shopShow').value = my.shopFilter.show;
+    $('shopOrder').value = my.shopFilter.order;
+    $('shopDirection').value = my.shopFilter.direction;
     const collect = () => ({
       songName: $('shopName').value.trim(),
       songId: $('shopSongId').value.trim(),
@@ -809,31 +614,31 @@
     });
     $('shopForm').onsubmit = (event) => {
       event.preventDefault();
-      shopFilter = collect();
-      storePage = 1;
+      my.shopFilter = collect();
+      my.storePage = 1;
       loadShop(true);
     };
     $('shopRefresh').onclick = () => {
-      shopFilter = collect();
+      my.shopFilter = collect();
       detailQueue.clear();
       catalogue.clear();
       catalogueState = null;
-      storePage = 1;
+      my.storePage = 1;
       loadShop(true);
     };
     $('shopStop').onclick = () => stopCatalogue();
     $('shopContinue').onclick = () => loadShop(true);
     $('shopFull').onclick = () => {
-      shopFilter = { ...collect(), full: true };
-      storePage = 1;
+      my.shopFilter = { ...collect(), full: true };
+      my.storePage = 1;
       loadShop(true);
     };
     $('shopPrev').onclick = () => {
-      storePage = Math.max(1, storePage - 1);
+      my.storePage = Math.max(1, my.storePage - 1);
       loadShop();
     };
     $('shopNext').onclick = () => {
-      storePage++;
+      my.storePage++;
       loadShop();
     };
     loadShop();
@@ -856,8 +661,8 @@
     const valid = () => run === pendingRequest && view === viewRun && !!$('shopCards');
     const show = () => {
       if (!valid()) return;
-      $('shopCards').innerHTML = storeItems.length
-        ? storeItems.map((item, i) => card(item, i, 'shop')).join('')
+      $('shopCards').innerHTML = my.storeItems.length
+        ? my.storeItems.map((item, i) => card(item, i, 'shop')).join('')
         : '<p class="empty-state">' +
           (plan.kind === 'id'
             ? '未取得可加载的谱面；歌曲可能不存在、已删除或当前账号不可见。'
@@ -870,23 +675,24 @@
             idReport.map((line) => '<li>' + hooks.esc(line) + '</li>').join('') +
             '</ul><p>未取得文件不等于已删除。过期、已删除背包记录或历史购买记录是否仍可见由官方决定。</p></section>',
         );
-      bindCards($('shopCards'), storeItems, 'shop');
+      bindCards($('shopCards'), my.storeItems, 'shop');
       $('shopPageLabel').textContent =
         plan.kind === 'id'
-          ? `歌曲 ID ${plan.id} · ${storeTotal} 项`
+          ? `歌曲 ID ${plan.id} · ${my.storeTotal} 项`
           : plan.kind === 'catalogue'
-            ? `第 ${storePage} 页 · 已匹配 ${storeTotal} 项 · 已检索 ${catalogueState.loaded}/${Number.isFinite(catalogueState.total) ? catalogueState.total : '未知'} ${incomplete ? '（尚未完整，可继续）' : '（完整）'}`
-            : `第 ${storePage} 页 · 官方返回 ${storeTotal} 项`;
-      $('shopPrev').disabled = plan.kind === 'id' || storePage === 1;
-      $('shopNext').disabled = plan.kind === 'id' || storeItems.length < 12 || storePage * 12 >= storeTotal;
+            ? `第 ${my.storePage} 页 · 已匹配 ${my.storeTotal} 项 · 已检索 ${catalogueState.loaded}/${Number.isFinite(catalogueState.total) ? catalogueState.total : '未知'} ${incomplete ? '（尚未完整，可继续）' : '（完整）'}`
+            : `第 ${my.storePage} 页 · 官方返回 ${my.storeTotal} 项`;
+      $('shopPrev').disabled = plan.kind === 'id' || my.storePage === 1;
+      $('shopNext').disabled =
+        plan.kind === 'id' || my.storeItems.length < 12 || my.storePage * 12 >= my.storeTotal;
       $('shopContinue').hidden = plan.kind !== 'catalogue' || !incomplete;
       $('shopContinue').disabled = !!catalogueState?.atLimit;
-      hydrateCards(storeItems, 'shop', 'shopCards');
+      hydrateCards(my.storeItems, 'shop', 'shopCards');
     };
     try {
-      plan = A.shopQueryPlan({ ...shopFilter, page: storePage });
+      plan = A.shopQueryPlan({ ...my.shopFilter, page: my.storePage });
       if (plan.kind === 'catalogue') {
-        const key = JSON.stringify({ ...shopFilter, page: 0 });
+        const key = JSON.stringify({ ...my.shopFilter, page: 0 });
         $('shopStop').hidden = false;
         if (scan || !catalogueState || key !== catalogueKey) {
           catalogueKey = key;
@@ -915,9 +721,9 @@
           }
         }
         if (!valid()) return;
-        storeTotal = catalogueState.items.length;
-        storePage = Math.min(storePage, Math.max(1, Math.ceil(storeTotal / 12)));
-        storeItems = catalogueState.items.slice((storePage - 1) * 12, storePage * 12);
+        my.storeTotal = catalogueState.items.length;
+        my.storePage = Math.min(my.storePage, Math.max(1, Math.ceil(my.storeTotal / 12)));
+        my.storeItems = catalogueState.items.slice((my.storePage - 1) * 12, my.storePage * 12);
         incomplete = !catalogueState.complete;
       } else {
         const data = await request(plan.path, {
@@ -934,13 +740,13 @@
           });
           if (!valid()) return;
           idReport = resolved.report;
-          storeItems = resolved.item ? [resolved.item] : [];
-          storeTotal = storeItems.length;
+          my.storeItems = resolved.item ? [resolved.item] : [];
+          my.storeTotal = my.storeItems.length;
         } else {
-          storeItems = A.list(data).filter((item) => A.shopMatches(item, plan));
-          storeTotal = Number(data?.RecordCount) || 0;
-          if (!storeItems.length && plan.songName) {
-            shopFilter.full = true;
+          my.storeItems = A.list(data).filter((item) => A.shopMatches(item, plan));
+          my.storeTotal = Number(data?.RecordCount) || 0;
+          if (!my.storeItems.length && plan.songName) {
+            my.shopFilter.full = true;
             return loadShop(true);
           }
         }
@@ -979,7 +785,7 @@
       const e = hooks.esc,
         support = A.packageSupport(info),
         supported = support.classic;
-      content().innerHTML = `<button id="musicBack">← 返回${labels[tab]}</button><div class="music-detail">${artwork(info)}<div><small>#${id} · ${e(info.OwnerName || '')}</small><h4>${e(A.name(info))}</h4><p>${e(info.GoodsIntro || '暂无简介')}</p><div class="music-levels">${difficultyTags(info)}</div><p>${e(info.BPM)} BPM · 首音符 ${e(info.BeginSeconds)} 秒 · 可读经典谱 ${supported.length} 份</p><p>${e(A.priceText(info))} · ${e(A.durationText(info))}</p></div></div><p class="account-note">${item.__directLoad ? e(A.availability(info) === 'unlisted' ? '已下架 · 按 ID 尝试加载官方文件。' : '上架状态未确认 · 按 ID 尝试加载官方文件。') : ''}${e(support.reason || '经典谱可以转换并编辑；秀谱部分需单独保存。')}</p><div class="button-row"><button id="musicLoad" class="primary" ${!supported.length && !support.show.length ? 'disabled title="' + e(support.reason) + '"' : ''}>加载全部谱面 · ZIP / 编辑预览</button><button id="musicFavorite">加入收藏</button><a class="button-link" target="_blank" rel="noopener noreferrer" href="https://dancewebdemo.shenghuayule.com/dance/#/pages/mall/detail?id=${id}&type=2">在官方页面查看 / 购买 ↗</a></div><details class="resource-troubleshoot"><summary>官方原文件 / 读取失败排查</summary><p>必要的 TXT / SV 失败会停止载入；曲绘或音频失败会保留谱面并报告缺失。可从下列官方地址下载文件后在本地补充；不通过第三方代理绕过跨域或权限。</p><ul>${(
+      content().innerHTML = `<button id="musicBack">← 返回${labels[my.tab]}</button><div class="music-detail">${artwork(info)}<div><small>#${id} · ${e(info.OwnerName || '')}</small><h4>${e(A.name(info))}</h4><p>${e(info.GoodsIntro || '暂无简介')}</p><div class="music-levels">${difficultyTags(info)}</div><p>${e(info.BPM)} BPM · 首音符 ${e(info.BeginSeconds)} 秒 · 可读经典谱 ${supported.length} 份</p><p>${e(A.priceText(info))} · ${e(A.durationText(info))}</p></div></div><p class="account-note">${item.__directLoad ? e(A.availability(info) === 'unlisted' ? '已下架 · 按 ID 尝试加载官方文件。' : '上架状态未确认 · 按 ID 尝试加载官方文件。') : ''}${e(support.reason || '经典谱可以转换并编辑；秀谱部分需单独保存。')}</p><div class="button-row"><button id="musicLoad" class="primary" ${!supported.length && !support.show.length ? 'disabled title="' + e(support.reason) + '"' : ''}>加载全部谱面 · ZIP / 编辑预览</button><button id="musicFavorite">加入收藏</button><a class="button-link" target="_blank" rel="noopener noreferrer" href="https://dancewebdemo.shenghuayule.com/dance/#/pages/mall/detail?id=${id}&type=2">在官方页面查看 / 购买 ↗</a></div><details class="resource-troubleshoot"><summary>官方原文件 / 读取失败排查</summary><p>必要的 TXT / SV 失败会停止载入；曲绘或音频失败会保留谱面并报告缺失。可从下列官方地址下载文件后在本地补充；不通过第三方代理绕过跨域或权限。</p><ul>${(
         info.ListFile || []
       )
         .map((file) => {
@@ -1031,7 +837,8 @@
           const filename = DCProject.fileName(result.song.title) + '-' + DCProject.timestamp() + '.zip';
           const added = await hooks.loadPackage(result.blob, filename);
           if (!added) throw Error('没有歌曲成功载入');
-          $('modal').close();
+          page.hide();
+          hooks.onLoaded?.();
           if (result.warnings.length) {
             hooks.toast('谱面已载入，媒体缺失详情见报告');
             const links = [
@@ -1081,7 +888,7 @@
   }
 
   async function scores(run) {
-    content().innerHTML = `<div class="button-row"><button id="scoreRecent">最近游玩</button><label>成绩类型<select id="scoreIndex"><option value="1">经典 · 正常</option><option value="2">经典 · 专业</option><option value="3">秀模式</option></select></label><input id="scoreSongId" inputmode="numeric" placeholder="歌曲 ID（可选，不限定自制谱）" aria-label="成绩歌曲ID"><button id="scoreRank">读取成绩</button></div><div id="scoreBody"></div>`;
+    content().innerHTML = `<div class="score-tools"><button id="scoreRecent">最近游玩</button><i></i><select id="scoreIndex" aria-label="曲库分类">${R.SONG_GROUPS.map((name, i) => `<option value="${i + 1}">${name}</option>`).join('')}</select><input id="scoreSongId" inputmode="numeric" placeholder="歌曲 ID（可选）" aria-label="成绩歌曲ID"><button id="scoreRank">最佳成绩</button></div><div id="scoreBody"></div>`;
     const load = async (recent) => {
       const current = ++pendingRequest;
       try {
@@ -1107,101 +914,40 @@
     $('scoreRank').onclick = () => load(false);
     load(true);
   }
-  function dataCards(data, kind) {
-    const items = A.list(data);
-    if (!items.length && (!data || Object.keys(data).length === 0))
-      return '<p class="empty-state">暂无记录</p>';
-    const dataRows = items.length ? items : [data];
-    return `<div class="account-records">${dataRows
-      .slice(0, 300)
-      .map((item) => {
-        const title =
-          item.MusicName ||
-          item.Name ||
-          item.GoodsName ||
-          item.ResourceName ||
-          item.TeamName ||
-          item.UserName ||
-          item.MyOrderID ||
-          item.OrderID ||
-          labels[kind] ||
-          '记录';
-        const values = Object.entries(item || {}).filter(
-          ([key, v]) =>
-            v !== null &&
-            typeof v !== 'object' &&
-            !/(?:token|secret|phone|mobile|address|openId|unionId|path|url)/i.test(key),
-        );
-        const names = {
-          UserID: 'ID',
-          TeamID: '战队 ID',
-          MusicID: '歌曲 ID',
-          MusicLev: '谱面档位',
-          MusicLevNew: '记录难度',
-          MusicLevel: '等级',
-          Score: '得分',
-          MaxCombo: '最大连击',
-          Combo: '连击',
-          Rank: '名次',
-          Level: '等级',
-          Gold: '金币',
-          StarCoin: '星券',
-          AddTime: '记录时间',
-          PlayTime: '游玩时间',
-          CreateTime: '创建时间',
-          ExpireTime: '有效期',
-          TeamName: '战队',
-          OwnerName: '谱师',
-          PriceSale: '售价',
-          StatusText: '状态',
-          Status: '状态',
-          PerfectCount: 'Perfect',
-          GreatCount: 'Great',
-          GoodCount: 'Good',
-          BadCount: 'Bad',
-          MissCount: 'Miss',
-          MemberCount: '成员数量',
-          LeaderName: '队长',
-        };
-        return `<article>${item.MusicID ? artwork(item) : ''}<h5>${hooks.esc(title)}</h5>${item.MusicID ? '<p class="source-status">' + (item.__source === 'custom' ? '已核对自制谱' : item.__source === 'conflict' ? '同号商品与成绩曲名不同 · 来源未确认' : item.__source === 'same-name' ? '仅同号同名，尚不能确认成绩属于自制谱' : '谱面记录 · 来源未确认') + '</p><div class="music-levels">' + difficultyTags(item) + '</div><p class="song-facts">' + hooks.esc(A.durationText(item)) + ' · ' + hooks.esc(A.priceText(item)) + '</p>' : ''}<dl>${
-          values
-            .filter(([key]) => names[key])
-            .map(([key, v]) => `<div><dt>${names[key]}</dt><dd>${hooks.esc(v)}</dd></div>`)
-            .join('') || '<div><dt>状态</dt><dd>已从官方读取，当前响应暂无可展示字段</dd></div>'
-        }</dl>${Array.isArray(item.ItemRankList) ? dataCards(item.ItemRankList, 'scores') : ''}</article>`;
-      })
-      .join('')}</div>`;
-  }
   function renderDataView(data, kind) {
     const items = A.list(data);
     if (['favorites', 'published'].includes(kind)) {
-      dataPage = 1;
+      my.dataPage = 1;
       const draw = () => {
-        const page = items.slice((dataPage - 1) * 12, dataPage * 12);
-        content().innerHTML = `<div class="account-list-heading"><h4>${labels[kind]}</h4><button id="listRefresh">刷新</button></div><p class="field-hint">每页补全最多 12 首；当前官方列表返回 ${items.length} 项。</p><div id="dataMusicCards" class="music-cards compact-song-cards">${page.map((item, i) => card(item, i, kind)).join('') || '<p class="empty-state">暂无记录</p>'}</div>${pager('data', dataPage, items.length)}`;
+        const page = items.slice((my.dataPage - 1) * 12, my.dataPage * 12);
+        content().innerHTML = `<div class="account-list-heading"><h4>${labels[kind]}</h4><button id="listRefresh">刷新</button></div><p class="field-hint">每页补全最多 12 首；当前官方列表返回 ${items.length} 项。</p><div id="dataMusicCards" class="music-cards compact-song-cards">${page.map((item, i) => card(item, i, kind)).join('') || '<p class="empty-state">暂无记录</p>'}</div>${pager('data', my.dataPage, items.length)}`;
         bindCards($('dataMusicCards'), page, kind);
         $('listRefresh').onclick = () => {
           detailQueue.clear();
           render();
         };
         $('dataPrev').onclick = () => {
-          dataPage--;
+          my.dataPage--;
           draw();
         };
         $('dataNext').onclick = () => {
-          dataPage++;
+          my.dataPage++;
           draw();
         };
         hydrateCards(page, kind, 'dataMusicCards');
       };
       draw();
     } else {
-      content().innerHTML = '<h4>' + labels[kind] + '</h4><div id="recordBody"></div>';
+      if (kind === 'team') {
+        content().innerHTML = R.teamView(data, { esc: hooks.esc });
+        return;
+      }
+      content().innerHTML = '<div id="recordBody"></div>';
       renderRecords(data, kind, 'recordBody');
     }
   }
   function renderRecords(data, kind, target) {
-    const rows = A.list(data).length ? A.list(data) : [data],
+    const rows = A.list(data),
       flat = [];
     for (const row of rows) {
       if (!row || typeof row !== 'object') continue;
@@ -1209,24 +955,29 @@
         for (const child of row.ItemRankList) flat.push({ ...row, ...child, ItemRankList: undefined });
       } else flat.push(row);
     }
-    let page = 1;
+    let at = 1;
+    const cards = (subset) =>
+      !subset.length
+        ? '<p class="empty-state">暂无记录</p>'
+        : kind === 'orders'
+          ? R.orderCards(subset, { esc: hooks.esc })
+          : R.scoreCards(subset, { esc: hooks.esc, artwork, difficultyTags });
     const draw = () => {
       stopEnrichment();
-      const subset = flat.slice((page - 1) * 12, page * 12);
-      $(target).innerHTML =
-        `<div id="recordRows">${dataCards(subset, kind)}</div>${pager('record', page, flat.length)}`;
+      const subset = flat.slice((at - 1) * 12, at * 12);
+      $(target).innerHTML = `<div id="recordRows">${cards(subset)}</div>${pager('record', at, flat.length)}`;
       $('recordPrev').onclick = () => {
-        page--;
+        at--;
         draw();
       };
       $('recordNext').onclick = () => {
-        page++;
+        at++;
         draw();
       };
-      const songs = subset.filter((row) => Number(row.MusicID) > 0);
+      const songs = subset.filter((row) => Number(row.MusicID) > 0 && Number(row.OwnerType) !== 1);
       if (songs.length)
         hydrateCards(songs, kind, 'recordRows', () => {
-          $('recordRows').innerHTML = dataCards(subset, kind);
+          $('recordRows').innerHTML = cards(subset);
         });
     };
     draw();
@@ -1273,7 +1024,7 @@
       esc: hooks.esc,
       body: content,
       status,
-      cache,
+      cache: my.cache,
       isCurrent: () => run === viewRun && !!content(),
       download: hooks.download,
       fetchResource,
@@ -1282,80 +1033,79 @@
   }
   function init(h) {
     hooks = h;
+    let storage;
     try {
-      vault = new A.Vault(root.localStorage);
+      storage = root.localStorage;
+      storage.getItem(root.DCAccountStore.KEY);
     } catch {
-      vault = new A.Vault({
-        getItem() {
-          return null;
-        },
-        setItem() {
-          throw Error('存储不可用');
-        },
-        removeItem() {},
-      });
+      const blocked = () => {
+        throw Error('存储不可用');
+      };
+      storage = { getItem: () => null, setItem: blocked, removeItem() {} };
     }
-    vault.read();
-    updateButton();
-    $('accountBtn').onclick = open;
-    $('modal').addEventListener('close', () => {
-      stopQR();
-      stopEnrichment();
-      clearInterval(smsTimer);
-      if ($('accountBody')) {
-        stopCatalogue();
-        viewRun++;
-        pendingRequest++;
-        for (const c of requestControllers) c.abort();
-        requestControllers.clear();
-        $('accountBody').replaceChildren();
-      }
+    vault = new root.DCAccountStore.Accounts(storage);
+    const esc = hooks.esc;
+    page = root.DCAccountPage.create({
+      esc,
+      accounts: () => vault.list(),
+      portrait: () => (my.cache.profile ? root.DCAccountProfile.avatar(my.cache.profile, esc) : ''),
+      onSection: go,
+      onScan: showScan,
+      onLogin: addAccount,
+      onSwitch: switchAccount,
+      onRemove: removeAccount,
+      onClose: stopWork,
+      legal: hooks.legal,
     });
+    login = root.DCAccountLogin.create({ esc, body: content, request, status, success: loginSuccess });
+    scan = root.DCAccountScan.create({ esc, body: content, request, user: () => active()?.user || {} });
+    enter();
+    $('accountBtn').onclick = open;
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) return;
-      const before = !!vault.memory,
-        value = active();
-      if (before && !value) {
-        expire();
+      if (document.hidden) {
+        // Never keep the camera on in the background.
+        if (page.isOpen() && page.view() === 'scan') scan.stop();
         return;
       }
-      if (qrId) {
-        clearTimeout(qrTimer);
-        pollQR(qrRun);
-      }
+      if (checkExpiry()) return;
+      if (page.isOpen() && page.view() === 'scan') scan.show();
+      login.resume();
     });
     root.addEventListener('storage', (event) => {
-      if (event.key !== A.KEY) return;
-      vault.memory = null;
-      vault.memoryOnly = false;
-      const value = active();
-      stopPrivate();
-      updateButton();
-      if ($('accountBody') && $('modal').open) {
-        if (value) {
-          shell();
-          render();
-        } else showLogin();
+      if (event.key !== root.DCAccountStore.KEY) return;
+      const before = vault.activeKey,
+        usable = !!active();
+      vault.reload();
+      if (before === vault.activeKey && usable === !!active()) {
+        updateButton();
+        return;
       }
+      enter();
+      if (!page.isOpen()) return;
+      if (active()) render();
+      else showLogin();
     });
-    setInterval(() => {
-      const had = !!vault.memory;
-      if (had && !active()) expire();
-    }, 30000);
+    setInterval(checkExpiry, 30000);
+  }
+  /* The login may run out while the page stays open. */
+  let wasUsable = false;
+  function checkExpiry() {
+    const usable = !!active(),
+      ended = wasUsable && !usable && vault.expired;
+    wasUsable = usable;
+    if (ended) expire();
+    return ended;
   }
   function open() {
-    stopQR();
-    if (active()) {
-      shell();
-      render();
-    } else showLogin();
+    if (vault.list().length) page.openPicker();
+    else showLogin();
   }
+  /* Leaves every account, e.g. for a full reset. */
   function clear() {
-    stopQR();
-    stopPrivate();
-    vault?.clear();
-    if (vault) vault.expired = false;
-    updateButton();
+    vault.clear();
+    environments.clear();
+    enter();
+    page.hide();
   }
-  root.DCAccount = { init, open, clear };
+  root.DCAccount = { init, open, clear, scan: showScan, back: () => !!page?.back() };
 })(window);

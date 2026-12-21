@@ -16,7 +16,7 @@ function header(title) {
   return `<div class="modal-heading"><h3>${title}</h3><button data-close aria-label="关闭">×</button></div>`;
 }
 function openModal(html, large = false) {
-  $('modal').classList.remove('account-modal', 'settings-modal');
+  $('modal').classList.remove('settings-modal');
   $('modal').classList.toggle('skin-modal', large);
   $('modalBody').innerHTML = html;
   $$('[data-close]').forEach((b) => (b.onclick = () => $('modal').close()));

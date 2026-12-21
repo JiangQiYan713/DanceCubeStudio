@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Asked for only when the user opens the machine login scanner. -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <!-- No screenOrientation: the site has its own portrait and landscape layouts. -->
     <application
         android:label="@string/app_name"

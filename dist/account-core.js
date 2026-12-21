@@ -35,125 +35,6 @@
       return null;
     }
   }
-  class Vault {
-    constructor(storage, now = () => Date.now()) {
-      this.storage = storage;
-      this.now = now;
-      this.memory = null;
-      this.memoryOnly = false;
-      this.expired = false;
-    }
-    read() {
-      let item = this.memory;
-      try {
-        if (!this.memoryOnly) {
-          const raw = this.storage.getItem(KEY);
-          if (raw) item = JSON.parse(raw);
-        }
-      } catch {
-        if (!this.memoryOnly) {
-          this.clear();
-          return null;
-        }
-      }
-      if (!item) return null;
-      if (
-        typeof item.token !== 'string' ||
-        !item.token ||
-        item.token.length > 16384 ||
-        /[\r\n]/.test(item.token) ||
-        !Number.isFinite(item.createdAt) ||
-        !Number.isFinite(item.expiresAt) ||
-        item.createdAt > this.now() + 300000 ||
-        !item.user ||
-        typeof item.user !== 'object'
-      ) {
-        this.clear();
-        return null;
-      }
-      if (Math.min(item.expiresAt, item.createdAt + WEEK) <= this.now()) {
-        this.clear();
-        this.expired = true;
-        return null;
-      }
-      item.expiresAt = Math.min(item.expiresAt, item.createdAt + WEEK);
-      item.user = {
-        id: String(item.user.id || '').slice(0, 100),
-        name: String(item.user.name || '舞立方用户').slice(0, 100),
-        avatar: mediaURL(item.user.avatar) || '',
-      };
-      this.memory = item;
-      return item;
-    }
-    save(response, user = {}) {
-      if (
-        typeof response.access_token !== 'string' ||
-        !response.access_token ||
-        response.access_token.length > 16384 ||
-        /[\r\n]/.test(response.access_token)
-      )
-        throw Error('登录接口没有返回有效令牌');
-      const now = this.now(),
-        duration = Number(response.expires_in),
-        absolute = dateValue(response['.expires']),
-        expiresAt = Math.min(
-          now + WEEK,
-          Number.isFinite(duration) && duration > 0 ? now + duration * 1000 : now + WEEK,
-          Number.isFinite(absolute) ? absolute : now + WEEK,
-        );
-      if (expiresAt <= now) throw Error('登录接口返回的令牌已过期');
-      const item = {
-        token: response.access_token,
-        createdAt: now,
-        expiresAt,
-        user: {
-          id: String(user.id || response.user_id || response.userId || ''),
-          name: String(user.name || '舞立方用户').slice(0, 100),
-          avatar: mediaURL(user.avatar) || '',
-        },
-      };
-      this.memory = item;
-      this.memoryOnly = false;
-      this.expired = false;
-      let persisted = true;
-      try {
-        this.storage.setItem(KEY, JSON.stringify(item));
-      } catch {
-        persisted = false;
-        this.memoryOnly = true;
-      }
-      return { ...item, persisted };
-    }
-    updateUser(user) {
-      const item = this.read();
-      if (!item) return;
-      item.user = {
-        id: String(user.UserID || item.user.id || ''),
-        name: String(user.UserName || user.Nickname || user.Name || item.user.name).slice(0, 100),
-        avatar:
-          mediaURL(
-            user.HeadimgURL ||
-              user.HeadImgUrl ||
-              user.HeadImg ||
-              user.Avatar ||
-              user.Icon ||
-              item.user.avatar,
-          ) || '',
-      };
-      this.memory = item;
-      try {
-        this.storage.setItem(KEY, JSON.stringify(item));
-      } catch {}
-      return item.user;
-    }
-    clear() {
-      this.memory = null;
-      this.memoryOnly = false;
-      try {
-        this.storage.removeItem(KEY);
-      } catch {}
-    }
-  }
   function list(value) {
     if (Array.isArray(value)) return value;
     for (const key of ['List', 'list', 'Data', 'Items']) if (Array.isArray(value?.[key])) return value[key];
@@ -849,7 +730,6 @@
     BASE,
     KEY,
     WEEK,
-    Vault,
     dateValue,
     mediaURL,
     list,

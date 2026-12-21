@@ -1,5 +1,6 @@
 package studio.dancecube.android;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
@@ -11,6 +12,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JsResult;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -27,7 +29,8 @@ public class MainActivity extends Activity {
     private static final String ORIGIN = "http://127.0.0.1:" + LocalServer.PORT + "/";
     private static final String PAUSE = "if(typeof pause==='function')pause();";
     private static final String SAVE = PAUSE + "if(typeof flushSave==='function')flushSave();";
-    private static final int CHOOSE_FILES = 10;
+    private static final String BACK = "!!(window.DCBack&&window.DCBack())";
+    private static final int CHOOSE_FILES = 10, ASK_CAMERA = 12;
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ExportBridge exports = new ExportBridge(this);
@@ -38,6 +41,7 @@ public class MainActivity extends Activity {
     private View customView;
     private WebChromeClient.CustomViewCallback customCallback;
     private ValueCallback<Uri[]> chooser;
+    private PermissionRequest camera;
     private boolean busy, checked;
 
     @Override
@@ -220,6 +224,27 @@ public class MainActivity extends Activity {
             return true;
         }
 
+        /** The machine login scans a QR code. Only the local site gets the camera, and never the microphone. */
+        @Override
+        public void onPermissionRequest(PermissionRequest request) {
+            boolean video = false;
+            for (String resource : request.getResources())
+                video |= PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource);
+            if (!video || !ORIGIN.equals(request.getOrigin() + "/") && !ORIGIN.equals(request.getOrigin().toString())) {
+                request.deny();
+                return;
+            }
+            if (camera != null) camera.deny();
+            camera = request;
+            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) answerCamera(true);
+            else requestPermissions(new String[] {Manifest.permission.CAMERA}, ASK_CAMERA);
+        }
+
+        @Override
+        public void onPermissionRequestCanceled(PermissionRequest request) {
+            if (camera == request) camera = null;
+        }
+
         @Override
         public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
             new AlertDialog.Builder(MainActivity.this)
@@ -240,6 +265,20 @@ public class MainActivity extends Activity {
                     .show();
             return true;
         }
+    }
+
+    private void answerCamera(boolean granted) {
+        if (camera == null) return;
+        if (granted) camera.grant(new String[] {PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+        else camera.deny();
+        camera = null;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] names, int[] results) {
+        super.onRequestPermissionsResult(request, names, results);
+        if (request == ASK_CAMERA)
+            answerCamera(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
     }
 
     private boolean leaveFullscreen() {
@@ -280,7 +319,19 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (leaveFullscreen() || busy) return;
-        if (web != null) web.evaluateJavascript(PAUSE, null);
+        if (web == null) {
+            menu();
+            return;
+        }
+        // The page first closes what is open (dialog, account page, enlarged preview); the menu comes last.
+        web.evaluateJavascript(BACK, handled -> {
+            if ("true".equals(handled) || isFinishing()) return;
+            web.evaluateJavascript(PAUSE, null);
+            menu();
+        });
+    }
+
+    private void menu() {
         new AlertDialog.Builder(this)
                 .setTitle("DanceCube Studio · Android " + appVersion())
                 .setItems(new String[] {"继续编辑", "检查更新", "重新下载站点", "退出"}, (d, choice) -> {

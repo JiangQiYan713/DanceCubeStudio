@@ -26,7 +26,10 @@
 | preview-shared.js / preview-assets.js / preview-calibration.js | 内外圈共用几何、运动、特效、贴图与前缘对齐 |
 | show-preview.js | 内圈、滑条、外框旋转与经典皮肤的联合渲染 |
 | settings-core.js / web-settings.js | 设置规范、条件校验、独立媒体与配置迁移 |
-| account-core.js / account.js | 固定官方来源、登录 Vault、商店、背包与入库 |
+| account-core.js / account-store.js | 固定官方来源与媒体白名单；本机多账号存储 |
+| account.js | 账号切换与请求、商店、背包与入库 |
+| account-page.js / account-login.js / account-scan.js / account-records.js | 账号页框架与账号选择、登录流程、机台扫码、成绩 / 订单 / 战队卡片 |
+| vendor/jsQR.js | 第三方二维码识别（Apache-2.0），打开扫码时才加载 |
 | account-profile.js / account-resources.js / account-people.js | 资料设置、道具图、玩家只读入口 |
 | recipes.js / recipes-ui.js | 配方格式、原子插入与本机模板库 |
 | docs.js | 转义 Markdown、允许的链接、表格与默认收起的作者条目 |
@@ -39,6 +42,8 @@
 `dist/app/` 的文件是普通脚本，共享顶层名称，按 index.html 中的顺序加载：state、ui、storage、history、transport、device、editor-view、preview、display、analysis、library、editor-input、tempo、generator、controls、chart-actions、transfer、documents、labs，最后是 app.js。加载时立即执行的代码不能调用后面文件里的函数，事件处理和 `boot()` 之后没有限制。
 
 布局由 `deviceKind()` 判断，写在 `<html data-device="pc|tablet|phone">`。样式只在对应的 desktop / tablet / phone.css 中改，互不影响。工具按钮、菜单、账号和播放栏在三种布局里位置不同，由 `SLOTS` 表移动同一个元素，不要复制按钮。对话框由 `#modalBody` 滚动；自带底部按钮的长表单（试玩、设置）自己收缩并在内部滚动，按钮因此始终可见。
+
+手机有歌曲、制谱、工具三页（`data-page`）。制谱页的 `data-mobile-panel` 为 `both`（预览在上、谱面在下）或 `preview`（只看预览）；预览高度是 `--preview-share`，由分隔条拖动并记住。`window.DCBack()` 关闭最上层界面并返回 true，安卓返回键先调用它；新增浮层时要接入这里。
 
 安卓应用在 `<head>` 之后注入一个脚本并设置 `window.DC_ANDROID`。更轻的默认值（60 FPS、关闭频谱与在线壁纸）由 `DCSettings.forApp` 处理。已安装的旧版应用仍依赖这些约定，不能改：index.html 中有原样的 `<head>`，存在 app.js，`pause()` 与 `flushSave()` 是全局函数，根目录 `VERSION` 有效。
 
@@ -167,19 +172,23 @@ DCSettings.normalize 只接受有限数值与白名单枚举，颜色支持 #RGB
 
 ## 账号、商店与资源边界
 
-官方 API 固定基址 `https://dancedemo.shenghuayule.com/Dance`。token 仅发往固定 API，不附在外部媒体请求，不放 URL、日志或谱包。Vault 使用独立 localStorage，截止取官方有效期与创建后 7 天较早值。401 / invalid_token 清理，短信 / 图形码仅在内存。扫码非重叠轮询，关闭取消；第三方站点不伪造微信运行环境或 OAuth 回调。
+官方 API 固定基址 `https://dancedemo.shenghuayule.com/Dance`。token 仅发往固定 API，不附在外部媒体请求，不放 URL、日志或谱包。`DCAccountStore.Accounts` 使用独立 localStorage（`dc-studio-accounts-v2`，自动接管旧的单账号记录），每个账号的截止取官方有效期与创建后 7 天较早值；过期或 401 / invalid_token 只清除该账号的 token，条目保留以便重新登录。account.js 为每个账号保存一份 `environment()`（当前为 `my`），切换后旧请求的结果作废，不要把账号数据放进共用变量。短信 / 图形码仅在内存。扫码非重叠轮询，关闭取消；第三方站点不伪造微信运行环境或 OAuth 回调。
 
 显式歌曲 ID 调 MusicData/GetGoodsInfo；曲名与谱师分别处理，不以纯数字自动识别意图。完整目录检索分批且标注范围，未完成保持部分状态。实际等级取 MusicLevel，MusicLevNew 是档位；0 级合法，null / 未提供才未知。共享歌曲 ID 无自制详情时不标自制，网络失败不等于不存在。
 
 详情串行限流、TTL / 容量上限与取消信号防止请求风暴。切页使旧任务失效，列表显示进度。媒体 / 谱面失败分开，CORS、网络及登录权限不能通过猜测 URL 或附带 token 绕过。已下架但官方仍允许下载的资源可入库，不能推断所有下架资源均可读取。
 
+机台登录为 `GET /api/Machine/AppLogin?qrCode=扫码原文`，由用户确认后发送一次，不自动重试。只在官方 App 的行为中核对过，尚未在真实机台验证。
+
+调试账号功能用 `node tools/serve.cjs --fakeuser`，数据全部编造，见仓库 dev/fakeuser/README.md；该目录不属于 dist，不会下发。
+
 资料与设置只呈现官方字段；战力曲线预载后绘制时间轴，双荣誉分区。机台参数按 ParamType 选择请求语义，数值允许有限实数，不擅自限范围或为缺失项合成全快照。保存按钮才执行账号写入。道具按官方分类原图展示 / 下载，网页光标预览与真实装备分开。
 
-成绩查询、收藏官谱列表、道具光标兼容、玩家名称匹配、战队设置与订单明细有已知限制，见 plan.MD。相关函数存在不等于整个官方功能可用。当前任务只展示计划，不为这些条目添加接口。
+收藏官谱列表、道具光标兼容与战队设置有已知限制，见 plan.MD。
 
 ## 存储、配方和文档
 
-IndexedDB 库 `dancecube-studio-v2` 的 store 保存 session、assets、skin、analysis:*、package:<songId>、recipes 与 web-*。localStorage 备份会话并独立存 Vault。歌曲 ZIP 停顿后生成，播放时延后，视图变化不重复打包。配额失败保留现有状态并提供导出，不自动删用户文件。
+IndexedDB 库 `dancecube-studio-v2` 的 store 保存 session、assets、skin、analysis:*、package:<songId>、recipes 与 web-*。localStorage 备份会话并独立存账号列表。歌曲 ZIP 停顿后生成，播放时延后，视图变化不重复打包。配额失败保留现有状态并提供导出，不自动删用户文件。
 
 dc-recipe-1 为相对拍音符，dc-recipe-library-1 为集合。模板只保留六键音符 / 起止数组及描述，不保存音频、BPMList、Effect、未知原始字段或凭据。上限 500 份 / 8 MB / 每份 20000 音符；插入支持缩放、镜像、重复，先验证碰撞再建一次撤销记录。负拍目标直接拒绝，不夹到 0。
 
@@ -242,4 +251,4 @@ web-settings.js 直接用 DCSettings.effectiveURL 加载外部背景；删除默
 
 ## 作者
 
-JiangQiYan 使用 OpenAI ChatGPT / GPT 完成 6.1.0 及以前的代码。6.2.0 由 Claude（Anthropic）完成：界面重做、app.js 与样式拆分、自动写谱引擎、试玩改进、安卓下载与更新、测试与文档整理。
+JiangQiYan 使用 OpenAI ChatGPT / GPT 完成 6.1.0 及以前的代码。6.2.0 由 Claude（Anthropic）完成：界面重做、app.js 与样式拆分、自动写谱引擎、试玩改进、安卓下载与更新、测试与文档整理。6.3.0 由 Claude 完成：手机制谱页与两栏歌曲页、账号页、多账号、机台扫码、假用户调试模块。

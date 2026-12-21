@@ -3,9 +3,13 @@
 function fitLiveStage() {
   const surface = $('liveSurface');
   if (!surface || document.fullscreenElement === $('stage')) return;
-  const r = surface.getBoundingClientRect(),
-    width = Math.max(1, Math.min(r.width, (Math.max(1, (r.height || r.width) - 56) * 828) / 808)),
-    height = (width * 808) / 828 + 56;
+  // The phone's split view, and its landscape view, leave out the title and status lines (32 + 24 px).
+  const html = document.documentElement.dataset,
+    lines =
+      html.device === 'phone' && (html.mobilePanel === 'both' || html.orientation === 'landscape') ? 0 : 56,
+    r = surface.getBoundingClientRect(),
+    width = Math.max(1, Math.min(r.width, (Math.max(1, (r.height || r.width) - lines) * 828) / 808)),
+    height = (width * 808) / 828 + lines;
   if (r.width > 0) {
     $('stage').style.setProperty('--live-width', width + 'px');
     $('stage').style.setProperty('--live-height', height + 'px');

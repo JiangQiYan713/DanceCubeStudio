@@ -17,6 +17,7 @@
 ```sh
 node tools/serve.cjs            # http://localhost:8964/
 python -m http.server 8964 --directory dist
+node tools/serve.cjs --fakeuser # 假账号调试模式，见 dev/fakeuser/README.md
 ```
 
 不要直接双击 HTML：Worker、资源读取和本机存储需要 HTTP。浏览器按地址分别保存歌曲和设置，更换域名或端口前请先导出。
@@ -28,6 +29,7 @@ python -m http.server 8964 --directory dist
 | `dist/` | 完整网站，也是客户端更新时下载的内容 |
 | `dist/app/`、`dist/css/` | 工作台脚本（按功能拆分）与样式（桌面 / 平板 / 手机分开） |
 | `android/`、`installer/` | 安卓应用与 Windows 安装器源码 |
+| `dev/fakeuser/` | **仅供开发**：编造的账号数据，用于调试账号页。不在 `dist/` 内，不会下发到客户端 |
 | `tests/`、`tools/` | 自动测试；版本同步与本地服务器 |
 | `docs/` | 设计说明与测试说明，`docs/history/` 为旧版本记录 |
 
@@ -49,4 +51,4 @@ node tools/version.cjs 6.3.0    # 改版本号，并同步到网页、脚本缓�
 
 ## 作者
 
-由 JiangQiYan 制作。早期代码使用 OpenAI ChatGPT / GPT 完成；6.2.0 的界面重做、代码拆分、自动写谱引擎、安卓更新机制和文档整理由 **Claude**（Anthropic）完成。第三方资源与致谢见[法律声明](dist/LEGAL.md)。
+由 JiangQiYan 制作。早期代码使用 OpenAI ChatGPT / GPT 完成；6.2.0 的界面重做、代码拆分、自动写谱引擎、安卓更新机制和文档整理，以及 6.3.0 的手机制谱页、歌曲页、账号页、多账号与机台扫码由 **Claude**（Anthropic）完成。第三方资源与致谢见[法律声明](dist/LEGAL.md)。

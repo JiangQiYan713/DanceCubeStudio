@@ -74,7 +74,7 @@ async function runAnalysis(force = false) {
     for (let i = 0; i < length; i++)
       mono[i] += (data[Math.min(data.length - 1, Math.floor(i * ratio))] || 0) / buffer.numberOfChannels;
   }
-  worker = new Worker('analysis-worker.js?v=6.2.0');
+  worker = new Worker('analysis-worker.js?v=6.3.0');
   const currentWorker = worker;
   analysisPromise = new Promise((resolve, reject) => {
     rejectAnalysis = reject;

@@ -51,6 +51,7 @@ function syncUI() {
   $('stageLevel').textContent = `${C.LEVELS[ch.tier].name} Lv.${ch.level}`;
   $('stageLevel').style.color = C.LEVELS[ch.tier].color;
   $('waveTitle').textContent = session.song.title;
+  $('crumbSong').textContent = session.song.title;
   $('audioName').textContent = ch.audioName || '导入 / 替换音乐';
   $('effectCount').textContent = `${ch.timings.length} / ${ch.effects.filter((e) => 'scroll' in e).length}`;
   renderBPMList();
@@ -103,8 +104,8 @@ function syncUI() {
   $('showBackground').checked = !!p.showUseBackground;
   $('useBackground').closest('label').hidden = show;
   document.body.classList.toggle('show-editing', show);
-  document.querySelector('.workspace-heading .pill').textContent = show ? '秀谱编辑' : '经典六键';
-  document.querySelector('#songControls .tiny-tag').textContent = show
+  document.querySelector('.workspace-heading > .pill').textContent = show ? '秀谱编辑' : '经典六键';
+  document.querySelector('.song-summary .tiny-tag').textContent = show
     ? 'DANCECUBE · SHOW'
     : 'MALODY · 6 KEY';
   for (const id of ['generateBtn', 'recipesBtn']) $(id).disabled = show;
@@ -164,6 +165,10 @@ function syncUI() {
     'aria-label',
     show ? '秀谱编辑器，外圈123654，内圈ABCDEF，滑条仅可位于外圈' : '经典六轨编辑器',
   );
+  const level = $('stageLevel').textContent;
+  $('crumbChart').textContent = level;
+  $('chartGroupHint').textContent = level;
+  $('startEditBtn').querySelector('span').textContent = '开始制谱 · ' + level;
   updateSelectionUI();
   updateTransport();
 }
@@ -174,6 +179,7 @@ function updateSelectionUI() {
   $('deleteBtn').disabled = !selection.size;
   $('pasteBtn').disabled = !clipboard.length;
   $('noteProperties').disabled = !isShow() || selection.size !== 1;
+  document.documentElement.classList.toggle('has-selection', !!selection.size);
 }
 
 function updateTransport() {

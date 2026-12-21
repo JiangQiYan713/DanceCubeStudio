@@ -7,3 +7,4 @@ android
 *.md
 *.MD
 tests/fixtures
+dist/vendor

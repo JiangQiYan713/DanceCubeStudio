@@ -18,7 +18,7 @@ const ctx = {
   Date,
 };
 vm.createContext(ctx);
-for (const name of ['core', 'project', 'formats', 'recipes', 'docs', 'account-core'])
+for (const name of ['core', 'project', 'formats', 'recipes', 'docs', 'account-core', 'account-store'])
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + name + '.js'), 'utf8'), ctx);
 const C = ctx.DCCore,
   R = ctx.DCRecipes,
@@ -88,29 +88,67 @@ const storage = new Map(),
     removeItem: (k) => storage.delete(k),
   };
 let now = Date.parse('2026-11-01T00:00:00Z');
-const vault = new A.Vault(adapter, () => now);
-let saved = vault.save({ access_token: 'test-only-no-real-credential', expires_in: 30 * 86400, user_id: 7 });
-assert.equal(saved.expiresAt, now + A.WEEK);
-now += A.WEEK + 1;
-assert.equal(vault.read(), null);
+const { Accounts, KEY } = ctx.DCAccountStore,
+  login = (vault, id, seconds = 30 * 86400) =>
+    vault.save({ access_token: 'test-only-' + id, expires_in: seconds, userId: String(id) });
+// The single account of 6.2 and earlier is taken over once.
+storage.set(
+  A.KEY,
+  JSON.stringify({
+    token: 'old-login',
+    createdAt: now,
+    expiresAt: now + 5000,
+    user: { id: '5', name: '旧账号' },
+  }),
+);
+const vault = new Accounts(adapter, () => now);
+assert.equal(vault.read().token, 'old-login');
+assert.equal(vault.read().user.name, '旧账号');
 assert.equal(storage.has(A.KEY), false);
+vault.clear();
+let saved = login(vault, 7);
+assert.equal(saved.expiresAt, now + A.WEEK);
+// Several accounts: each keeps its own token, one is current, the list never shows a token.
+login(vault, 8, 60);
+assert.equal(vault.list().length, 2);
+assert.equal(vault.read().user.id, '8');
+assert(!JSON.stringify(vault.list()).includes('test-only'));
+const [first, second] = vault.list().map((x) => x.key);
+assert.equal(vault.switchTo(first).token, 'test-only-7');
+assert.equal(new Accounts(adapter, () => now).activeKey, first);
+login(vault, 7);
+assert.equal(vault.list().length, 2, 'logging in again replaces the same person');
+// Expiry takes the token away but leaves the entry, and concerns only that account.
+now += 61000;
+assert.equal(
+  vault
+    .list()
+    .map((x) => x.expired)
+    .join(),
+  'false,true',
+);
+assert.equal(vault.switchTo(second), null);
 assert.equal(vault.expired, true);
-saved = vault.save({ access_token: 'short-lived-test', expires_in: 60 });
-assert.equal(saved.expiresAt, now + 60000);
+assert(!storage.get(KEY).includes('test-only-8'));
+vault.switchTo(first);
 vault.updateUser({
   UserID: 42,
   UserName: '玩家',
   Phone: 'never-save',
   HeadimgURL: 'https://wx.qlogo.cn/mmopen/test',
 });
-assert(!storage.get(A.KEY).includes('never-save'));
+assert(!storage.get(KEY).includes('never-save'));
 assert.equal(vault.read().user.name, '玩家');
+vault.remove(first);
+assert.equal(vault.read(), null);
+assert.equal(vault.list().length, 1);
+assert.throws(() => vault.switchTo('missing'));
 vault.clear();
-storage.set(A.KEY, 'not json');
-assert.equal(vault.read(), null);
-storage.set(A.KEY, JSON.stringify({ token: 'bad', createdAt: now, expiresAt: now + 10000 }));
-assert.equal(vault.read(), null);
-assert.equal(storage.has(A.KEY), false);
+assert.equal(storage.has(KEY), false);
+storage.set(KEY, 'not json');
+assert.equal(new Accounts(adapter, () => now).list().length, 0);
+storage.set(KEY, JSON.stringify({ active: 'x', list: [{ key: 'x', token: 'bad', user: {} }, null, 7] }));
+assert.equal(new Accounts(adapter, () => now).list().length, 0);
 assert.throws(() => vault.save({ access_token: 'bad\nvalue' }));
 assert.equal(A.mediaURL('https://evil.example/token.png'), null);
 assert.equal(A.mediaURL('javascript:alert(1)'), null);

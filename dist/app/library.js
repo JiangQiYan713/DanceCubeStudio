@@ -7,6 +7,21 @@ function updateSongTitles() {
     if (s) el.textContent = s.song.title;
   });
 }
+/* One small cover per song. The object URL is kept until the picture itself changes. */
+const songCovers = new Map();
+function songCoverURL(item) {
+  const ch = item.charts.find((c) => c.id === item.activeChartId) || item.charts[0],
+    record = ch?.backgroundName ? assetRecord(ch.backgroundName, ch, item) : null,
+    known = songCovers.get(item.id);
+  if (known?.data === record?.data) return known?.url || '';
+  if (known) URL.revokeObjectURL(known.url);
+  songCovers.delete(item.id);
+  if (!record) return '';
+  const url = URL.createObjectURL(new Blob([record.data], { type: record.mime || 'image/jpeg' }));
+  songCovers.set(item.id, { data: record.data, url });
+  return url;
+}
+/* Left: songs. Right: difficulties of the current song. The forms next to them are filled by syncUI. */
 function renderLibrary() {
   DCProject.sync(session);
   const signature =
@@ -14,17 +29,15 @@ function renderLibrary() {
       session.songs.map((s) => [
         s.id,
         s.song.title,
-        s.expanded,
         s.activeChartId,
-        s.chartExpanded,
         s.charts.map((c) => [
           c.id,
           c.name,
           c.level,
           c.tier,
           c.mode,
+          c.backgroundName,
           c.rec?.status,
-          c.rec ? DCRecCore.unresolved(c).length : 0,
           c.notes.length,
           c.shownotes?.length,
           chartUnits(c),
@@ -34,61 +47,31 @@ function renderLibrary() {
     ) + session.activeSongId;
   if (signature === librarySignature) return;
   librarySignature = signature;
-  const songControls = $('songControls'),
-    chartControls = $('chartControls');
-  $('formStaging').append(songControls, chartControls);
+  const current = chart(),
+    fakes = (c) => (c.mode === 'show' ? c.showStats.fake : c.notes.filter(C.isFake).length);
   $('songTotal').textContent = session.songs.length;
   $('songLibrary').innerHTML = session.songs
-    .map(
-      (s) =>
-        `<section class="song-card ${s.id === session.activeSongId ? 'selected' : ''}" role="option" aria-selected="${s.id === session.activeSongId}"><div class="song-card-header"><button data-song-select="${esc(s.id)}" class="song-select"><i class="radio-dot"></i><span data-song-title="${esc(s.id)}">${esc(s.song.title)}</span><small>${s.charts.length} 谱</small></button><button data-song-toggle="${esc(s.id)}" aria-label="展开或收起 ${esc(s.song.title)}" aria-expanded="${s.expanded}">${s.expanded ? '⌄' : '›'}</button><button class="library-delete" data-song-delete="${esc(s.id)}" title="删除本地歌曲与缓存" aria-label="删除歌曲 ${esc(s.song.title)}">×</button></div><div class="song-card-body" data-song-body="${esc(s.id)}" ${s.expanded ? '' : 'hidden'}>${s.id === session.activeSongId ? '<div id="activeSongDock"></div>' : `<div class="inactive-charts">${s.charts.map((c) => `<button data-other-chart="${esc(c.id)}" data-parent-song="${esc(s.id)}">${C.LEVELS[c.tier].name} · Lv.${c.level}${c.mode === 'show' ? ' <em class="show-plus">SHOW+</em>' : ''}</button>`).join('')}</div>`}</div></section>`,
-    )
+    .map((s) => {
+      const selected = s.id === session.activeSongId,
+        cover = songCoverURL(s);
+      return `<button class="song-row ${selected ? 'selected' : ''}" role="option" aria-selected="${selected}" data-song-select="${esc(s.id)}"><span class="song-thumb">${cover ? `<img src="${cover}" alt="" loading="lazy" decoding="async">` : 'DC'}</span><span class="song-row-text"><b data-song-title="${esc(s.id)}">${esc(s.song.title)}</b><small>${s.charts.length} 个难度</small></span></button>`;
+    })
     .join('');
-  $('activeSongDock').append(songControls);
-  const current = chart();
   $('chartList').innerHTML = session.charts
     .map(
       (c) =>
-        `<div class="difficulty-row ${c.id === current.id ? 'selected' : ''}" style="--tier:${C.LEVELS[c.tier].color}"><div class="difficulty-heading"><button data-chart="${esc(c.id)}" class="difficulty-select" role="radio" aria-checked="${c.id === current.id}"><i class="radio-dot"></i><span>${esc(c.name)}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${C.LEVELS[c.tier].name} · ${esc(String(chartUnits(c)))} 物量 / ${c.mode === 'show' ? c.showStats.fake : c.notes.filter(C.isFake).length} 假键</small></span>${c.rec?.status === 'pending' ? '<em class="rec-badge">REC</em>' : ''}${c.mode === 'show' ? '<em class="show-plus">SHOW+</em>' : ''}<b>${c.level}</b></button><button data-chart-expand="${esc(c.id)}" aria-label="展开或隐藏难度设置" aria-expanded="${c.id === current.id && activeSong().chartExpanded[c.id] !== false}">${c.id === current.id && activeSong().chartExpanded[c.id] !== false ? '⌄' : '›'}</button><button class="library-delete" data-chart-delete="${esc(c.id)}" title="删除本地难度" aria-label="删除难度 ${esc(c.name)}">×</button></div>${c.id === current.id ? '<div id="activeChartDock"></div>' : ''}</div>`,
+        `<div class="difficulty-row ${c.id === current.id ? 'selected' : ''}" style="--tier:${C.LEVELS[c.tier].color}"><button data-chart="${esc(c.id)}" class="difficulty-select" role="radio" aria-checked="${c.id === current.id}"><b>${c.level}</b><span>${esc(c.name)}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${C.LEVELS[c.tier].name} · ${esc(String(chartUnits(c)))} 物量${fakes(c) ? ' · ' + fakes(c) + ' 假键' : ''}</small></span>${c.rec?.status === 'pending' ? '<em class="rec-badge">REC</em>' : ''}${c.mode === 'show' ? '<em class="show-plus">SHOW+</em>' : ''}</button><button class="library-delete" data-chart-delete="${esc(c.id)}" title="删除本地难度" aria-label="删除难度 ${esc(c.name)}">×</button></div>`,
     )
     .join('');
-  $('activeChartDock').append(chartControls);
-  chartControls.hidden = activeSong().chartExpanded[current.id] === false;
-  $$('[data-song-delete]').forEach((b) => (b.onclick = () => deleteLocalModal(b.dataset.songDelete)));
+  $$('[data-song-select]').forEach((b) => (b.onclick = () => switchSong(b.dataset.songSelect)));
+  $$('[data-chart]').forEach((b) => (b.onclick = () => switchChart(b.dataset.chart)));
   $$('[data-chart-delete]').forEach(
     (b) => (b.onclick = () => deleteLocalModal(session.activeSongId, b.dataset.chartDelete)),
   );
-  $$('[data-song-select]').forEach((b) => (b.onclick = () => switchSong(b.dataset.songSelect)));
-  $$('[data-song-toggle]').forEach(
-    (b) =>
-      (b.onclick = () => {
-        const s = session.songs.find((s) => s.id === b.dataset.songToggle);
-        s.expanded = !s.expanded;
-        renderLibrary();
-        save();
-      }),
-  );
-  $$('[data-chart]').forEach((b) => (b.onclick = () => switchChart(b.dataset.chart)));
-  $$('[data-chart-expand]').forEach(
-    (b) =>
-      (b.onclick = async () => {
-        if (!mutationAllowed()) return;
-        const id = b.dataset.chartExpand,
-          alreadyActive = chart().id === id;
-        if (!alreadyActive) await switchChart(id);
-        activeSong().chartExpanded[id] = alreadyActive ? activeSong().chartExpanded[id] === false : true;
-        renderLibrary();
-        save();
-      }),
-  );
-  $$('[data-other-chart]').forEach(
-    (b) =>
-      (b.onclick = async () => {
-        await switchSong(b.dataset.parentSong);
-        await switchChart(b.dataset.otherChart);
-      }),
-  );
 }
+$('deleteSongBtn').onclick = () => deleteLocalModal(session.activeSongId);
+$('startEditBtn').onclick = openWorkspace;
+$('crumbBtn').onclick = openLibrary;
 function mergeSongsModal() {
   if (!mutationAllowed()) return;
   if (session.songs.length < 2) {
@@ -157,7 +140,6 @@ async function switchSong(id) {
   analysis = null;
   gridSignature = '';
   librarySignature = '';
-  activeSong().expanded = true;
   rebuildCaches();
   syncUI();
   await loadChartAssets();
@@ -267,8 +249,8 @@ function songAssets(item) {
     .filter(([key]) => key.startsWith(prefix) && (prefix || !others.some((p) => key.startsWith(p))))
     .map(([key, value]) => [key.slice(prefix.length), value]);
 }
-function assetRecord(name, ch = chart()) {
-  const scoped = new Map(songAssets(activeSong())),
+function assetRecord(name, ch = chart(), item = activeSong()) {
+  const scoped = new Map(songAssets(item)),
     dir = (ch.filename || '').includes('/') ? ch.filename.slice(0, ch.filename.lastIndexOf('/') + 1) : '';
   return (
     scoped.get(dir + name) ||
