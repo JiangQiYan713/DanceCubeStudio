@@ -7,19 +7,43 @@ function updateSongTitles() {
     if (s) el.textContent = s.song.title;
   });
 }
-/* One small cover per song. The object URL is kept until the picture itself changes. */
+/* One small cover per song. The object URL is kept until the picture itself changes. Songs not in use
+   read only their picture, without keeping it in memory (6.11.0). */
 const songCovers = new Map();
+let coverRedraw = 0;
 function songCoverURL(item) {
   const ch = item.charts.find((c) => c.id === item.activeChartId) || item.charts[0],
-    record = ch?.backgroundName ? assetRecord(ch.backgroundName, ch, item) : null,
+    file = ch?.backgroundName
+      ? DCLocalLibrary.resolve(item, ch, ch.backgroundName, session.songs, assets)[0]
+      : null,
+    meta = file && DCMedia.meta(file.value),
+    id = file ? file.key + ':' + meta.size + ':' + meta.crc : '',
     known = songCovers.get(item.id);
-  if (known?.data === record?.data) return known?.url || '';
-  if (known) URL.revokeObjectURL(known.url);
+  if (known && known.id === id) return known.url || '';
+  if (known?.url) URL.revokeObjectURL(known.url);
   songCovers.delete(item.id);
-  if (!record) return '';
-  const url = URL.createObjectURL(new Blob([record.data], { type: record.mime || 'image/jpeg' }));
-  songCovers.set(item.id, { data: record.data, url });
-  return url;
+  if (!file) return '';
+  if (!DCMedia.isStub(file.value)) {
+    const url = URL.createObjectURL(new Blob([file.value.data], { type: file.value.mime || 'image/jpeg' }));
+    songCovers.set(item.id, { id, url });
+    return url;
+  }
+  songCovers.set(item.id, { id, url: '' });
+  DCMedia.read(file.key)
+    .then((r) => {
+      if (!r || songCovers.get(item.id)?.id !== id) return;
+      songCovers.set(item.id, {
+        id,
+        url: URL.createObjectURL(new Blob([r.data], { type: r.mime || 'image/jpeg' })),
+      });
+      clearTimeout(coverRedraw);
+      coverRedraw = setTimeout(() => {
+        librarySignature = '';
+        renderLibrary();
+      }, 60);
+    })
+    .catch(() => {});
+  return '';
 }
 /* Left: songs. Right: difficulties of the current song. The forms next to them are filled by syncUI. */
 function renderLibrary() {
@@ -88,21 +112,16 @@ function mergeSongsModal() {
     try {
       pause();
       cancelAnalysis();
+      // Both songs' files are renamed into the merged song, so their bytes are read first.
+      await DCMedia.ensureSongs(session.songs.filter((s) => s.id === target.id || s.id === sourceId));
       const result = DCProject.mergeSongs(session, assets, target.id, sourceId);
       deletionBusy = true;
-      await writeChain.catch(() => {});
-      await dbPut([
-        ['assets', [...result.assets]],
-        ['session', result.project],
-        ['package:' + sourceId, null],
-        ['package:' + target.id, null],
-      ]);
+      await DCMedia.persist(result.assets);
+      deletionBusy = false;
       beforeChange();
-      session = result.project;
+      session = keepUnchanged(result.project, [target.id]);
       assets = result.assets;
       libraryRevision++;
-      nativeDirty.add(target.id);
-      nativeDirty.delete(sourceId);
       deletionBusy = false;
       librarySignature = '';
       selection.clear();
@@ -113,6 +132,7 @@ function mergeSongsModal() {
       rebuildCaches();
       await loadChartAssets();
       changed();
+      flushSave();
       $('modal').close();
       toast('经典与秀谱已合为同一歌曲分组，可撤销');
     } catch (error) {
@@ -130,6 +150,7 @@ async function switchSong(id) {
   cancelAnalysis();
   DCProject.sync(session);
   DCProject.activate(session, id);
+  DCHistory.own(activeSong());
   position = session.view.position || 0;
   selection.clear();
   clipboard = [];
@@ -144,6 +165,12 @@ async function switchSong(id) {
   save();
 }
 async function loadChartAssets() {
+  // 6.11.0: only the song in use holds its media in memory; it gets its backup copy now.
+  const using = session.activeSongId;
+  await DCMedia.ensureSong(activeSong());
+  if (session.activeSongId !== using) return;
+  DCMedia.trim();
+  DCBackups.ensure(using);
   if (isShow())
     DCShowPreview.loadSprites().then((result) => {
       drawDirty = true;
@@ -205,10 +232,10 @@ async function loadChartAssets() {
   position = C.clamp(position, minTime(), totalSeconds());
   syncUI();
   if (audioBuffer) {
-    const id = ch.audioName + ':' + C.crc32(record.data) + ':' + ch.bpm;
+    const id = ch.audioName + ':' + DCMedia.meta(record).crc + ':' + ch.bpm;
     analysisCacheId = id;
     try {
-      const cached = await dbGet('analysis:' + id);
+      const cached = await DCAnalysisCache.get(id);
       if (cached?.version === 4) {
         if (chart().id !== version) return;
         analysis = cached;
@@ -247,53 +274,18 @@ function songAssets(item) {
     .filter(([key]) => key.startsWith(prefix) && (prefix || !others.some((p) => key.startsWith(p))))
     .map(([key, value]) => [key.slice(prefix.length), value]);
 }
+/** The media record of a chart's file; null when it is missing or its bytes are not loaded (DCMedia). */
 function assetRecord(name, ch = chart(), item = activeSong()) {
   const scoped = new Map(songAssets(item)),
-    dir = (ch.filename || '').includes('/') ? ch.filename.slice(0, ch.filename.lastIndexOf('/') + 1) : '';
-  return (
-    scoped.get(dir + name) ||
-    scoped.get(name) ||
-    [...scoped].find(([key]) => key.split('/').pop() === name?.split('/').pop())?.[1]
-  );
+    dir = (ch.filename || '').includes('/') ? ch.filename.slice(0, ch.filename.lastIndexOf('/') + 1) : '',
+    found =
+      scoped.get(dir + name) ||
+      scoped.get(name) ||
+      [...scoped].find(([key]) => key.split('/').pop() === name?.split('/').pop())?.[1];
+  return found && !DCMedia.isStub(found) ? found : null;
 }
 function safeName() {
   return DCProject.fileName(session.song.title);
-}
-function scheduleNativeCache() {
-  if (!nativeDirty.size || playing || nativeCacheRunning) return;
-  clearTimeout(nativeCacheTimer);
-  nativeCacheTimer = setTimeout(async () => {
-    nativeCacheRunning = true;
-    const ids = [...nativeDirty],
-      revision = libraryRevision;
-    for (const id of ids) {
-      if (revision !== libraryRevision) break;
-      nativeDirty.delete(id);
-      const item = session.songs.find((s) => s.id === id);
-      if (!item) continue;
-      try {
-        DCProject.sync(session);
-        const blob = C.zipStore(songEntries(item));
-        await dbPut([
-          [
-            'package:' + id,
-            {
-              format: 'zip',
-              name: DCProject.fileName(item.song.title) + '-' + DCProject.timestamp() + '.zip',
-              blob,
-              updatedAt: Date.now(),
-            },
-          ],
-        ]);
-        $('saveState').textContent = '已自动保存 · ZIP 已同步';
-      } catch (e) {
-        $('saveState').textContent = '编辑已保存 · ZIP 缓存异常';
-        console.warn('Native ZIP cache', e);
-      }
-    }
-    nativeCacheRunning = false;
-    if (nativeDirty.size) scheduleNativeCache();
-  }, 1000);
 }
 function deleteLocalModal(songId, chartId = null) {
   if (!mutationAllowed()) return;
@@ -313,8 +305,9 @@ function deleteLocalModal(songId, chartId = null) {
   $('deleteLocalSaved').onchange = () => {
     $('deleteLocalConfirm').disabled = !$('deleteLocalSaved').checked;
   };
-  $('deleteLocalBackup').onclick = () => {
+  $('deleteLocalBackup').onclick = async () => {
     try {
+      await DCMedia.ensureSong(item);
       download(
         C.zipStore(songEntries(item, ch ? [ch] : item.charts)),
         DCProject.fileName(item.song.title) + '-' + DCProject.timestamp() + '.zip',
@@ -330,7 +323,6 @@ function deleteLocalModal(songId, chartId = null) {
     pause();
     cancelAnalysis();
     clearTimeout(saveTimer);
-    clearTimeout(nativeCacheTimer);
     $$('#modal button,#modal input').forEach((el) => (el.disabled = true));
     $('deleteLocalState').textContent = '正在删除本地文件与关联缓存…';
     try {
@@ -339,38 +331,21 @@ function deleteLocalModal(songId, chartId = null) {
       plan.project.savedAt = Math.max(Date.now(), (session.savedAt || 0) + 1);
       plan.project.clipboard = [];
       plan.project.view.selection = [];
-      const d = await db();
-      await new Promise((resolve, reject) => {
-        const tx = d.transaction('store', 'readwrite'),
-          store = tx.objectStore('store');
-        store.put(plan.project, 'session');
-        store.put([...plan.assets], 'assets');
-        const cursor = store.openCursor();
-        cursor.onsuccess = () => {
-          const c = cursor.result;
-          if (!c) return;
-          const key = String(c.key);
-          if (
-            plan.packageIds.some((id) => key === 'package:' + id) ||
-            plan.analysisPrefixes.some((prefix) => key.startsWith(prefix))
-          )
-            c.delete();
-          c.continue();
-        };
-        tx.oncomplete = resolve;
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error || Error('缓存删除已中断'));
-      });
-      session = plan.project;
+      session = keepUnchanged(plan.project, [songId]);
       assets = plan.assets;
+      // The library is saved first; the files and analyses nobody uses any more go afterwards.
+      deletionBusy = false;
+      flushSave();
+      await writeChain.catch(() => {});
+      await DCMedia.drop(plan.removedKeys);
+      await DCAnalysisCache.forget(plan.analysisPrefixes, true);
+      if (plan.whole) await DCStore.write({ del: ['backup:' + songId] }).catch(() => {});
       history = [];
       future = [];
       selection.clear();
       clipboard = [];
       pendingTiming = null;
       timingOrigin = null;
-      for (const id of [...nativeDirty]) if (!session.songs.some((s) => s.id === id)) nativeDirty.delete(id);
-      if (!plan.whole) nativeDirty.add(songId);
       librarySignature = '';
       gridSignature = '';
       if (plan.activeChanged) {
@@ -444,7 +419,6 @@ function newSongModal() {
     });
     $('modal').close();
     await switchSong(id);
-    nativeDirty.add(id);
     changed();
   };
 }

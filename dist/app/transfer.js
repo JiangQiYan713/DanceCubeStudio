@@ -30,7 +30,8 @@ function songEntries(item, charts = item.charts, folder = '', format = 'zip') {
       data: new TextEncoder().encode(JSON.stringify(C.toMC(ch, item.song), null, 2)),
     });
   }
-  for (const [name, value] of songAssets(item))
+  for (const [name, value] of songAssets(item)) {
+    if (value?.stub) throw Error('媒体尚未读入：' + name);
     if (
       !/\.mc$/i.test(name) &&
       !used.has(name) &&
@@ -38,6 +39,7 @@ function songEntries(item, charts = item.charts, folder = '', format = 'zip') {
       !/^show-\d+-\d+\.json$/i.test(name)
     )
       files.push({ name: folder + name, data: value.data });
+  }
   return files;
 }
 /* chosen: the songs ticked in 整理歌曲. Without them the dialog offers the current song. */
@@ -79,6 +81,13 @@ function exportModal(chosen) {
   update();
   $('packageExportForm').onsubmit = (e) => {
     e.preventDefault();
+    // 6.11.0: songs not in use keep only stubs of their media; their bytes are read first.
+    const songs = selected().map((item) => session.songs.find((s) => s.id === item.id) || item);
+    if (songs.some((item) => DCMedia.keysOf(item).some((k) => DCMedia.isStub(assets.get(k)))))
+      DCMedia.ensureSongs(songs).then(build, (err) => toast('导出失败：' + err.message));
+    else build();
+  };
+  function build() {
     try {
       const format = $('exportFormat').value,
         list = selected(),
@@ -113,7 +122,9 @@ function exportModal(chosen) {
             out.push(
               ...DCShow.txtPack(
                 DCShow.manifest(item.song, shows),
-                songAssets(item).map(([name, value]) => ({ name, data: value.data })),
+                songAssets(item)
+                  .filter(([, value]) => !DCMedia.isStub(value))
+                  .map(([name, value]) => ({ name, data: value.data })),
                 { includeSV: $('forceShowSV').checked, merge: $('txtMerge').checked },
               ),
             );
@@ -144,12 +155,13 @@ function exportModal(chosen) {
         download(C.zipStore(files), packName(list, scope) + '-' + time + '.' + format);
       }
       settings().exportFormat = format;
+      DCMedia.trim();
       save();
       toast('已准备下载包；请点击下载入口保存');
     } catch (err) {
       toast('导出失败：' + err.message);
     }
-  };
+  }
   $('backupWorkspaceJSON').onclick = () => {
     DCProject.sync(session);
     download(
@@ -424,7 +436,6 @@ async function handleImports(fileList, groupId = '') {
       chartExpanded: {},
       groupId: bundle.group ? groupFor(bundle.group) : groupId,
     });
-    nativeDirty.add(id);
   }
   const added = session.songs.at(-bundles.length);
   DCProject.activate(session, added.id);

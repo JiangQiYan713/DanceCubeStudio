@@ -189,7 +189,7 @@
   }
   class Vision {
     constructor() {
-      this.worker = new Worker('js/rec/rec-worker.js?v=6.10.5');
+      this.worker = new Worker('js/rec/rec-worker.js?v=6.11.0');
       this.pending = new Map();
       this.seq = 0;
       this.worker.onmessage = (e) => {
@@ -419,7 +419,7 @@
               mime: audio.type,
               data: new Uint8Array(await audio.arrayBuffer()),
             };
-          } else state.audio = h.audio(state.songId);
+          } else state.audio = await h.audio(state.songId);
           if (!state.audio) throw Error('所选歌曲没有可用音频，请上传音频');
           check();
           $('recContinue').disabled = true;
@@ -853,7 +853,7 @@
           mono[i] += (data[Math.floor((i * buffer.sampleRate) / sr)] || 0) / buffer.numberOfChannels;
       }
       const timing = await new Promise((resolve, reject) => {
-        const w = new Worker('js/chart/analysis-worker.js?v=6.10.5'),
+        const w = new Worker('js/chart/analysis-worker.js?v=6.11.0'),
           abort = () => {
             w.terminate();
             reject(new DOMException('已取消', 'AbortError'));

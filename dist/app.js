@@ -11,13 +11,13 @@ async function resetEverything() {
     const tx = d.transaction('store', 'readwrite'),
       store = tx.objectStore('store');
     store.clear();
-    store.put(fresh, 'session');
-    writtenCharts.clear();
-    store.put([...freshAssets], 'assets');
     store.put(null, 'skin');
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error);
   });
+  writtenCharts.clear();
+  DCMedia.forget();
+  await DCBackups.dropAll();
   DCRecipeUI.clear();
   DCAccount.clear();
   session = validateSession(fresh);
@@ -39,6 +39,7 @@ async function resetEverything() {
   applyTheme();
   rebuildCaches();
   await loadChartAssets();
+  await persistAssets();
   changed();
   flushSave();
   $('modal').close();
@@ -134,69 +135,110 @@ window.addEventListener('beforeunload', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) flushSave(false);
 });
-let bootRunning = false;
-async function boot() {
-  if (bootRunning) return;
-  bootRunning = true;
-  $('bootRetry').hidden = true;
-  $('bootMessage').textContent = '正在恢复项目与原始谱包…';
-  try {
-    await DCWebSettings.loadDefaults();
-    const original = await defaultSession();
+/*
+ * Start, 6.11.0, in named stages (DCBoot):
+ *   1 library  the outline and charts saved in pieces; a missing or broken chart is taken from the song's
+ *              backup copy. Saves from before 6.10.5 are read only when there are no pieces.
+ *   2 media    the names of all media files; the bytes of the song in use only. A save from before
+ *              6.11.0 (all media in one record) is split once.
+ *   3 skin
+ *   4 editor   the interface, then the song in use (music decoded, analysis from the cache).
+ *   5 tidy     in the background: leftovers of older versions, files nobody uses, backup copies of the
+ *              last session, analyses saved before 6.11.0.
+ */
+const DCBoot = {
+  stage(n, text) {
+    $('bootMessage').textContent = n + ' / 4 · ' + text;
+  },
+  /** { value, fresh, migrated, splitLoaded, stored, repaired, lost, badLocal } */
+  async library() {
+    const backups = await DCBackups.readAll(),
+      out = { value: null, migrated: false, splitLoaded: false, stored: [], repaired: [], lost: [], backups };
+    let partial = null;
+    for (const strict of [false, true]) {
+      const split = await loadSplitSession(backups, strict).catch(() => null);
+      if (!split) break;
+      try {
+        const value = validateSession(split.value),
+          found = {
+            value,
+            splitLoaded: true,
+            stored: split.stored,
+            repaired: split.repaired,
+            lost: split.lost,
+          };
+        if (!split.lost.length) return Object.assign(out, found);
+        // Some charts could not be read: an older complete save, if there is one, is used instead.
+        partial = found;
+        break;
+      } catch (e) {
+        // One chart failed the full check: read again, checking every chart on its own.
+      }
+    }
     let savedLS = null,
-      badLocal = null;
+      savedDB = null;
     try {
       const raw = localStorage.getItem('dc-studio-session-v2');
       if (raw)
         try {
           savedLS = validateSession(JSON.parse(raw));
         } catch (e) {
-          badLocal = raw;
+          out.badLocal = raw;
         }
     } catch (e) {}
-    let savedDB = null,
-      savedAssets = null,
-      savedSkin = null,
-      split = null;
-    const results = await Promise.allSettled([
-      dbGet('session'),
-      dbGet('assets'),
-      dbGet('skin'),
-      loadSplitSession(),
-    ]);
-    if (results[3].status === 'fulfilled' && results[3].value)
+    const old = await dbGet('session').catch(() => null);
+    if (old)
       try {
-        split = { value: validateSession(results[3].value.value), stored: results[3].value.stored };
+        savedDB = validateSession(old);
       } catch (e) {
-        split = null;
+        out.badLocal = out.badLocal || JSON.stringify(old);
       }
-    if (results[0].status === 'fulfilled' && results[0].value)
-      try {
-        savedDB = validateSession(results[0].value);
-      } catch (e) {
-        badLocal = badLocal || JSON.stringify(results[0].value);
-      }
-    if (results[1].status === 'fulfilled') savedAssets = results[1].value;
-    if (results[2].status === 'fulfilled') savedSkin = results[2].value;
-    session =
-      [split?.value, savedLS, savedDB]
-        .filter(Boolean)
-        .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0] || null;
-    // Saved in pieces (6.10.5) and newest: only what changes is written from now on.
-    const splitLoaded = !!split && session === split.value;
-    let migrated = false;
-    if (!session) {
+    out.value =
+      [savedLS, savedDB].filter(Boolean).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0] || null;
+    if (!out.value && partial) return Object.assign(out, partial);
+    if (!out.value) {
       let legacy = null;
       try {
         const raw = localStorage.getItem('dc-studio-project-v1');
         if (raw) legacy = JSON.parse(raw);
       } catch (e) {}
       if (legacy) {
-        session = migrateLegacy(legacy);
-        migrated = !!session;
+        out.value = migrateLegacy(legacy);
+        out.migrated = !!out.value;
+        if (out.value) out.value = validateSession(out.value);
       }
     }
-    if (!session && badLocal) {
+    return out;
+  },
+  /** Stage 5: runs once the editor is open. Nothing here is needed for editing. */
+  async tidy(lib) {
+    await writeChain.catch(() => {});
+    if (!writtenCharts.size) return; // the library is not stored in pieces yet: keep the old copies
+    try {
+      await DCStore.write({ del: ['session', 'assets'], prefixes: ['package:'] });
+      localStorage.removeItem('dc-studio-session-v2');
+    } catch (e) {}
+    if (lib.backups.size) {
+      // Copies of the last session: kept until the repaired library is stored, then made anew.
+      await DCBackups.dropAll();
+      DCBackups.ensure(session.activeSongId);
+    }
+    await DCMedia.gc().catch(() => {});
+    await DCAnalysisCache.adopt().catch(() => {});
+  },
+};
+let bootRunning = false;
+async function boot() {
+  if (bootRunning) return;
+  bootRunning = true;
+  $('bootRetry').hidden = true;
+  DCBoot.stage(1, '正在读取曲库目录…');
+  try {
+    await DCWebSettings.loadDefaults();
+    const original = await defaultSession(),
+      lib = await DCBoot.library();
+    if (!lib.value && lib.badLocal) {
+      const badLocal = lib.badLocal;
       $('bootMessage').textContent = '现有项目缓存损坏，已保留原数据。可下载恢复文件后，点击全部重置。';
       $('bootRetry').hidden = false;
       $('bootRetry').textContent = '下载缓存恢复文件';
@@ -212,7 +254,6 @@ async function boot() {
         await dbPut([
           ['session', null],
           ['session-v3', null],
-          ['assets', null],
           ['skin', null],
         ]);
         localStorage.removeItem('dc-studio-session-v2');
@@ -225,12 +266,21 @@ async function boot() {
       bootRunning = false;
       return;
     }
-    const fresh = !session;
-    session = validateSession(session || original);
-    rememberStored(splitLoaded ? split.stored : []);
+    const fresh = !lib.value,
+      migrated = lib.migrated,
+      splitLoaded = lib.splitLoaded;
+    session = lib.value || original;
+    rememberStored(splitLoaded ? lib.stored : []);
     releaseAndroidLayout();
     position = +session.view.position || 0;
-    assets = savedAssets ? new Map(savedAssets) : fresh ? await defaultAssets() : new Map();
+
+    DCBoot.stage(2, '正在载入当前歌曲的音乐与图片…');
+    const media = await DCMedia.start();
+    assets = media.map;
+    if (fresh) {
+      DCMedia.forget();
+      assets = await defaultAssets();
+    }
     if (migrated && chart().audioName) {
       const blob = await legacyAudio();
       if (blob)
@@ -239,13 +289,17 @@ async function boot() {
     // Recover bundled resources by exact filename only; never replace the user's chart or settings.
     if (!fresh && !assets.size && session.charts.some((c) => c.audioName === '1738076956.ogg'))
       assets = await defaultAssets();
-    $('bootMessage').textContent = '正在载入光标图集与音乐…';
+    await DCMedia.ensureSong(activeSong());
+
+    DCBoot.stage(3, '正在载入光标图集…');
+    const savedSkin = await dbGet('skin').catch(() => null);
     try {
       skin = await DCSkin.create(savedSkin || (await DCSkin.defaultFiles()));
     } catch (e) {
       toast('保存的皮肤无法读取，临时显示默认皮肤；原缓存仍保留');
       skin = await DCSkin.create(await DCSkin.defaultFiles());
     }
+    DCBoot.stage(4, '正在准备编辑界面…');
     DCPreviewAssets.load().then(() => (drawDirty = true));
     await DCWebSettings.init({
       beatAudio: beatPlayer,
@@ -289,16 +343,25 @@ async function boot() {
     );
     syncUI();
     await loadChartAssets();
-    if (fresh || migrated) await persistAssets().catch(() => toast('音乐缓存暂不可用，本次仍可编辑与导出'));
-    // A save from before 6.10.5 is written once in pieces; after that a start writes only the outline.
-    flushSave(!splitLoaded);
+    if (fresh || migrated || [...assets.values()].some((r) => !DCMedia.isStub(r)))
+      await persistAssets().catch(() => toast('音乐缓存暂不可用，本次仍可编辑与导出'));
+    // Writes what is not stored yet (everything after an older version, otherwise the outline).
+    flushSave();
     $('boot').hidden = true;
     viewBottom();
     drawEditor();
     drawTimeline();
     if (migrated) toast('已恢复旧版编辑数据，并迁移键位与偏移规则');
+    if (lib.repaired.length)
+      toast(
+        '上次保存未完成：已从副本恢复 ' +
+          lib.repaired
+            .map((id) => '《' + (session.songs.find((s) => s.id === id)?.song.title || id) + '》')
+            .join(''),
+      );
+    if (lib.lost.length) toast(lib.lost.length + ' 个难度无法读取，原数据已另存，可在“存储明细”查看');
+    setTimeout(() => DCBoot.tidy(lib).catch(() => {}), 1500);
     if (!audioBuffer && chart().audioName) toast('对应音乐未在缓存中找到，请重新导入音乐');
-    nativeDirty.add(session.activeSongId);
     probeRefreshRate();
     requestAnimationFrame(frame);
   } catch (e) {
@@ -336,6 +399,10 @@ window.DC = {
   get assetNames() {
     return [...assets.keys()];
   },
+  /** 6.11.0: names whose bytes are in memory now (the song in use). */
+  get loadedMedia() {
+    return [...assets].filter(([, r]) => !DCMedia.isStub(r)).map(([k]) => k);
+  },
   get audioDuration() {
     return audioBuffer?.duration || 0;
   },
@@ -354,7 +421,7 @@ window.DC = {
   seek,
   flushSave,
   // 6.10.5: what IndexedDB and localStorage hold, read back the way a start reads them.
-  savedPieces: () => loadSplitSession(),
+  savedPieces: async () => loadSplitSession(await DCBackups.readAll()),
   generatorModal,
   exportModal,
   runAnalysis,

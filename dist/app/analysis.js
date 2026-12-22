@@ -58,7 +58,7 @@ async function runAnalysis(force = false) {
   if (force) cancelAnalysis();
   const ch = chart(),
     record = assetRecord(ch.audioName, ch),
-    key = ch.audioName + ':' + C.crc32(record.data) + ':' + ch.bpm;
+    key = ch.audioName + ':' + DCMedia.meta(record).crc + ':' + ch.bpm;
   analysisCacheId = key;
   const capturedName = ch.audioName,
     capturedRevision = libraryRevision;
@@ -74,7 +74,7 @@ async function runAnalysis(force = false) {
     for (let i = 0; i < length; i++)
       mono[i] += (data[Math.min(data.length - 1, Math.floor(i * ratio))] || 0) / buffer.numberOfChannels;
   }
-  worker = new Worker('js/chart/analysis-worker.js?v=6.10.5');
+  worker = new Worker('js/chart/analysis-worker.js?v=6.11.0');
   const currentWorker = worker;
   analysisPromise = new Promise((resolve, reject) => {
     rejectAnalysis = reject;
@@ -103,7 +103,7 @@ async function runAnalysis(force = false) {
         analysis = m.analysis;
         refreshGridOnsets();
         try {
-          await dbPut([['analysis:' + key, analysis]]);
+          await DCAnalysisCache.put(key, analysis);
         } catch (e) {
           toast('分析已完成；缓存写入失败，下次需重新分析');
         }
@@ -216,7 +216,7 @@ function segmentsModal() {
       }
       draft.sort((a, b) => a.start - b.start);
       analysis.sections = draft;
-      await dbPut([['analysis:' + analysisCacheId, analysis]]).catch(() => toast('标记缓存失败'));
+      await DCAnalysisCache.put(analysisCacheId, analysis).catch(() => toast('标记缓存失败'));
       showAnalysisState();
       drawDirty = true;
       drawTimeline();

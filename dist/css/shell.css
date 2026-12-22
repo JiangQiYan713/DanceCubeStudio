@@ -975,3 +975,61 @@ dialog.settings-modal {
 .browse-mode [data-nudge]:disabled {
   opacity: 0.38;
 }
+
+/* 6.11.0: 存储明细 */
+.storage-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.storage-cards > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.storage-cards span,
+.storage-cards small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.storage-cards b {
+  font-size: 20px;
+}
+.storage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin: 14px 0 4px;
+}
+.storage-table-wrap {
+  overflow: auto;
+  max-height: 46vh;
+  margin-top: 8px;
+}
+.storage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.storage-table th,
+.storage-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+}
+.storage-table th[scope='row'],
+.storage-table thead th:first-child {
+  text-align: left;
+  white-space: normal;
+}
+.storage-table .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}

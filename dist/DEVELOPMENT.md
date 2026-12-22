@@ -84,7 +84,7 @@
 
 旧 dc-studio-2 缓存迁移时将视野数值减半保留旧范围；规范视野为 `112 * zoom / 100` CSS pixel / 拍，zoom 1—400。已有音符拍数组尽量原样保留。项目格式号与应用语义版本独立，不因应用更新随意改格式标记。
 
-歌曲与难度删除走 IndexedDB 原子事务，按作用域清理 package、媒体、分析与 session；共享资源不能误删。删除前要求已保存确认，可先导出。删除递增库 revision，失效旧异步写入并清空历史，最后一首删除后创建空白工作区。
+歌曲与难度删除先保存曲库，再删除不再使用的媒体记录、采音分析与该歌曲的副本；共享资源不能误删。删除前要求已保存确认，可先导出。删除递增库 revision，失效旧异步写入并清空历史，最后一首删除后创建空白工作区。
 
 ## 拍数、时间和流速
 
@@ -211,7 +211,9 @@ DCSettings.normalize 只接受有限数值与白名单枚举，颜色支持 #RGB
 
 ## 存储、配方和文档
 
-IndexedDB 库 `dancecube-studio-v2` 的 store 保存 session、assets、skin、analysis:*、package:<songId>、recipes 与 web-*。localStorage 备份会话并独立存账号列表。歌曲 ZIP 停顿后生成，播放时延后，视图变化不重复打包。配额失败保留现有状态并提供导出，不自动删用户文件。
+IndexedDB 库 `dancecube-studio-v2` 的 store（6.11.0）：`session-v3` 曲库目录、`chart:<歌曲>:<难度>` 每个难度一条、`media-index` 与 `asset:<文件名>` 每个媒体文件一条、`backup:<歌曲>` 使用中歌曲的副本、`analysis:*` 与 `analysis-index` 采音分析（压缩、有上限）、`quarantine:*` 无法读取而另存的难度，以及 skin、recipes 与 web-*。localStorage 存曲库目录与当前难度的同步备份（`dc-studio-session-v3`）、分析缓存上限（`dc-studio-analysis-cache-mb`），并独立存账号列表。配额失败保留现有状态并提供导出，不自动删用户文件。
+
+代码块（6.11.0）：`DCStore`（storage.js，读写与事务）、`DCMedia`（media.js，媒体按歌曲载入与释放）、`DCBackups`（backups.js，副本）、`DCAnalysisCache`（analysis-cache.js）、`DCHistory`（history.js，撤销快照共享未改动的难度）、`DCStorageReport`（storage-report.js，存储明细）、`DCBoot`（app.js，启动分阶段）。读取其他歌曲媒体字节的代码（导出、合并、试玩、REC）先调用 `DCMedia.ensureSong(s)`；`assets` 里其他歌曲的值是 `{ stub: true, mime, size, crc }`。
 
 dc-recipe-1 为相对拍音符，dc-recipe-library-1 为集合。模板只保留六键音符 / 起止数组及描述，不保存音频、BPMList、Effect、未知原始字段或凭据。上限 500 份 / 8 MB / 每份 20000 音符；插入支持缩放、镜像、重复，先验证碰撞再建一次撤销记录。负拍目标直接拒绝，不夹到 0。
 

@@ -97,10 +97,11 @@ $('recLabBtn').onclick = () => {
     toast,
     currentSong: () => session.activeSongId,
     songs: () => session.songs.map((s) => ({ id: s.id, title: s.song.title })),
-    audio: (id) => {
+    audio: async (id) => {
       const item = session.songs.find((s) => s.id === id);
       if (!item) return null;
-      const media = new Map(songAssets(item));
+      await DCMedia.ensureSong(item);
+      const media = new Map(songAssets(item).filter(([, r]) => !DCMedia.isStub(r)));
       for (const ch of item.charts) {
         if (!ch.audioName) continue;
         const dir = (ch.filename || '').includes('/')
@@ -155,17 +156,13 @@ $('recLabBtn').onclick = () => {
       DCProject.activate(next, item.id);
       next.view = { position: 0, bottomBeat: null };
       const validated = DCProject.normalize(next);
-      await dbPut([
-        ['assets', [...nextAssets]],
-        ['session', validated],
-      ]);
+      await DCMedia.persist(nextAssets);
       beforeChange();
       pause();
       cancelAnalysis();
-      session = validated;
+      session = keepUnchanged(validated, [item.id]);
       assets = nextAssets;
       libraryRevision++;
-      nativeDirty.add(item.id);
       librarySignature = '';
       selection.clear();
       position = 0;
@@ -231,10 +228,13 @@ $('playLabBtn').onclick = () => {
           charts: s.charts,
         })),
     groups: () => libraryGroups().map((g) => ({ id: g.id, name: g.name })),
-    media: (id, ch) => {
+    media: async (id, ch) => {
       const item = session.songs.find((s) => s.id === id);
       if (!item) return null;
-      const media = new Map(songAssets(item)),
+      // 6.11.0: a playtest is a use of the song: its media are read and it gets a backup copy.
+      await DCMedia.ensureSong(item);
+      DCBackups.ensure(id);
+      const media = new Map(songAssets(item).filter(([, r]) => !DCMedia.isStub(r))),
         dir = (ch.filename || '').includes('/') ? ch.filename.slice(0, ch.filename.lastIndexOf('/') + 1) : '',
         resolve = (name) =>
           name &&

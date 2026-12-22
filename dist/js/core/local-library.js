@@ -39,7 +39,10 @@
       for (const ch of item.charts) {
         const file = resolve(item, ch, ch.audioName, project.songs, assets)[0];
         if (!file) continue;
-        if (!checksums.has(file.key)) checksums.set(file.key, C.crc32(file.value.data));
+        // 6.11.0: files of songs not in use are stubs that carry their checksum.
+        if (!checksums.has(file.key))
+          checksums.set(file.key, file.value.crc ?? (file.value.data ? C.crc32(file.value.data) : null));
+        if (checksums.get(file.key) === null) continue;
         prefixes.add('analysis:' + ch.audioName + ':' + checksums.get(file.key) + ':');
       }
     return prefixes;
@@ -110,7 +113,9 @@
       analysisPrefixes: dropAnalysis,
       removedKeys: [...keys],
       mediaBytes: [...keys].reduce(
-        (sum, key) => sum + (assets.get(key)?.data?.byteLength ?? assets.get(key)?.data?.length ?? 0),
+        (sum, key) =>
+          sum +
+          (assets.get(key)?.data?.byteLength ?? assets.get(key)?.data?.length ?? assets.get(key)?.size ?? 0),
         0,
       ),
     };

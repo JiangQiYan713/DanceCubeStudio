@@ -616,7 +616,7 @@
       try {
         const song = songs.find((s) => s.id === $('playSong').value),
           chart = song.charts.find((c) => c.id === $('playChart').value),
-          media = h.media(song.id, chart);
+          media = await h.media(song.id, chart);
         if (!media?.audio) throw Error('这份难度缺少音乐，请返回歌曲库导入 / 补充音频');
         const key = song.id + ':' + chart.id;
         let buffer = cache.get(key);

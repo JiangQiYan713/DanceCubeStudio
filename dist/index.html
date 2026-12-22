@@ -6,19 +6,19 @@
     <meta name="description" content="DanceCube Studio，经典六键与秀谱同屏制谱、实时演出、采音分析与皮肤工作室。" />
     <meta name="theme-color" content="#111016" />
     <title>DanceCube Studio</title>
-    <link rel="stylesheet" href="css/base.css?v=6.10.5" />
-    <link rel="stylesheet" href="css/library.css?v=6.10.5" />
-    <link rel="stylesheet" href="css/account.css?v=6.10.5" />
-    <link rel="stylesheet" href="css/skin.css?v=6.10.5" />
-    <link rel="stylesheet" href="css/recipes.css?v=6.10.5" />
-    <link rel="stylesheet" href="css/rec.css?v=6.10.5" />
-    <link rel="stylesheet" href="css/settings.css?v=6.10.5" />
-    <link rel="stylesheet" href="css/play.css?v=6.10.5" />
-    <link rel="stylesheet" href="css/shell.css?v=6.10.5" />
-    <link rel="stylesheet" href="css/desktop.css?v=6.10.5" />
-    <link rel="stylesheet" href="css/tablet.css?v=6.10.5" />
-    <link rel="stylesheet" href="css/phone.css?v=6.10.5" />
-    <link rel="stylesheet" href="css/motion.css?v=6.10.5" />
+    <link rel="stylesheet" href="css/base.css?v=6.11.0" />
+    <link rel="stylesheet" href="css/library.css?v=6.11.0" />
+    <link rel="stylesheet" href="css/account.css?v=6.11.0" />
+    <link rel="stylesheet" href="css/skin.css?v=6.11.0" />
+    <link rel="stylesheet" href="css/recipes.css?v=6.11.0" />
+    <link rel="stylesheet" href="css/rec.css?v=6.11.0" />
+    <link rel="stylesheet" href="css/settings.css?v=6.11.0" />
+    <link rel="stylesheet" href="css/play.css?v=6.11.0" />
+    <link rel="stylesheet" href="css/shell.css?v=6.11.0" />
+    <link rel="stylesheet" href="css/desktop.css?v=6.11.0" />
+    <link rel="stylesheet" href="css/tablet.css?v=6.11.0" />
+    <link rel="stylesheet" href="css/phone.css?v=6.11.0" />
+    <link rel="stylesheet" href="css/motion.css?v=6.11.0" />
   </head>
   <body>
     <svg hidden>
@@ -39,6 +39,11 @@
         <circle cx="8" cy="17" r="2.6" />
       </symbol>
       <symbol id="i-skin" viewBox="0 0 24 24"><path d="M12 3 21 8l-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5" /></symbol>
+      <symbol id="i-storage" viewBox="0 0 24 24">
+        <path
+          d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"
+        />
+      </symbol>
       <symbol id="i-book" viewBox="0 0 24 24">
         <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11" />
       </symbol>
@@ -104,7 +109,7 @@
       </button>
       <a class="brand" href="./"
         ><svg class="icon" aria-hidden="true"><use href="#i-logo"></use></svg><span>DanceCube <b>Studio</b></span></a
-      ><span class="version">6.10.5</span>
+      ><span class="version">6.11.0</span>
       <div class="slot" data-slot="crumb-top"></div>
       <div class="header-fill"></div>
       <span id="saveState" class="save-state">正在恢复项目…</span>
@@ -129,9 +134,12 @@
             <button id="skinBtn">
               <svg class="icon" aria-hidden="true"><use href="#i-skin"></use></svg><span>皮肤工具</span>
             </button>
+            <button id="storageBtn" title="本机存储的歌曲、谱面、分析缓存与副本">
+              <svg class="icon" aria-hidden="true"><use href="#i-storage"></use></svg><span>存储明细</span>
+            </button>
             <div class="menu-title">界面主题</div>
             <div class="theme-group" role="group" aria-label="界面主题"></div>
-            <div class="menu-title">关于 DanceCube Studio v<span class="version">6.10.5</span></div>
+            <div class="menu-title">关于 DanceCube Studio v<span class="version">6.11.0</span></div>
             <button id="userGuideBtn" class="doc-link" title="用户指南 README.md">
               <svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg><span>指南</span>
             </button>
@@ -586,82 +594,86 @@
       accept=".zip,.msz"
       hidden
     /><input id="skinReplaceFile" type="file" hidden />
-    <script src="js/core/core.js?v=6.10.5"></script>
-    <script src="js/core/units.js?v=6.10.5"></script>
-    <script src="js/core/settings-core.js?v=6.10.5"></script>
-    <script src="js/preview/beat-sound.js?v=6.10.5"></script>
-    <script src="js/settings/cursors.js?v=6.10.5"></script>
-    <script src="js/settings/update-center.js?v=6.10.5"></script>
-    <script src="js/settings/silly-mode.js?v=6.10.5"></script>
-    <script src="js/settings/web-settings.js?v=6.10.5"></script>
-    <script src="js/core/project.js?v=6.10.5"></script>
-    <script src="js/core/formats.js?v=6.10.5"></script>
-    <script src="js/chart/rhythm.js?v=6.10.5"></script>
-    <script src="js/chart/charting.js?v=6.10.5"></script>
-    <script src="js/chart/realign.js?v=6.10.5"></script>
-    <script src="js/core/mui.js?v=6.10.5"></script>
-    <script src="js/preview/skin-format.js?v=6.10.5"></script>
-    <script src="js/preview/skin.js?v=6.10.5"></script>
-    <script src="js/preview/preview-assets.js?v=6.10.5"></script>
-    <script src="js/preview/hold-effects.js?v=6.10.5"></script>
-    <script src="js/preview/preview-shared.js?v=6.10.5"></script>
-    <script src="js/preview/preview-calibration.js?v=6.10.5"></script>
-    <script src="js/core/docs.js?v=6.10.5"></script>
-    <script src="js/chart/recipes.js?v=6.10.5"></script>
-    <script src="js/chart/recipes-ui.js?v=6.10.5"></script>
-    <script src="js/account/account-core.js?v=6.10.5"></script>
-    <script src="js/account/account-store.js?v=6.10.5"></script>
-    <script src="js/show/show.js?v=6.10.5"></script>
-    <script src="js/preview/editor-skin.js?v=6.10.5"></script>
-    <script src="js/show/show-editor.js?v=6.10.5"></script>
-    <script src="js/account/account-avatar.js?v=6.10.5"></script>
-    <script src="js/account/account-profile.js?v=6.10.5"></script>
-    <script src="js/account/account-resources.js?v=6.10.5"></script>
-    <script src="js/show/show-preview.js?v=6.10.5"></script>
-    <script src="js/account/account-people.js?v=6.10.5"></script>
-    <script src="js/account/online-package.js?v=6.10.5"></script>
-    <script src="js/account/account-records.js?v=6.10.5"></script>
-    <script src="js/account/account-snapshots.js?v=6.10.5"></script>
-    <script src="js/account/account-feedback.js?v=6.10.5"></script>
-    <script src="js/account/account-buy.js?v=6.10.5"></script>
-    <script src="js/account/account-favorites.js?v=6.10.5"></script>
-    <script src="js/account/account-player.js?v=6.10.5"></script>
-    <script src="js/account/account-login.js?v=6.10.5"></script>
-    <script src="js/account/account-scan.js?v=6.10.5"></script>
-    <script src="js/account/account-page.js?v=6.10.5"></script>
-    <script src="js/account/account.js?v=6.10.5"></script>
-    <script src="js/core/local-library.js?v=6.10.5"></script>
-    <script src="js/rec/rec-core.js?v=6.10.5"></script>
-    <script src="js/rec/rec-robust.js?v=6.10.5"></script>
-    <script src="js/rec/rec-continuity.js?v=6.10.5"></script>
-    <script src="js/rec/rec-video-meta.js?v=6.10.5"></script>
-    <script src="js/rec/rec-overlay.js?v=6.10.5"></script>
-    <script src="js/rec/rec-lab.js?v=6.10.5"></script>
-    <script src="js/play/play-core.js?v=6.10.5"></script>
-    <script src="js/play/play-calibration.js?v=6.10.5"></script>
-    <script src="js/play/play-results.js?v=6.10.5"></script>
-    <script src="js/play/play-status.js?v=6.10.5"></script>
-    <script src="js/play/play-lab.js?v=6.10.5"></script>
-    <script src="app/state.js?v=6.10.5"></script>
-    <script src="app/ui.js?v=6.10.5"></script>
-    <script src="app/storage.js?v=6.10.5"></script>
-    <script src="app/history.js?v=6.10.5"></script>
-    <script src="app/transport.js?v=6.10.5"></script>
-    <script src="app/device.js?v=6.10.5"></script>
-    <script src="app/editor-view.js?v=6.10.5"></script>
-    <script src="app/preview.js?v=6.10.5"></script>
-    <script src="app/display.js?v=6.10.5"></script>
-    <script src="app/analysis.js?v=6.10.5"></script>
-    <script src="app/library.js?v=6.10.5"></script>
-    <script src="app/song-groups.js?v=6.10.5"></script>
-    <script src="app/editor-input.js?v=6.10.5"></script>
-    <script src="app/tempo.js?v=6.10.5"></script>
-    <script src="app/generator.js?v=6.10.5"></script>
-    <script src="app/controls.js?v=6.10.5"></script>
-    <script src="app/chart-actions.js?v=6.10.5"></script>
-    <script src="app/transfer.js?v=6.10.5"></script>
-    <script src="app/documents.js?v=6.10.5"></script>
-    <script src="app/labs.js?v=6.10.5"></script>
-    <script src="app.js?v=6.10.5"></script>
+    <script src="js/core/core.js?v=6.11.0"></script>
+    <script src="js/core/units.js?v=6.11.0"></script>
+    <script src="js/core/settings-core.js?v=6.11.0"></script>
+    <script src="js/preview/beat-sound.js?v=6.11.0"></script>
+    <script src="js/settings/cursors.js?v=6.11.0"></script>
+    <script src="js/settings/update-center.js?v=6.11.0"></script>
+    <script src="js/settings/silly-mode.js?v=6.11.0"></script>
+    <script src="js/settings/web-settings.js?v=6.11.0"></script>
+    <script src="js/core/project.js?v=6.11.0"></script>
+    <script src="js/core/formats.js?v=6.11.0"></script>
+    <script src="js/chart/rhythm.js?v=6.11.0"></script>
+    <script src="js/chart/charting.js?v=6.11.0"></script>
+    <script src="js/chart/realign.js?v=6.11.0"></script>
+    <script src="js/core/mui.js?v=6.11.0"></script>
+    <script src="js/preview/skin-format.js?v=6.11.0"></script>
+    <script src="js/preview/skin.js?v=6.11.0"></script>
+    <script src="js/preview/preview-assets.js?v=6.11.0"></script>
+    <script src="js/preview/hold-effects.js?v=6.11.0"></script>
+    <script src="js/preview/preview-shared.js?v=6.11.0"></script>
+    <script src="js/preview/preview-calibration.js?v=6.11.0"></script>
+    <script src="js/core/docs.js?v=6.11.0"></script>
+    <script src="js/chart/recipes.js?v=6.11.0"></script>
+    <script src="js/chart/recipes-ui.js?v=6.11.0"></script>
+    <script src="js/account/account-core.js?v=6.11.0"></script>
+    <script src="js/account/account-store.js?v=6.11.0"></script>
+    <script src="js/show/show.js?v=6.11.0"></script>
+    <script src="js/preview/editor-skin.js?v=6.11.0"></script>
+    <script src="js/show/show-editor.js?v=6.11.0"></script>
+    <script src="js/account/account-avatar.js?v=6.11.0"></script>
+    <script src="js/account/account-profile.js?v=6.11.0"></script>
+    <script src="js/account/account-resources.js?v=6.11.0"></script>
+    <script src="js/show/show-preview.js?v=6.11.0"></script>
+    <script src="js/account/account-people.js?v=6.11.0"></script>
+    <script src="js/account/online-package.js?v=6.11.0"></script>
+    <script src="js/account/account-records.js?v=6.11.0"></script>
+    <script src="js/account/account-snapshots.js?v=6.11.0"></script>
+    <script src="js/account/account-feedback.js?v=6.11.0"></script>
+    <script src="js/account/account-buy.js?v=6.11.0"></script>
+    <script src="js/account/account-favorites.js?v=6.11.0"></script>
+    <script src="js/account/account-player.js?v=6.11.0"></script>
+    <script src="js/account/account-login.js?v=6.11.0"></script>
+    <script src="js/account/account-scan.js?v=6.11.0"></script>
+    <script src="js/account/account-page.js?v=6.11.0"></script>
+    <script src="js/account/account.js?v=6.11.0"></script>
+    <script src="js/core/local-library.js?v=6.11.0"></script>
+    <script src="js/rec/rec-core.js?v=6.11.0"></script>
+    <script src="js/rec/rec-robust.js?v=6.11.0"></script>
+    <script src="js/rec/rec-continuity.js?v=6.11.0"></script>
+    <script src="js/rec/rec-video-meta.js?v=6.11.0"></script>
+    <script src="js/rec/rec-overlay.js?v=6.11.0"></script>
+    <script src="js/rec/rec-lab.js?v=6.11.0"></script>
+    <script src="js/play/play-core.js?v=6.11.0"></script>
+    <script src="js/play/play-calibration.js?v=6.11.0"></script>
+    <script src="js/play/play-results.js?v=6.11.0"></script>
+    <script src="js/play/play-status.js?v=6.11.0"></script>
+    <script src="js/play/play-lab.js?v=6.11.0"></script>
+    <script src="app/state.js?v=6.11.0"></script>
+    <script src="app/ui.js?v=6.11.0"></script>
+    <script src="app/storage.js?v=6.11.0"></script>
+    <script src="app/media.js?v=6.11.0"></script>
+    <script src="app/backups.js?v=6.11.0"></script>
+    <script src="app/analysis-cache.js?v=6.11.0"></script>
+    <script src="app/history.js?v=6.11.0"></script>
+    <script src="app/transport.js?v=6.11.0"></script>
+    <script src="app/device.js?v=6.11.0"></script>
+    <script src="app/editor-view.js?v=6.11.0"></script>
+    <script src="app/preview.js?v=6.11.0"></script>
+    <script src="app/display.js?v=6.11.0"></script>
+    <script src="app/analysis.js?v=6.11.0"></script>
+    <script src="app/library.js?v=6.11.0"></script>
+    <script src="app/storage-report.js?v=6.11.0"></script>
+    <script src="app/song-groups.js?v=6.11.0"></script>
+    <script src="app/editor-input.js?v=6.11.0"></script>
+    <script src="app/tempo.js?v=6.11.0"></script>
+    <script src="app/generator.js?v=6.11.0"></script>
+    <script src="app/controls.js?v=6.11.0"></script>
+    <script src="app/chart-actions.js?v=6.11.0"></script>
+    <script src="app/transfer.js?v=6.11.0"></script>
+    <script src="app/documents.js?v=6.11.0"></script>
+    <script src="app/labs.js?v=6.11.0"></script>
+    <script src="app.js?v=6.11.0"></script>
   </body>
 </html>

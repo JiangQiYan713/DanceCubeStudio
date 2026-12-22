@@ -29,7 +29,9 @@ const keysInDB = () =>
 
     const full = w.DC.flushSave();
     assert.equal(full.full, true);
-    same([...full.written].sort(), [...expected].sort());
+    // 6.11.0: a full save writes only what changed (the start already stored every chart) and drops
+    // the records of charts that are gone.
+    same([...full.written], [activeKey]);
     await wait(200);
     const keys = await keysInDB();
     assert(keys.includes('session-v3'));
