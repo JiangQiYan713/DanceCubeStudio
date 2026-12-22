@@ -1425,3 +1425,39 @@ html[data-device='phone'] .key-test-bar small {
 .play-game .play-touch-pad > small {
   visibility: hidden;
 }
+
+/* 6.10.5: one size and position for the whole playfield, under the key test button and over the test. */
+.play-view-fields {
+  display: grid;
+  gap: 6px;
+  margin: 16px 0 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.play-view-fields legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+.play-view-fields > button,
+.key-test-adjust > button {
+  justify-self: start;
+}
+.key-test-adjust {
+  position: absolute;
+  right: 12px;
+  top: calc(70px + env(safe-area-inset-top));
+  width: min(320px, calc(100% - 24px));
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 86%, transparent);
+  backdrop-filter: blur(6px);
+}
+.key-test-adjust[hidden] {
+  display: none;
+}
+.key-test-adjust small {
+  color: var(--muted);
+}

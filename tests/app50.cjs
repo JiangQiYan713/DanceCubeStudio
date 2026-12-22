@@ -254,7 +254,9 @@ async function until(test, message) {
     await until(() => w.DC.currentChart.rec.status === 'verified', 'redo finalize');
     w.DC.flushSave();
     await wait(200);
-    const saved = JSON.parse(w.localStorage.getItem('dc-studio-session-v2'));
+    const saved = ((v) => ({ ...v.skeleton, charts: Object.values(v.charts) }))(
+      JSON.parse(w.localStorage.getItem('dc-studio-session-v3')),
+    );
     assert(saved.charts.some((c) => c.rec?.status === 'verified'));
     assert.equal(uiErrors.length, 0);
     console.log(

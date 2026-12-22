@@ -372,7 +372,9 @@ async function until(test, message) {
     assert(!txtOut.some((f) => /-sv\.txt$/.test(f.name)));
     w.DC.flushSave();
     await wait(100);
-    const cached = JSON.parse(w.localStorage.getItem('dc-studio-session-v2'));
+    const cached = ((v) => ({ ...v.skeleton, charts: Object.values(v.charts) }))(
+      JSON.parse(w.localStorage.getItem('dc-studio-session-v3')),
+    );
     assert.equal(cached.charts.find((c) => c.id === showId).originalTXT, raw);
     assert(!cached.charts.find((c) => c.id === showId).showSource);
     assert.equal(uiErrors.length, 0, 'No unhandled UI errors');

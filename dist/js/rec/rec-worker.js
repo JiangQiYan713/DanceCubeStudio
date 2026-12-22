@@ -1,9 +1,9 @@
 'use strict';
 importScripts(
-  '../core/core.js?v=6.10.4',
-  'rec-core.js?v=6.10.4',
-  'rec-robust.js?v=6.10.4',
-  'rec-continuity.js?v=6.10.4',
+  '../core/core.js?v=6.10.5',
+  'rec-core.js?v=6.10.5',
+  'rec-robust.js?v=6.10.5',
+  'rec-continuity.js?v=6.10.5',
 );
 let tracker,
   background,

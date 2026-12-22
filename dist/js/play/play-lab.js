@@ -49,6 +49,9 @@
     // 键位测试 only (6.10.0): its own zone display, where its notes appear and where they go.
     keyTestPads: true,
     keyTestNotes: true,
+    viewScale: 100,
+    viewX: 0,
+    viewY: 0,
     keyTestSpawn: 'judge',
     keyTestVanish: 'screen',
     prefsVersion: PREFS_VERSION,
@@ -166,6 +169,72 @@
     }
     c.closePath();
   }
+  /*
+   * 6.10.5: one size and position for the whole playfield (frame, notes, touch zones, 键位状态提示区) in the
+   * playtest and the key test. The size is a percentage; the offsets are percentages of the shorter side of
+   * the screen, right and down positive. Everything is laid out as before and then moved on the canvas;
+   * touches go the other way before they are hit-tested.
+   */
+  const VIEW = {
+    viewScale: [50, 200, 100, '整体大小须为 50～200%'],
+    viewX: [-50, 50, 0, '左右偏移须为 −50～50%'],
+    viewY: [-50, 50, 0, '上下偏移须为 −50～50%'],
+  };
+  function viewOf(config, w, h) {
+    const m = Math.min(w, h);
+    return {
+      s: (config.viewScale ?? 100) / 100,
+      dx: ((config.viewX || 0) / 100) * m,
+      dy: ((config.viewY || 0) / 100) * m,
+      w,
+      h,
+    };
+  }
+  function applyView(c, v) {
+    c.translate(v.w / 2 + v.dx, v.h / 2 + v.dy);
+    c.scale(v.s, v.s);
+    c.translate(-v.w / 2, -v.h / 2);
+  }
+  const toScreen = (v, x, y) => [(x - v.w / 2) * v.s + v.w / 2 + v.dx, (y - v.h / 2) * v.s + v.h / 2 + v.dy],
+    fromScreen = (v, x, y) => [(x - v.w / 2 - v.dx) / v.s + v.w / 2, (y - v.h / 2 - v.dy) / v.s + v.h / 2];
+  const VIEW_FIELDS = [
+    ['viewScale', '整体大小', '%', 1],
+    ['viewX', '左右偏移', '%', 1],
+    ['viewY', '上下偏移', '%', 1],
+  ];
+  const viewText = (key, value) => (key === 'viewScale' ? value + '%' : (value > 0 ? '+' : '') + value + '%');
+  /** The three sliders, in the setup (attr data-view) and over the key test (data-key-view). */
+  function viewFields(config, attr) {
+    return (
+      VIEW_FIELDS.map(([key, name, , step]) => {
+        const [min, max] = VIEW[key],
+          value = config[key] ?? VIEW[key][2];
+        return `<label class="range-field">${name} <output ${attr}-out="${key}">${viewText(key, value)}</output><input ${attr}="${key}" type="range" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
+      }).join('') + `<button type="button" ${attr}-reset>恢复 100% · 不偏移</button>`
+    );
+  }
+  /** Hooks the sliders made by viewFields to config; change() runs after each move. */
+  function bindViewFields(scope, attr, config, change) {
+    const sync = () =>
+      scope.querySelectorAll(`[${attr}]`).forEach((input) => {
+        const key = input.getAttribute(attr);
+        input.value = config[key] ?? VIEW[key][2];
+        scope.querySelector(`[${attr}-out="${key}"]`).textContent = viewText(key, +input.value);
+      });
+    scope.querySelectorAll(`[${attr}]`).forEach((input) => {
+      input.oninput = () => {
+        config[input.getAttribute(attr)] = +input.value;
+        sync();
+        change();
+      };
+    });
+    scope.querySelector(`[${attr}-reset]`).onclick = () => {
+      for (const key of Object.keys(VIEW)) config[key] = VIEW[key][2];
+      sync();
+      change();
+    };
+    return sync;
+  }
   function sceneLayout(w, h, skin, config) {
     const l = root.DCPreview.layout(w, h, skin, config.previewPrefs || {}),
       target = Math.min(w, h) * 0.3 * zoneFit(config),
@@ -254,6 +323,10 @@
       throw Error('音画偏移须在 −500～500 ms 内');
     if (!Number.isFinite(config.offset) || Math.abs(config.offset) > 500)
       throw Error('输入校准须在 −500～500 ms 内');
+    for (const [key, [min, max, , message]] of Object.entries(VIEW)) {
+      const value = config[key] ?? VIEW[key][2];
+      if (!Number.isFinite(value) || value < min || value > max) throw Error(message);
+    }
     root.DCPlayStatus.validate(config);
     return config;
   }
@@ -308,7 +381,7 @@
           )
           .join(
             '',
-          )}<p class="field-hint">默认梯度 0.75、大小 1.3 倍、中心距离 1.3 倍（相对外框半径）、填充距边框 3.5 px、不透明度 68%。键位预览里轨道 1 显示为按下状态。</p></section><section class="play-section" data-page="keytest" role="tabpanel" hidden><h4><b>7</b>键位测试</h4><p class="field-hint">没有谱面的测试空间：按下或滑入后放出一根音符，按住多久就有多长，用来检查判定区是否顺手。不计分、不记录。短于 100ms 的按下显示为单点；不同轨道在 40ms 内先后按下显示为多押。测试画面上方显示总生成的物量、最近 1 秒的物量和当前被激发的键位数（关闭音符生成时按按下次数统计）。</p><label class="check-line"><input id="playKeyTestPads" type="checkbox" ${config.keyTestPads !== false ? 'checked' : ''}>显示判定区（只对键位测试有效，和正式试玩的设置分开）</label><label class="check-line"><input id="playKeyTestNotes" type="checkbox" ${config.keyTestNotes !== false ? 'checked' : ''}>启用音符生成（关闭后按下不放出音符，只看判定区、键位状态提示区和计数）</label><div class="two-fields"><label class="field">音符生成点<select id="playKeyTestSpawn"><option value="centre" ${config.keyTestSpawn === 'centre' ? 'selected' : ''}>中心孵化，和预览一样</option><option value="judge" ${config.keyTestSpawn !== 'centre' ? 'selected' : ''}>从判定点发散</option></select></label><label class="field">音符消失点<select id="playKeyTestVanish"><option value="screen" ${config.keyTestVanish !== 'judge' ? 'selected' : ''}>超出画面</option><option value="judge" ${config.keyTestVanish === 'judge' ? 'selected' : ''}>抵达判定点</option></select></label></div><p id="playKeyTestHint" class="field-hint"></p><button id="playKeyTest" type="button" class="primary">键位测试 ↗ 全屏</button></section></div><aside class="play-setup-aside" aria-label="键位预览"><div class="eyebrow">TOUCH & KEYBOARD</div><h4>六边形键位预览</h4><canvas id="playLayout" aria-label="六轨键位布局预览"></canvas></aside><div class="play-setup-footer"><p id="playError" role="alert"></p><button type="button" data-close>取消</button><button id="playStart" type="submit" class="primary" disabled>开始试玩 ↗ 全屏</button></div></form>`,
+          )}<p class="field-hint">默认梯度 0.75、大小 1.3 倍、中心距离 1.3 倍（相对外框半径）、填充距边框 3.5 px、不透明度 68%。键位预览里轨道 1 显示为按下状态。</p></section><section class="play-section" data-page="keytest" role="tabpanel" hidden><h4><b>7</b>键位测试</h4><p class="field-hint">没有谱面的测试空间：按下或滑入后放出一根音符，按住多久就有多长，用来检查判定区是否顺手。不计分、不记录。短于 100ms 的按下显示为单点；不同轨道在 40ms 内先后按下显示为多押。测试画面上方显示总生成的物量、最近 1 秒的物量和当前被激发的键位数（关闭音符生成时按按下次数统计）。</p><label class="check-line"><input id="playKeyTestPads" type="checkbox" ${config.keyTestPads !== false ? 'checked' : ''}>显示判定区（只对键位测试有效，和正式试玩的设置分开）</label><label class="check-line"><input id="playKeyTestNotes" type="checkbox" ${config.keyTestNotes !== false ? 'checked' : ''}>启用音符生成（关闭后按下不放出音符，只看判定区、键位状态提示区和计数）</label><div class="two-fields"><label class="field">音符生成点<select id="playKeyTestSpawn"><option value="centre" ${config.keyTestSpawn === 'centre' ? 'selected' : ''}>中心孵化，和预览一样</option><option value="judge" ${config.keyTestSpawn !== 'centre' ? 'selected' : ''}>从判定点发散</option></select></label><label class="field">音符消失点<select id="playKeyTestVanish"><option value="screen" ${config.keyTestVanish !== 'judge' ? 'selected' : ''}>超出画面</option><option value="judge" ${config.keyTestVanish === 'judge' ? 'selected' : ''}>抵达判定点</option></select></label></div><p id="playKeyTestHint" class="field-hint"></p><button id="playKeyTest" type="button" class="primary">键位测试 ↗ 全屏</button><fieldset class="play-view-fields" id="playViewFields"><legend>画面整体调整 · 试玩与键位测试共用</legend><p class="field-hint">边框、音符、判定区与键位状态提示区一起缩放和移动，背景图不动。偏移按屏幕短边的百分比计算，正值向右、向下。测试中可点“整体调整”边看边调，退出后保留在这里。</p>${viewFields(config, 'data-view')}</fieldset></section></div><aside class="play-setup-aside" aria-label="键位预览"><div class="eyebrow">TOUCH & KEYBOARD</div><h4>六边形键位预览</h4><canvas id="playLayout" aria-label="六轨键位布局预览"></canvas></aside><div class="play-setup-footer"><p id="playError" role="alert"></p><button type="button" data-close>取消</button><button id="playStart" type="submit" class="primary" disabled>开始试玩 ↗ 全屏</button></div></form>`,
       true,
     );
     const form = $('playSetup'),
@@ -328,6 +401,8 @@
       c.clearRect(0, 0, w, hg);
       if (![...config.pads, ...slidePads(config)].every(validPad)) return;
       const l = sceneLayout(w, hg, h.skin(), config);
+      c.save();
+      applyView(c, viewOf(config, w, hg));
       root.DCPreview.drawFrame(c, h.skin(), l);
       // The preview always shows the zones; hiding them starts with the game itself.
       drawPads(c, w, hg, { ...config, showPads: true });
@@ -338,6 +413,7 @@
       } catch {
         /* A value out of range: the message is shown under the form. */
       }
+      c.restore();
     }
     function ruleText() {
       const mode = $('playMode').value;
@@ -748,6 +824,10 @@
             : '音符从中心出发，经过判定点后继续向外，飞出画面才消失。'
           : '音符从判定点出发向外飞出画面。“抵达判定点”只能和“中心孵化”一起用。';
     }
+    const syncView = bindViewFields(form, 'data-view', config, () => {
+      remember(config);
+      drawLayout();
+    });
     $('playKeyTestSpawn').onchange =
       $('playKeyTestVanish').onchange =
       $('playKeyTestNotes').onchange =
@@ -782,7 +862,13 @@
       try {
         readConfig();
         remember(config);
-        startKeyTest(h, C.clone(config));
+        // The adjustments made inside the test come back here and are kept.
+        startKeyTest(h, C.clone(config), (values) => {
+          Object.assign(config, values);
+          remember(config);
+          syncView();
+          drawLayout();
+        });
       } catch (e) {
         $('playError').textContent = e.message;
       }
@@ -974,13 +1060,13 @@
       tailSize: Math.max(headSize, size(tailPhase)),
     };
   }
-  function startKeyTest(h, config) {
+  function startKeyTest(h, config, onView = () => {}) {
     h.quiet?.(true);
     const layer = document.createElement('dialog');
     layer.id = 'playKeyTestScreen';
     layer.className = 'play-game key-test';
     layer.setAttribute('aria-label', '键位测试');
-    layer.innerHTML = `<canvas id="keyTestCanvas" aria-label="键位测试画面"></canvas><div class="key-test-bar"><b>键位测试</b><span id="keyTestState">按下判定区，或滑入滑动区</span><span class="key-test-stats" aria-live="off"><span>总物量 <b id="keyTestTotal">0</b></span><span>每秒 <b id="keyTestRate">0</b></span><span>激发键位 <b id="keyTestHeld">0</b></span></span><small>不计分 · 不记录 · Esc 退出</small><button type="button" id="keyTestPads" data-play-action aria-pressed="${config.keyTestPads !== false}">${config.keyTestPads !== false ? '隐藏判定区' : '显示判定区'}</button><button type="button" id="keyTestClose" data-play-action>退出测试</button></div>`;
+    layer.innerHTML = `<canvas id="keyTestCanvas" aria-label="键位测试画面"></canvas><div class="key-test-bar"><b>键位测试</b><span id="keyTestState">按下判定区，或滑入滑动区</span><span class="key-test-stats" aria-live="off"><span>总物量 <b id="keyTestTotal">0</b></span><span>每秒 <b id="keyTestRate">0</b></span><span>激发键位 <b id="keyTestHeld">0</b></span></span><small>不计分 · 不记录 · Esc 退出</small><button type="button" id="keyTestPads" data-play-action aria-pressed="${config.keyTestPads !== false}">${config.keyTestPads !== false ? '隐藏判定区' : '显示判定区'}</button><button type="button" id="keyTestAdjust" data-play-action aria-expanded="false" aria-controls="keyTestAdjustPanel">整体调整</button><button type="button" id="keyTestClose" data-play-action>退出测试</button></div><div id="keyTestAdjustPanel" class="key-test-adjust" data-play-action hidden><b>画面整体调整</b><small>边框、音符、判定区、键位状态提示区一起变化；试玩同样使用，自动保存</small>${viewFields(config, 'data-key-view')}</div>`;
     document.body.append(layer);
     if (layer.showModal) {
       try {
@@ -1012,7 +1098,9 @@
       padList = [],
       slideList = [],
       backdrop = null,
-      raf = 0;
+      raf = 0,
+      // The whole playfield's size and position (viewOf), set by resize().
+      view = null;
     const held = () => {
       const out = Array(6).fill(false);
       for (const lane of owners.values()) if (lane !== null) out[lane] = true;
@@ -1050,8 +1138,12 @@
       const bc = canvas2d(backdrop, w, hg);
       bc.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#100e15';
       bc.fillRect(0, 0, w, hg);
+      view = viewOf(config, w, hg);
+      bc.save();
+      applyView(bc, view);
       root.DCPreview.drawFrame(bc, skin, l);
       drawPads(bc, w, hg, { ...config, showPads: config.keyTestPads !== false });
+      bc.restore();
     }
     function stats(t) {
       while (starts.length && starts[0] <= t - 1) starts.shift();
@@ -1067,8 +1159,10 @@
       const t = clock();
       c.clearRect(0, 0, w, hg);
       if (backdrop) c.drawImage(backdrop, 0, 0, w, hg);
+      c.save();
+      applyView(c, view);
       const origin = l.origin || [0, 0],
-        reach = Math.hypot(w, hg),
+        reach = (Math.hypot(w, hg) + Math.abs(view.dx) + Math.abs(view.dy)) / view.s,
         rate = root.DCPreview.motionRate(config.speed);
       for (let i = bars.length - 1; i >= 0; i--) {
         const b = bars[i],
@@ -1126,13 +1220,18 @@
           });
       }
       root.DCPlayStatus.draw(c, l, config, held());
+      c.restore();
       drawTouches(t);
       stats(t);
       raf = requestAnimationFrame(frame);
     }
+    // Where the finger is on the screen (cross-hair, rings) and in the playfield (hit testing).
     const point = (event) => {
-      const rect = layer.getBoundingClientRect();
-      return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      const rect = layer.getBoundingClientRect(),
+        x = event.clientX - rect.left,
+        y = event.clientY - rect.top,
+        [fx, fy] = fromScreen(view || viewOf(config, w, hg), x, y);
+      return { x: fx, y: fy, sx: x, sy: y };
     };
     layer.addEventListener(
       'pointerdown',
@@ -1143,7 +1242,7 @@
         const p = point(e),
           lane = P.hitPad(p.x, p.y, padList);
         pointers.set(e.pointerId, { ...p, origin: lane === null ? null : 'tap' });
-        ripples.push({ x: p.x, y: p.y, at: clock(), end: false });
+        ripples.push({ x: p.sx, y: p.sy, at: clock(), end: false });
         move('pointer:' + e.pointerId, lane);
       },
       sig,
@@ -1179,7 +1278,7 @@
     const up = (e) => {
       if (!pointers.has(e.pointerId)) return;
       const last = pointers.get(e.pointerId);
-      ripples.push({ x: last.x, y: last.y, at: clock(), end: true });
+      ripples.push({ x: last.sx, y: last.sy, at: clock(), end: true });
       pointers.delete(e.pointerId);
       move('pointer:' + e.pointerId, null);
     };
@@ -1224,14 +1323,14 @@
             [0, 1],
             [0, -1],
           ]) {
-            c.moveTo(p.x + dx * gap, p.y + dy * gap);
-            c.lineTo(p.x + dx * arm, p.y + dy * arm);
+            c.moveTo(p.sx + dx * gap, p.sy + dy * gap);
+            c.lineTo(p.sx + dx * arm, p.sy + dy * arm);
           }
           c.stroke();
         }
         c.fillStyle = accent;
         c.beginPath();
-        c.arc(p.x, p.y, 2, 0, Math.PI * 2);
+        c.arc(p.sx, p.sy, 2, 0, Math.PI * 2);
         c.fill();
       }
       c.restore();
@@ -1246,6 +1345,7 @@
           close();
           return;
         }
+        if (e.target.closest?.('input,button')) return;
         const lane = config.pads.findIndex((p) => keyToken(p.key) === keyToken(e.code));
         if (lane < 0 || e.repeat) return;
         e.preventDefault();
@@ -1286,6 +1386,16 @@
       $('keyTestPads').textContent = config.keyTestPads ? '隐藏判定区' : '显示判定区';
       resize();
     };
+    $('keyTestAdjust').onclick = () => {
+      const panel = $('keyTestAdjustPanel');
+      panel.hidden = !panel.hidden;
+      $('keyTestAdjust').setAttribute('aria-expanded', String(!panel.hidden));
+    };
+    bindViewFields(layer, 'data-key-view', config, () => {
+      // Fingers already down keep their lane; the zones move from the next touch.
+      resize();
+      onView(Object.fromEntries(Object.keys(VIEW).map((k) => [k, config[k]])));
+    });
     resize();
     raf = requestAnimationFrame(frame);
     return { close, move, held, bars, ripples, pointers, stats: () => ({ total, rate: starts.length }) };
@@ -1351,7 +1461,9 @@
       ownedFullscreen = false,
       resumeAt = 0,
       backdrop = null,
-      disposeChart = null;
+      disposeChart = null,
+      // The whole playfield's size and position (viewOf), set by resize().
+      view = null;
     const pointers = new Map(),
       effects = new P.Effects(),
       sig = { signal: ab.signal };
@@ -1493,14 +1605,17 @@
       layout = sceneLayout(w, hg, skin, config);
       padList = P.pads(w, hg, config.pads, zoneFit(config));
       slideList = P.pads(w, hg, slidePads(config), zoneFit(config));
+      view = viewOf(config, w, hg);
       screen.querySelectorAll('[data-lane]').forEach((button, i) => {
-        const p = padList[i];
+        const p = padList[i],
+          [x, y] = toScreen(view, p.x, p.y),
+          r = p.r * view.s;
         Object.assign(button.style, {
-          left: p.x + 'px',
-          top: p.y + 'px',
-          width: p.r * Math.sqrt(3) + 'px',
-          height: p.r * 2 + 'px',
-          fontSize: Math.max(12, p.r * 0.5) + 'px',
+          left: x + 'px',
+          top: y + 'px',
+          width: r * Math.sqrt(3) + 'px',
+          height: r * 2 + 'px',
+          fontSize: Math.max(12, r * 0.5) + 'px',
         });
       });
       backdrop = document.createElement('canvas');
@@ -1520,11 +1635,14 @@
         );
         bc.restore();
       }
+      bc.save();
+      applyView(bc, view);
       root.DCPreview.drawFrame(bc, skin, layout);
       if (config.showPads !== false) {
         drawTapZones(bc, padList);
         drawSlideZones(bc, w, hg, config);
       }
+      bc.restore();
       placeJudgements();
       if (engine) draw(now());
     }
@@ -1532,16 +1650,18 @@
       const panel = $('playJudgements'),
         pw = w < 900 ? 94 : 130,
         ph = 126,
-        right = layout.cx + Math.max(...layout.boundary.map((p) => p[0])) * layout.scale,
-        top = layout.cy + Math.min(...layout.boundary.map((p) => p[1])) * layout.scale,
-        padRight = Math.max(...padList.map((p) => p.x + p.r));
+        X = (x) => toScreen(view, x, 0)[0],
+        Y = (y) => toScreen(view, 0, y)[1],
+        right = X(layout.cx + Math.max(...layout.boundary.map((p) => p[0])) * layout.scale),
+        top = Y(layout.cy + Math.min(...layout.boundary.map((p) => p[1])) * layout.scale),
+        padRight = X(Math.max(...padList.map((p) => p.x + p.r)));
       let x, y;
       if (padRight + 12 + pw <= w - 10) {
         x = padRight + 12;
         y = Math.max(105, top);
       } else if (right + 10 + pw <= w - 10) {
         x = right + 10;
-        y = Math.max(100, Math.min(top, layout.cy - padList[4].r - ph - 12));
+        y = Math.max(100, Math.min(top, Y(layout.cy) - padList[4].r * view.s - ph - 12));
       } else {
         x = w - pw - 10;
         y = Math.max(108, top - ph - 18);
@@ -1736,6 +1856,8 @@
       const time = audioTime - (config.visualOffset || 0) / 1000;
       c.clearRect(0, 0, w, hg);
       if (backdrop) c.drawImage(backdrop, 0, 0, w, hg);
+      c.save();
+      if (view) applyView(c, view);
       const scrollNow = C.scrollIntegral(nodes, 0, time),
         items = visualIndex.query(time).slice(),
         seen = new Set(items.map((n) => n.id));
@@ -1811,6 +1933,7 @@
         c.fillText(String(countdown), w / 2, hg / 2 - 48 * layout.scale);
         c.restore();
       }
+      c.restore();
     }
     function showResult(result) {
       disposeChart?.();
@@ -1879,8 +2002,13 @@
       once: true,
     });
     function point(event) {
-      const rect = screen.getBoundingClientRect();
-      return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      const rect = screen.getBoundingClientRect(),
+        [x, y] = fromScreen(
+          view || viewOf(config, w, hg),
+          event.clientX - rect.left,
+          event.clientY - rect.top,
+        );
+      return { x, y };
     }
     function acceptsInput() {
       return state === 'playing' && now() <= model.end + 0.1 + Math.max(0, -config.offset / 1000);
@@ -2381,6 +2509,10 @@
     open,
     startKeyTest,
     testNote,
+    viewOf,
+    tapZones: (config, w, h) => P.pads(w, h, config.pads, zoneFit(config)),
+    fromScreen,
+    toScreen,
     TEST_MULTI,
     upgradePrefs: (saved) => upgrade(saved, defaults()),
     active: () => !!active || !!$('playCalibration'),

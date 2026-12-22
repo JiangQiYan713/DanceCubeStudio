@@ -12,6 +12,7 @@ async function resetEverything() {
       store = tx.objectStore('store');
     store.clear();
     store.put(fresh, 'session');
+    writtenCharts.clear();
     store.put([...freshAssets], 'assets');
     store.put(null, 'skin');
     tx.oncomplete = resolve;
@@ -128,12 +129,10 @@ document.addEventListener('fullscreenchange', () => {
 });
 window.addEventListener('beforeunload', () => {
   if (!ready) return;
-  try {
-    localStorage.setItem('dc-studio-session-v2', sessionText());
-  } catch (e) {}
+  writeLocal();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) flushSave();
+  if (document.hidden) flushSave(false);
 });
 let bootRunning = false;
 async function boot() {
@@ -157,8 +156,20 @@ async function boot() {
     } catch (e) {}
     let savedDB = null,
       savedAssets = null,
-      savedSkin = null;
-    const results = await Promise.allSettled([dbGet('session'), dbGet('assets'), dbGet('skin')]);
+      savedSkin = null,
+      split = null;
+    const results = await Promise.allSettled([
+      dbGet('session'),
+      dbGet('assets'),
+      dbGet('skin'),
+      loadSplitSession(),
+    ]);
+    if (results[3].status === 'fulfilled' && results[3].value)
+      try {
+        split = { value: validateSession(results[3].value.value), stored: results[3].value.stored };
+      } catch (e) {
+        split = null;
+      }
     if (results[0].status === 'fulfilled' && results[0].value)
       try {
         savedDB = validateSession(results[0].value);
@@ -168,7 +179,11 @@ async function boot() {
     if (results[1].status === 'fulfilled') savedAssets = results[1].value;
     if (results[2].status === 'fulfilled') savedSkin = results[2].value;
     session =
-      [savedLS, savedDB].filter(Boolean).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0] || null;
+      [split?.value, savedLS, savedDB]
+        .filter(Boolean)
+        .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0] || null;
+    // Saved in pieces (6.10.5) and newest: only what changes is written from now on.
+    const splitLoaded = !!split && session === split.value;
     let migrated = false;
     if (!session) {
       let legacy = null;
@@ -196,10 +211,12 @@ async function boot() {
       reset.onclick = async () => {
         await dbPut([
           ['session', null],
+          ['session-v3', null],
           ['assets', null],
           ['skin', null],
         ]);
         localStorage.removeItem('dc-studio-session-v2');
+        localStorage.removeItem('dc-studio-session-v3');
         localStorage.removeItem('dc-studio-project-v1');
         reset.remove();
         bootRunning = false;
@@ -210,6 +227,7 @@ async function boot() {
     }
     const fresh = !session;
     session = validateSession(session || original);
+    rememberStored(splitLoaded ? split.stored : []);
     releaseAndroidLayout();
     position = +session.view.position || 0;
     assets = savedAssets ? new Map(savedAssets) : fresh ? await defaultAssets() : new Map();
@@ -272,7 +290,8 @@ async function boot() {
     syncUI();
     await loadChartAssets();
     if (fresh || migrated) await persistAssets().catch(() => toast('音乐缓存暂不可用，本次仍可编辑与导出'));
-    flushSave();
+    // A save from before 6.10.5 is written once in pieces; after that a start writes only the outline.
+    flushSave(!splitLoaded);
     $('boot').hidden = true;
     viewBottom();
     drawEditor();
@@ -334,6 +353,8 @@ window.DC = {
   unzip: C.unzip,
   seek,
   flushSave,
+  // 6.10.5: what IndexedDB and localStorage hold, read back the way a start reads them.
+  savedPieces: () => loadSplitSession(),
   generatorModal,
   exportModal,
   runAnalysis,

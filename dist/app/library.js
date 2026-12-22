@@ -386,9 +386,7 @@ function deleteLocalModal(songId, chartId = null) {
           coverObjectURL = null;
         }
       }
-      try {
-        localStorage.setItem('dc-studio-session-v2', JSON.stringify(session));
-      } catch {}
+      writeLocal();
       rebuildCaches();
       syncUI();
       if (plan.activeChanged) await loadChartAssets();

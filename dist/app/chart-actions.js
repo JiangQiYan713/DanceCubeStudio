@@ -123,6 +123,7 @@ $('audioFile').onchange = async (e) => {
     delete activeSong().frequencyRange;
     frequencyAudioKey = '';
     for (const ch of session.charts) ch.audioName = name;
+    markSongCharts();
     activeSong().song.audioName = name;
     loadedAudioName = '';
     audioBuffer = null;
@@ -152,6 +153,7 @@ $('backgroundFile').onchange = async (e) => {
     beforeChange();
     assets = next;
     for (const ch of session.charts) ch.backgroundName = name;
+    markSongCharts();
     activeSong().song.backgroundName = name;
     bitmap.close?.();
     await loadChartAssets();

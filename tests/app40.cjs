@@ -347,7 +347,9 @@ async function until(test, message) {
     qa.draw();
     w.DC.flushSave();
     await wait(200);
-    const cached = JSON.parse(w.localStorage.getItem('dc-studio-session-v2'));
+    const cached = ((v) => ({ ...v.skeleton, charts: Object.values(v.charts) }))(
+      JSON.parse(w.localStorage.getItem('dc-studio-session-v3')),
+    );
     near(C.timeToBeat(w.DC.currentChart, cached.view.position), -16);
     const songsBefore = w.DC.state.songs.length,
       chartsBefore = w.DC.state.charts.length,

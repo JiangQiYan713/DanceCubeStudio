@@ -194,7 +194,12 @@ async function until(test, message) {
     assert.equal(doc.documentElement.dataset.theme, 'hacker');
     assert.equal(w.DC.state.settings.theme, 'hacker');
     w.DC.flushSave();
-    assert.equal(JSON.parse(w.localStorage.getItem('dc-studio-session-v2')).settings.theme, 'hacker');
+    assert.equal(
+      ((v) => ({ ...v.skeleton, charts: Object.values(v.charts) }))(
+        JSON.parse(w.localStorage.getItem('dc-studio-session-v3')),
+      ).settings.theme,
+      'hacker',
+    );
     $('playLabBtn').click();
     await until(() => $('playStart') && !$('playStart').disabled, 'play setup');
     assert.equal(+$('playSpeed').value, Number(w.DC.state.settings.noteSpeed), 'inherits preview speed');

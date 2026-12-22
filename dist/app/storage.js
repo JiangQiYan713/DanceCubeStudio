@@ -29,44 +29,170 @@ async function dbPut(entries) {
     tx.onabort = () => reject(tx.error || Error('缓存写入被中断'));
   });
 }
-function sessionText() {
+/*
+ * 6.10.5: the library is no longer written as one piece. IndexedDB keeps
+ *   'session-v3'                   the library without the notes: songs, settings, groups, view, and for
+ *                                  every song the ids of its charts (chartIds), in order;
+ *   'chart:<song id>:<chart id>'   one chart each.
+ * An ordinary save (after an edit, 160 ms later) writes the library outline and only the charts that
+ * changed: the chart being edited, charts that are new or were replaced (undo, import, merge), and charts
+ * marked by hand (a new song file or picture changes every difficulty of the song). flushSave() with no
+ * argument, used after imports, deletions and resets, writes everything and drops the records of deleted
+ * charts. localStorage keeps a synchronous copy of the outline and the chart being edited
+ * ('dc-studio-session-v3'), for the moment the page closes. Saves from before 6.10.5 ('session' and
+ * 'dc-studio-session-v2') are still read, and replaced by the first full save.
+ */
+const SKELETON_KEY = 'session-v3',
+  LOCAL_KEY = 'dc-studio-session-v3',
+  chartKey = (songId, chartId) => 'chart:' + songId + ':' + chartId,
+  writtenCharts = new Map(),
+  dirtyCharts = new Set();
+function stampSession() {
   DCProject.sync(session);
   session.view.tool = tool;
   session.view.selection = [...selection];
   session.clipboard = clipboard;
   session.view.position = position;
   session.savedAt = Date.now();
+}
+function sessionText() {
+  stampSession();
   return JSON.stringify(session);
 }
-function flushSave() {
+/** The library without the notes, and every chart by its key. */
+function sessionParts() {
+  stampSession();
+  const { charts: _charts, song: _song, ...rest } = session,
+    charts = new Map(),
+    skeleton = {
+      ...rest,
+      storage: 3,
+      songs: session.songs.map(({ charts: list, ...item }) => {
+        for (const c of list) charts.set(chartKey(item.id, c.id), c);
+        return { ...item, chartIds: list.map((c) => c.id) };
+      }),
+    };
+  return { skeleton, charts, activeKey: chartKey(session.activeSongId, chart().id) };
+}
+/** Every difficulty of the active song is written with the next save (new music or picture). */
+function markSongCharts() {
+  for (const c of activeSong().charts) dirtyCharts.add(chartKey(session.activeSongId, c.id));
+}
+function writeLocal(parts = sessionParts()) {
+  try {
+    localStorage.setItem(
+      LOCAL_KEY,
+      JSON.stringify({
+        skeleton: parts.skeleton,
+        charts: { [parts.activeKey]: parts.charts.get(parts.activeKey) },
+      }),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function dbSave(entries, keep = null) {
+  const d = await db();
+  return new Promise((resolve, reject) => {
+    const tx = d.transaction('store', 'readwrite'),
+      s = tx.objectStore('store');
+    for (const [k, v] of entries) s.put(v, k);
+    if (keep) {
+      const cursor = s.openKeyCursor(IDBKeyRange.bound('chart:', 'chart:\uffff'));
+      cursor.onsuccess = () => {
+        const c = cursor.result;
+        if (!c) return;
+        if (!keep.has(String(c.key))) s.delete(c.key);
+        c.continue();
+      };
+    }
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || Error('缓存写入被中断'));
+  });
+}
+/** Reads a 6.10.5 save; null when there is none or a chart is missing. */
+async function loadSplitSession() {
+  let local = null;
+  try {
+    local = JSON.parse(localStorage.getItem(LOCAL_KEY));
+  } catch {}
+  const stored = await dbGet(SKELETON_KEY).catch(() => null),
+    tries = [];
+  if (local?.skeleton && (!stored || (local.skeleton.savedAt || 0) > (stored.savedAt || 0)))
+    tries.push([local.skeleton, local.charts || {}]);
+  if (stored) tries.push([stored, {}]);
+  for (const [base, extra] of tries) {
+    if (!Array.isArray(base.songs) || !base.songs.length) continue;
+    const keys = base.songs.flatMap((s) => (s.chartIds || []).map((id) => chartKey(s.id, id))),
+      found = await Promise.all(keys.map((k) => (extra[k] ? extra[k] : dbGet(k).catch(() => null)))),
+      byKey = new Map(keys.map((k, i) => [k, found[i]]));
+    if (!keys.length || found.some((c) => !c)) continue;
+    const { storage: _storage, ...rest } = base,
+      value = {
+        ...rest,
+        songs: base.songs.map(({ chartIds, ...item }) => ({
+          ...item,
+          charts: chartIds.map((id) => byKey.get(chartKey(item.id, id))),
+        })),
+      },
+      item = value.songs.find((s) => s.id === value.activeSongId) || value.songs[0];
+    value.activeSongId = item.id;
+    value.song = item.song;
+    value.charts = item.charts;
+    value.activeChartId = item.activeChartId;
+    value.view = item.view || value.view;
+    // Charts that came from localStorage are written again; the others are known to be stored.
+    return { value, stored: keys.filter((k) => !extra[k]) };
+  }
+  return null;
+}
+/** After loading: which charts are already in IndexedDB, as the objects that were loaded. */
+function rememberStored(keys) {
+  writtenCharts.clear();
+  dirtyCharts.clear();
+  const charts = new Map();
+  for (const item of session.songs) for (const c of item.charts) charts.set(chartKey(item.id, c.id), c);
+  for (const k of keys) if (charts.has(k)) writtenCharts.set(k, charts.get(k));
+}
+function flushSave(full = true) {
   if (!ready || deletionBusy) return;
   scheduleNativeCache();
   clearTimeout(saveTimer);
-  const text = sessionText();
-  let localOK = true;
-  try {
-    localStorage.setItem('dc-studio-session-v2', text);
-  } catch (e) {
-    localOK = false;
-  }
-  const captured = JSON.parse(text);
+  const parts = sessionParts(),
+    writes = [...parts.charts].filter(
+      ([k, c]) => full || k === parts.activeKey || dirtyCharts.has(k) || writtenCharts.get(k) !== c,
+    ),
+    keep = full ? new Set(parts.charts.keys()) : null,
+    localOK = writeLocal(parts);
+  dirtyCharts.clear();
   writeChain = writeChain
     .catch(() => {})
-    .then(() => dbPut([['session', captured]]))
+    .then(() => dbSave([[SKELETON_KEY, parts.skeleton], ...writes], keep))
     .then(() => {
+      for (const [k, c] of writes) writtenCharts.set(k, c);
+      if (keep) for (const k of [...writtenCharts.keys()]) if (!keep.has(k)) writtenCharts.delete(k);
+      // The old single-piece copy is not needed any more and only takes localStorage room.
+      if (full)
+        try {
+          localStorage.removeItem('dc-studio-session-v2');
+        } catch {}
       $('saveState').textContent = localOK ? '已自动保存' : '已保存到本机数据库';
     })
     .catch(() => {
+      for (const [k] of writes) dirtyCharts.add(k);
       $('saveState').textContent = localOK ? '谱面已保存 · 资源缓存异常' : '保存失败 · 请导出备份';
       toast('本机存储写入失败，请导出完整 MCZ 备份');
     });
   lastSave = performance.now();
+  return { written: writes.map(([k]) => k), full };
 }
 function save() {
   if (!ready || deletionBusy) return;
   $('saveState').textContent = '正在保存…';
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(flushSave, 160);
+  saveTimer = setTimeout(() => flushSave(false), 160);
 }
 async function persistAssets(next = assets) {
   await dbPut([['assets', [...next.entries()]]]);
