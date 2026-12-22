@@ -171,30 +171,48 @@ const $ = (id) => doc.getElementById(id),
     quiet.close();
     $('modal').close();
 
-    // Where a note is: distances from the judgement point, outwards positive.
+    // Where a note is: distances from the judgement point, outwards positive. 1 / rate seconds for the way
+    // in, 100 px long; the first 20 % of it the note hatches at the start, growing.
     const L = w.DCPlayLab;
     assert.equal(L.TEST_MULTI, 0.04);
     const centre = { keyTestSpawn: 'centre', keyTestVanish: 'judge' },
       out = { keyTestSpawn: 'centre', keyTestVanish: 'screen' },
-      judge = { keyTestSpawn: 'judge', keyTestVanish: 'screen' };
-    // Held for 0.3 s at 100 px/s from 100 px in: head 70 px in, tail still at the start.
-    assert.deepEqual(
-      { ...L.testNote({ start: 0, end: null }, 0.3, 100, 100, 1000, centre) },
-      {
-        head: -70,
-        tail: -100,
-        tap: false,
-      },
-    );
+      judge = { keyTestSpawn: 'judge', keyTestVanish: 'screen' },
+      at = (b, t, cfg) => {
+        const v = L.testNote(b, t, 1, 100, 1000, cfg, 0.2);
+        return v && JSON.parse(JSON.stringify(v));
+      };
+    // Hatching: still at the start, half grown.
+    assert.deepEqual(at({ start: 0, end: null }, 0.1, centre), {
+      head: -100,
+      tail: -100,
+      tap: false,
+      headSize: 0.5,
+      tailSize: 0.5,
+    });
+    // Then on its way: half of the rest of the time is half of the way.
+    assert.deepEqual(at({ start: 0, end: null }, 0.6, centre), {
+      head: -50,
+      tail: -100,
+      tap: false,
+      headSize: 1,
+      tailSize: 1,
+    });
     // The head stops at the judgement point; once the tail gets there the note is gone.
-    assert.equal(L.testNote({ start: 0, end: null }, 2, 100, 100, 1000, centre).head, 0);
-    assert.equal(L.testNote({ start: 0, end: 0.5 }, 1.6, 100, 100, 1000, centre), null);
-    // Out of the screen: it goes on past the judgement point.
-    assert.equal(L.testNote({ start: 0, end: 0.5 }, 1.6, 100, 100, 1000, out).head, 60);
-    assert.equal(L.testNote({ start: 0, end: 0.5 }, 12, 100, 100, 1000, out), null);
-    // From the judgement point, as before; a short press is a tap.
-    const tap = L.testNote({ start: 0, end: 0.05 }, 1, 100, 100, 1000, judge);
-    assert.deepEqual({ ...tap }, { head: 100, tail: 100, tap: true });
+    assert.equal(at({ start: 0, end: null }, 2, centre).head, 0);
+    assert.equal(at({ start: 0, end: 0.5 }, 1.6, centre), null);
+    // Out of the screen: it goes on past the judgement point at the same speed.
+    assert.equal(at({ start: 0, end: 0.5 }, 1.6, out).head, 75);
+    assert.equal(at({ start: 0, end: 0.5 }, 1.6, out).tail, 12.5);
+    assert.equal(at({ start: 0, end: 0.5 }, 12, out), null);
+    // From the judgement point, as before: full size at once; a short press is a tap.
+    assert.deepEqual(at({ start: 0, end: 0.05 }, 1, judge), {
+      head: 100,
+      tail: 100,
+      tap: true,
+      headSize: 1,
+      tailSize: 1,
+    });
 
     // Show-style holds by default, also for settings kept from before; another cursor keeps round heads.
     const S = w.DCSettings;

@@ -944,15 +944,35 @@
     TEST_MULTI = 0.04;
   /** Where a key test note is: its head and tail as distances along the lane, measured from the judgement
       point outwards (negative is on the way in). Null once it is gone. */
-  function testNote(b, t, speed, approach, reach, config) {
+  function testNote(b, t, rate, approach, reach, config, growth = 0.19) {
     const centre = config.keyTestSpawn === 'centre',
       atJudge = centre && config.keyTestVanish === 'judge',
-      s0 = centre ? -approach : 0,
       tap = b.end !== null && b.end - b.start < TEST_TAP,
-      head = s0 + (t - b.start) * speed,
-      tail = tap ? head : b.end === null ? s0 : s0 + (t - b.end) * speed;
+      headPhase = (t - b.start) * rate,
+      tailPhase = tap ? headPhase : b.end === null ? 0 : (t - b.end) * rate;
+    if (!centre) {
+      // From the judgement point: full size at once, outwards at the speed of a note on its way in.
+      const head = headPhase * approach,
+        tail = tailPhase * approach;
+      return tail > reach ? null : { head, tail, tap, headSize: 1, tailSize: 1 };
+    }
+    // 6.10.2: hatched in the centre as in the preview (DCPreview.appearance): for the first `growth` of its
+    // way the note stays at the start and grows from nothing to full size, then it travels to the judgement
+    // point in the rest of the time, and (out of the screen) on past it at the same speed.
+    const g = Math.min(0.95, Math.max(0.001, growth)),
+      size = (phase) => Math.min(1, Math.max(0, phase / g)),
+      at = (phase) => (Math.max(0, (phase - g) / (1 - g)) - 1) * approach,
+      head = at(headPhase),
+      tail = at(tailPhase),
+      headSize = size(headPhase);
     if (atJudge ? tail >= 0 : tail > reach) return null;
-    return { head: atJudge ? Math.min(head, 0) : head, tail, tap };
+    return {
+      head: atJudge ? Math.min(head, 0) : head,
+      tail,
+      tap,
+      headSize,
+      tailSize: Math.max(headSize, size(tailPhase)),
+    };
   }
   function startKeyTest(h, config) {
     h.quiet?.(true);
@@ -1063,14 +1083,12 @@
           ux = dx / length,
           uy = dy / length,
           approach = Math.hypot(end[0] - start[0], end[1] - start[1]) * l.scale,
-          // The same speed as a note on its way in: start to judgement point in 1 / rate seconds.
-          speed = approach * rate,
-          at = testNote(b, t, speed, approach, reach, config);
+          at = testNote(b, t, rate, approach, reach, config, l.growth);
         if (!at) {
           bars.splice(i, 1);
           continue;
         }
-        const { head, tail, tap } = at,
+        const { head, tail, tap, headSize, tailSize } = at,
           size = 52.8 * l.scale,
           cfg = skin?.config?.('note-' + (b.lane + 1)) || {},
           // Shorter than 100 ms: a tap. Notes of other lanes starting within 40 ms: a multi press.
@@ -1080,13 +1098,13 @@
           tx = jx + ux * tail,
           ty = jy + uy * tail;
         if (!tap) {
-          if (!skin?.drawHold?.(c, cfg.tex2 || 'changtiao.png', hx, hy, tx, ty, size * 0.82)) {
+          if (!skin?.drawHold?.(c, cfg.tex2 || 'changtiao.png', hx, hy, tx, ty, size * 0.82 * tailSize)) {
             c.save();
             c.strokeStyle =
               getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#c0a0ff';
             c.globalAlpha = 0.8;
             c.lineCap = 'round';
-            c.lineWidth = size * 0.5;
+            c.lineWidth = size * 0.5 * tailSize;
             c.beginPath();
             c.moveTo(hx, hy);
             c.lineTo(tx, ty);
@@ -1094,9 +1112,16 @@
             c.restore();
           }
           // The end of a hold shows the head picture too.
-          root.DCPreview.drawHead(c, skin, cfg, tx, ty, size, size, { multi, hold: true });
+          root.DCPreview.drawHead(c, skin, cfg, tx, ty, size * tailSize, size * tailSize, {
+            multi,
+            hold: true,
+          });
         }
-        root.DCPreview.drawHead(c, skin, cfg, hx, hy, size, size, { multi, hold: !tap });
+        if (headSize > 0)
+          root.DCPreview.drawHead(c, skin, cfg, hx, hy, size * headSize, size * headSize, {
+            multi,
+            hold: !tap,
+          });
       }
       root.DCPlayStatus.draw(c, l, config, held());
       stats(t);
