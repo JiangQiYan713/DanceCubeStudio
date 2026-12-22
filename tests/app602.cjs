@@ -234,7 +234,7 @@ async function until(test, message) {
     assert(rows('distance').every((e) => e.value === '1.3'));
     $('playResetLayout').click();
     assert(rows('size').every((e) => e.value === '3.5'));
-    assert(rows('distance').every((e) => e.value === '1.3'));
+    assert(rows('distance').every((e) => e.value === '1'));
     assert.equal($('playAllSize').value, '3.5');
     $('playHitFx').value = '25';
     $('playHitFx').dispatchEvent(new w.Event('input'));

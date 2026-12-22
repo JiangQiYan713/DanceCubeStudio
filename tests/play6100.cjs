@@ -77,14 +77,14 @@ const $ = (id) => doc.getElementById(id),
 
     // A kept setup with the old defaults moves to the new ones; what the player changed stays.
     assert.equal($('playAllSize').value, '3.5');
-    assert.equal($('playAllDistance').value, '1.3');
+    assert.equal($('playAllDistance').value, '1', '6.10.1: click zones back at 1');
     assert.equal($('playSlideSize').value, '1.5');
     assert.equal($('playSlideDistance').value, '1.7');
     assert.equal($('playSlideStretch').value, '75');
     const pads = (key) => [...doc.querySelectorAll(`[data-property="${key}"]`)].map((e) => e.value);
     // 六轨统一大小 is on, so every lane follows the shared size.
     assert(pads('size').every((v) => v === '3.5'));
-    assert(pads('distance').every((v) => v === '1.3'));
+    assert(pads('distance').every((v) => v === '1'));
     assert($('playAnswerSound').checked && !$('playHitSound').checked);
     assert.equal($('playAnswerSoundVolume').value, '100');
     assert.equal($('playHitSoundVolume').value, '100');
@@ -131,12 +131,44 @@ const $ = (id) => doc.getElementById(id),
     assert.equal($('keyTestPads').textContent, '隐藏判定区');
     key('keydown', 'Escape');
     assert(!$('playKeyTestScreen'));
+    // Without note generation a press makes no note but still counts.
+    $('playKeyTestNotes').checked = false;
+    $('playKeyTestNotes').dispatchEvent(new w.Event('change'));
+    assert($('playKeyTestSpawn').disabled && $('playKeyTestVanish').disabled);
+    assert($('playKeyTestHint').textContent.includes('不生成音符'));
+    $('playKeyTestNotes').checked = true;
+    $('playKeyTestNotes').dispatchEvent(new w.Event('change'));
     // Kept with the setup.
-    const kept = JSON.parse(w.localStorage.getItem('dc-studio-play-prefs'));
+    const L0 = w.DCPlayLab,
+      kept = JSON.parse(w.localStorage.getItem('dc-studio-play-prefs'));
     assert.equal(kept.keyTestSpawn, 'centre');
     assert.equal(kept.keyTestVanish, 'judge');
     assert.equal(kept.keyTestPads, false);
-    assert.equal(kept.prefsVersion, 2);
+    assert.equal(kept.prefsVersion, 3);
+    assert.equal(kept.keyTestNotes, true);
+    // A setup kept by 6.10.0 with its click distance 1.3 goes back to 1; other values stay.
+    const v2 = L0.upgradePrefs({
+      prefsVersion: 2,
+      allDistance: 1.3,
+      slideDistance: 1.7,
+      pads: [
+        { key: 'Digit1', distance: 1.3, size: 3.5 },
+        { key: 'Digit2', distance: 2, size: 3.5 },
+      ],
+    });
+    assert.equal(v2.allDistance, 1);
+    assert.deepEqual(
+      v2.pads.map((p) => p.distance),
+      [1, 2],
+    );
+    assert.equal(v2.slideDistance, 1.7);
+    assert.equal(L0.upgradePrefs({ prefsVersion: 3, allDistance: 1.3 }).allDistance, 1.3, 'chosen later');
+    const quiet = L0.startKeyTest({ skin: () => null }, { ...kept, keyTestNotes: false });
+    quiet.move('key:Digit5', 4);
+    quiet.move('key:Digit5', null);
+    assert.equal(quiet.bars.length, 0, 'no note');
+    assert.equal(quiet.stats().total, 1, 'still counted');
+    quiet.close();
     $('modal').close();
 
     // Where a note is: distances from the judgement point, outwards positive.

@@ -74,7 +74,7 @@ async function runAnalysis(force = false) {
     for (let i = 0; i < length; i++)
       mono[i] += (data[Math.min(data.length - 1, Math.floor(i * ratio))] || 0) / buffer.numberOfChannels;
   }
-  worker = new Worker('js/chart/analysis-worker.js?v=6.10.0');
+  worker = new Worker('js/chart/analysis-worker.js?v=6.10.1');
   const currentWorker = worker;
   analysisPromise = new Promise((resolve, reject) => {
     rejectAnalysis = reject;
@@ -138,6 +138,7 @@ async function runAnalysis(force = false) {
 $('taskPause').onclick = () => {
   if (!task) return;
   task.paused = !task.paused;
+  task.autoPaused = false;
   $('taskPause').textContent = task.paused ? '继续' : '暂停';
   if (task.type === 'analysis' || task.type === 'timing')
     worker?.postMessage({ type: 'pause', value: task.paused });

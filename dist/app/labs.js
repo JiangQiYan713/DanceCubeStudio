@@ -201,6 +201,22 @@ $('playLabBtn').onclick = () => {
     beatRecord: () => beatPlayer.record,
     beatLead: () => settings().beatSound.delay1Ms,
     volume: () => settings().volume,
+    // 6.10.1: background audio analysis waits while the playtest or key test runs, so it cannot take the
+    // processor (or finish and write its cache) in the middle of a song. It goes on afterwards.
+    quiet: (on) => {
+      if (!task || (task.type !== 'analysis' && task.type !== 'timing')) return;
+      if (on && !task.paused) {
+        task.paused = task.autoPaused = true;
+        worker?.postMessage({ type: 'pause', value: true });
+        $('taskPause').textContent = '继续';
+        $('taskDetail').textContent = '试玩期间自动暂停，退出试玩后继续';
+      } else if (!on && task.autoPaused) {
+        task.paused = task.autoPaused = false;
+        worker?.postMessage({ type: 'pause', value: false });
+        $('taskPause').textContent = '暂停';
+        $('taskDetail').textContent = task.type === 'analysis' ? '继续分析音频…' : '继续逐批写入音符…';
+      }
+    },
     currentSong: () => session.activeSongId,
     currentChart: () => session.activeChartId,
     songs: () =>

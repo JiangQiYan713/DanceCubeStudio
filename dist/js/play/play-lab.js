@@ -13,7 +13,7 @@
     colors = { perfect: '#ffde79', great: '#65dfff', good: '#9bffa5', miss: '#ff738d' };
   let active = null,
     preferences = null;
-  const ZONES = { size: 3.5, distance: 1.3, slideSize: 1.5, slideDistance: 1.7, stretch: 75 },
+  const ZONES = { size: 3.5, distance: 1, slideSize: 1.5, slideDistance: 1.7, stretch: 75 },
     STORE = 'dc-studio-play-prefs';
   const defaults = () => ({
     mode: 'standard',
@@ -48,13 +48,16 @@
     ...root.DCPlayStatus.DEFAULTS,
     // 键位测试 only (6.10.0): its own zone display, where its notes appear and where they go.
     keyTestPads: true,
+    keyTestNotes: true,
     keyTestSpawn: 'judge',
     keyTestVanish: 'screen',
     prefsVersion: PREFS_VERSION,
   });
   /* Setups kept before 6.10.0 still hold the old defaults; those values move to the new ones, values the
      player changed stay. */
-  const PREFS_VERSION = 2,
+  const PREFS_VERSION = 3,
+    // 6.10.0 set the click zones 1.3 from the centre; 6.10.1 goes back to 1.
+    DEFAULTS_V2 = { allDistance: 1.3 },
     OLD_DEFAULTS = {
       hitSoundVolume: 60,
       answerSound: false,
@@ -73,6 +76,12 @@
   function upgrade(saved, base) {
     if (!saved || saved.prefsVersion >= PREFS_VERSION) return saved;
     const out = { ...saved, prefsVersion: PREFS_VERSION };
+    if (saved.prefsVersion === 2) {
+      for (const [key, old] of Object.entries(DEFAULTS_V2)) if (out[key] === old) out[key] = base[key];
+      if (Array.isArray(out.pads))
+        out.pads = out.pads.map((p) => (p?.distance === 1.3 ? { ...p, distance: ZONES.distance } : p));
+      return out;
+    }
     for (const [key, old] of Object.entries(OLD_DEFAULTS)) if (out[key] === old) out[key] = base[key];
     for (const [list, size, distance, newSize, newDistance] of [
       ['pads', 3, 1, ZONES.size, ZONES.distance],
@@ -165,12 +174,20 @@
     l.picture.scale *= factor;
     return l;
   }
+  /*
+   * 6.10.1: touch zones are outlines only, fully transparent, so the 键位状态提示区 and the notes under them
+   * stay visible: click zones solid in the theme colour, slide zones dashed in cyan. A held zone (in the key
+   * test, with 按键反馈 above 0) only gets a thicker outline.
+   */
+  const SLIDE_COLOR = '#4fd3ff';
+  const accentOf = () =>
+    getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#c0a0ff';
   function drawSlideZones(c, w, h, config) {
     c.save();
     c.setLineDash([7, 6]);
     c.lineWidth = 1.5;
-    c.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--text').trim() || '#fff';
-    c.globalAlpha = 0.6;
+    c.strokeStyle = SLIDE_COLOR;
+    c.globalAlpha = 0.85;
     for (const p of P.pads(w, h, slidePads(config), zoneFit(config))) {
       c.beginPath();
       P.outline(p).forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
@@ -179,38 +196,22 @@
     }
     c.restore();
   }
+  function drawTapZones(c, list, held = [], feedback = 0) {
+    c.save();
+    c.strokeStyle = accentOf();
+    c.globalAlpha = 0.9;
+    for (const p of list) {
+      c.lineWidth = held[p.lane] && feedback > 0 ? 3.5 : 1.5;
+      hex(c, p.x, p.y, p.r);
+      c.stroke();
+    }
+    c.restore();
+  }
   function drawPads(c, w, h, config, held = []) {
     const list = P.pads(w, h, config.pads, zoneFit(config));
     if (config.showPads === false) return list;
-    const style = getComputedStyle(document.documentElement),
-      value = (key, fallback) => style.getPropertyValue('--' + key).trim() || fallback;
-    const isOn = (p) => held[p.lane] && config.padFeedback > 0;
-    // Zones may overlap, so no fill may cover the border or the label of another one.
-    // They stay translucent, so the playfield and its frame remain visible underneath.
-    c.save();
-    for (const p of [...list].sort((a, b) => !!isOn(a) - !!isOn(b))) {
-      hex(c, p.x, p.y, p.r);
-      c.globalAlpha = isOn(p) ? 0.55 : 0.1;
-      c.fillStyle = value('accent', '#c0a0ff');
-      c.fill();
-    }
-    c.restore();
-    for (const p of list) {
-      const on = isOn(p);
-      hex(c, p.x, p.y, p.r);
-      c.strokeStyle = on ? value('text', '#ede9f4') : value('accent', '#c0a0ff');
-      c.lineWidth = on ? 3 : 1.5;
-      c.stroke();
-      c.textAlign = 'center';
-      c.fillStyle = on ? value('on-accent', '#1a102b') : value('text', '#ede9f4');
-      c.font = `650 ${Math.max(12, p.r * 0.42)}px system-ui`;
-      c.fillText(keyName(config.pads[p.lane].key), p.x, p.y - p.r * 0.14);
-      c.font = `${Math.max(9, p.r * 0.24)}px system-ui`;
-      c.fillStyle = on ? value('on-accent', '#1a102b') : value('muted', '#95899e');
-      c.fillText('轨道 ' + (p.lane + 1), p.x, p.y + p.r * 0.46);
-    }
+    drawTapZones(c, list, held, config.padFeedback);
     drawSlideZones(c, w, h, config);
-    root.DCPlayStatus.drawCentres(c, list);
     return list;
   }
   const validPad = (p) =>
@@ -294,7 +295,7 @@
           })
           .join(
             '',
-          )}</div></section><section class="play-section" data-page="pads" role="tabpanel" hidden><h4><b>5</b>判定区与热键</h4><p class="field-hint">点选热键后按下新键。数字行 / 小键盘数字通用；Esc 暂停。距离相对于中心，大小为独立倍率；布局会自动适配屏幕。</p><p class="field-hint"><b>点击</b>：手指按下的第一帧落在哪个<b>点击区</b>（实心六边形），就触发哪一轨；落在重叠处时算离几何中心（圆点）最近的轨道。按在所有点击区外不触发任何轨道，要主动划入某个滑动区才开始。<b>换轨</b>：手指划入另一轨的<b>滑动区</b>（虚线六边形）的瞬间，放下原来的轨道并触发新轨道。<b>按住</b>：手指仍在本轨点击区内，且没有划入新的滑动区；靠滑入得到的轨道，留在它的滑动区内也算按住。<b>放下</b>：手指抬起、离开点击区，或划入新的滑动区。点击区可以重叠；滑动区不能重叠，但可以从轨道判定点向中心拉长。</p><div class="two-fields play-pad-masters"><div><label class="check-line"><input id="playSyncSize" type="checkbox" ${config.syncSize ? 'checked' : ''}>六轨统一大小</label><label class="field">点击区大小 ×<input id="playAllSize" type="number" min="0" step="any" value="${config.allSize}"></label><label class="field">滑动区大小 ×<input id="playSlideSize" type="number" min="0" step="any" value="${config.slideSize}"></label></div><div><label class="check-line"><input id="playSyncDistance" type="checkbox" ${config.syncDistance ? 'checked' : ''}>六轨统一距离</label><label class="field">点击区距离 ×<input id="playAllDistance" type="number" min="0" step="any" value="${config.allDistance}"></label><label class="field">滑动区距离 ×<input id="playSlideDistance" type="number" min="0" step="any" value="${config.slideDistance}"></label></div></div><label class="range-field">滑动区向中心拉长 <output id="playSlideStretchValue">${config.slideStretch}%</output><input id="playSlideStretch" type="range" min="0" max="80" step="5" value="${config.slideStretch}"></label><p class="field-hint">勾选后锁定对应的逐轨输入并同步全局数值；取消勾选可独立调整。大小、距离均接受正数；滑动区重叠时无法开始试玩。默认点击区大小 3.5 倍、距离 1.3 倍；滑动区大小 1.5 倍、距离 1.7 倍，向中心拉长 75%。</p><div class="play-pad-table"><table><thead><tr><th>轨道</th><th>热键</th><th>点击距离</th><th>点击大小</th><th>滑动距离</th><th>滑动大小</th></tr></thead><tbody>${config.pads.map((p, i) => `<tr><th scope="row">${i + 1}</th><td><button type="button" class="play-bind" data-bind="${i}" aria-label="设置轨道 ${i + 1} 热键">${esc(keyName(p.key))}</button></td><td><input aria-label="轨道 ${i + 1} 距离" data-pad="${i}" data-property="distance" type="number" min="0" step="any" value="${p.distance}" required></td><td><input aria-label="轨道 ${i + 1} 大小" data-pad="${i}" data-property="size" type="number" min="0" step="any" value="${p.size}" required></td>${['distance', 'size'].map((key) => `<td><input aria-label="轨道 ${i + 1} 滑动区${key === 'size' ? '大小' : '距离'}" data-slide-pad="${i}" data-slide-property="${key}" type="number" min="0" step="any" value="${config.slidePads[i][key]}" required></td>`).join('')}</tr>`).join('')}</tbody></table></div><button id="playResetLayout" type="button">恢复默认键位</button></section><section class="play-section" data-page="status" role="tabpanel" hidden><h4><b>6</b>键位状态提示区</h4><p class="field-hint">每个轨道一个梯形（宽边朝外框，窄边朝中心），标着轨道编号。轨道被判定为按下时，编号加粗并填充主题色；松开后恢复。</p><label class="check-line"><input id="playStatusShow" type="checkbox" ${config.statusShow ? 'checked' : ''}>游玩和键位测试时显示</label>${[
+          )}</div></section><section class="play-section" data-page="pads" role="tabpanel" hidden><h4><b>5</b>判定区与热键</h4><p class="field-hint">点选热键后按下新键。数字行 / 小键盘数字通用；Esc 暂停。距离相对于中心，大小为独立倍率；布局会自动适配屏幕。</p><p class="field-hint"><b>点击</b>：手指按下的第一帧落在哪个<b>点击区</b>（主题色实线六边形），就触发哪一轨；落在重叠处时算离几何中心最近的轨道。按在所有点击区外不触发任何轨道，要主动划入某个滑动区才开始。<b>换轨</b>：手指划入另一轨的<b>滑动区</b>（青色虚线六边形）的瞬间，放下原来的轨道并触发新轨道。<b>按住</b>：手指仍在本轨点击区内，且没有划入新的滑动区；靠滑入得到的轨道，留在它的滑动区内也算按住。<b>放下</b>：手指抬起、离开点击区，或划入新的滑动区。点击区可以重叠；滑动区不能重叠，但可以从轨道判定点向中心拉长。</p><div class="two-fields play-pad-masters"><div><label class="check-line"><input id="playSyncSize" type="checkbox" ${config.syncSize ? 'checked' : ''}>六轨统一大小</label><label class="field">点击区大小 ×<input id="playAllSize" type="number" min="0" step="any" value="${config.allSize}"></label><label class="field">滑动区大小 ×<input id="playSlideSize" type="number" min="0" step="any" value="${config.slideSize}"></label></div><div><label class="check-line"><input id="playSyncDistance" type="checkbox" ${config.syncDistance ? 'checked' : ''}>六轨统一距离</label><label class="field">点击区距离 ×<input id="playAllDistance" type="number" min="0" step="any" value="${config.allDistance}"></label><label class="field">滑动区距离 ×<input id="playSlideDistance" type="number" min="0" step="any" value="${config.slideDistance}"></label></div></div><label class="range-field">滑动区向中心拉长 <output id="playSlideStretchValue">${config.slideStretch}%</output><input id="playSlideStretch" type="range" min="0" max="80" step="5" value="${config.slideStretch}"></label><p class="field-hint">勾选后锁定对应的逐轨输入并同步全局数值；取消勾选可独立调整。大小、距离均接受正数；滑动区重叠时无法开始试玩。默认点击区大小 3.5 倍、距离 1 倍；滑动区大小 1.5 倍、距离 1.7 倍，向中心拉长 75%。</p><div class="play-pad-table"><table><thead><tr><th>轨道</th><th>热键</th><th>点击距离</th><th>点击大小</th><th>滑动距离</th><th>滑动大小</th></tr></thead><tbody>${config.pads.map((p, i) => `<tr><th scope="row">${i + 1}</th><td><button type="button" class="play-bind" data-bind="${i}" aria-label="设置轨道 ${i + 1} 热键">${esc(keyName(p.key))}</button></td><td><input aria-label="轨道 ${i + 1} 距离" data-pad="${i}" data-property="distance" type="number" min="0" step="any" value="${p.distance}" required></td><td><input aria-label="轨道 ${i + 1} 大小" data-pad="${i}" data-property="size" type="number" min="0" step="any" value="${p.size}" required></td>${['distance', 'size'].map((key) => `<td><input aria-label="轨道 ${i + 1} 滑动区${key === 'size' ? '大小' : '距离'}" data-slide-pad="${i}" data-slide-property="${key}" type="number" min="0" step="any" value="${config.slidePads[i][key]}" required></td>`).join('')}</tr>`).join('')}</tbody></table></div><button id="playResetLayout" type="button">恢复默认键位</button></section><section class="play-section" data-page="status" role="tabpanel" hidden><h4><b>6</b>键位状态提示区</h4><p class="field-hint">每个轨道一个梯形（宽边朝外框，窄边朝中心），标着轨道编号。轨道被判定为按下时，编号加粗并填充主题色；松开后恢复。</p><label class="check-line"><input id="playStatusShow" type="checkbox" ${config.statusShow ? 'checked' : ''}>游玩和键位测试时显示</label>${[
           ['statusTaper', '梯度 · 窄边 ÷ 宽边', 0.1, 1, 0.05, ''],
           ['statusSize', '大小', 0.2, 3, 0.05, '×'],
           ['statusDistance', '中心距离', 0, 1.6, 0.01, '×'],
@@ -307,7 +308,7 @@
           )
           .join(
             '',
-          )}<p class="field-hint">默认梯度 0.75、大小 1.3 倍、中心距离 1.3 倍（相对外框半径）、填充距边框 3.5 px、不透明度 68%。键位预览里轨道 1 显示为按下状态。</p></section><section class="play-section" data-page="keytest" role="tabpanel" hidden><h4><b>7</b>键位测试</h4><p class="field-hint">没有谱面的测试空间：按下或滑入后放出一根音符，按住多久就有多长，用来检查判定区是否顺手。不计分、不记录。短于 100ms 的按下显示为单点；不同轨道在 40ms 内先后按下显示为多押。测试画面上方显示总生成的物量、最近 1 秒的物量和当前被激发的键位数。</p><label class="check-line"><input id="playKeyTestPads" type="checkbox" ${config.keyTestPads !== false ? 'checked' : ''}>显示判定区（只对键位测试有效，和正式试玩的设置分开）</label><div class="two-fields"><label class="field">音符生成点<select id="playKeyTestSpawn"><option value="centre" ${config.keyTestSpawn === 'centre' ? 'selected' : ''}>中心孵化，和预览一样</option><option value="judge" ${config.keyTestSpawn !== 'centre' ? 'selected' : ''}>从判定点发散</option></select></label><label class="field">音符消失点<select id="playKeyTestVanish"><option value="screen" ${config.keyTestVanish !== 'judge' ? 'selected' : ''}>超出画面</option><option value="judge" ${config.keyTestVanish === 'judge' ? 'selected' : ''}>抵达判定点</option></select></label></div><p id="playKeyTestHint" class="field-hint"></p><button id="playKeyTest" type="button" class="primary">键位测试 ↗ 全屏</button></section></div><aside class="play-setup-aside" aria-label="键位预览"><div class="eyebrow">TOUCH & KEYBOARD</div><h4>六边形键位预览</h4><canvas id="playLayout" aria-label="六轨键位布局预览"></canvas></aside><div class="play-setup-footer"><p id="playError" role="alert"></p><button type="button" data-close>取消</button><button id="playStart" type="submit" class="primary" disabled>开始试玩 ↗ 全屏</button></div></form>`,
+          )}<p class="field-hint">默认梯度 0.75、大小 1.3 倍、中心距离 1.3 倍（相对外框半径）、填充距边框 3.5 px、不透明度 68%。键位预览里轨道 1 显示为按下状态。</p></section><section class="play-section" data-page="keytest" role="tabpanel" hidden><h4><b>7</b>键位测试</h4><p class="field-hint">没有谱面的测试空间：按下或滑入后放出一根音符，按住多久就有多长，用来检查判定区是否顺手。不计分、不记录。短于 100ms 的按下显示为单点；不同轨道在 40ms 内先后按下显示为多押。测试画面上方显示总生成的物量、最近 1 秒的物量和当前被激发的键位数（关闭音符生成时按按下次数统计）。</p><label class="check-line"><input id="playKeyTestPads" type="checkbox" ${config.keyTestPads !== false ? 'checked' : ''}>显示判定区（只对键位测试有效，和正式试玩的设置分开）</label><label class="check-line"><input id="playKeyTestNotes" type="checkbox" ${config.keyTestNotes !== false ? 'checked' : ''}>启用音符生成（关闭后按下不放出音符，只看判定区、键位状态提示区和计数）</label><div class="two-fields"><label class="field">音符生成点<select id="playKeyTestSpawn"><option value="centre" ${config.keyTestSpawn === 'centre' ? 'selected' : ''}>中心孵化，和预览一样</option><option value="judge" ${config.keyTestSpawn !== 'centre' ? 'selected' : ''}>从判定点发散</option></select></label><label class="field">音符消失点<select id="playKeyTestVanish"><option value="screen" ${config.keyTestVanish !== 'judge' ? 'selected' : ''}>超出画面</option><option value="judge" ${config.keyTestVanish === 'judge' ? 'selected' : ''}>抵达判定点</option></select></label></div><p id="playKeyTestHint" class="field-hint"></p><button id="playKeyTest" type="button" class="primary">键位测试 ↗ 全屏</button></section></div><aside class="play-setup-aside" aria-label="键位预览"><div class="eyebrow">TOUCH & KEYBOARD</div><h4>六边形键位预览</h4><canvas id="playLayout" aria-label="六轨键位布局预览"></canvas></aside><div class="play-setup-footer"><p id="playError" role="alert"></p><button type="button" data-close>取消</button><button id="playStart" type="submit" class="primary" disabled>开始试玩 ↗ 全屏</button></div></form>`,
       true,
     );
     const form = $('playSetup'),
@@ -374,6 +375,7 @@
       config.showPads = $('playShowPads').checked;
       config.statusShow = $('playStatusShow').checked;
       config.keyTestPads = $('playKeyTestPads').checked;
+      config.keyTestNotes = $('playKeyTestNotes').checked;
       config.keyTestSpawn = $('playKeyTestSpawn').value === 'centre' ? 'centre' : 'judge';
       config.keyTestVanish = $('playKeyTestVanish').value === 'judge' ? 'judge' : 'screen';
       form.querySelectorAll('[data-status]').forEach((e) => (config[e.dataset.status] = +e.value));
@@ -733,16 +735,23 @@
     /* From the judgement point a note would vanish where it starts: only "out of the screen" makes sense. */
     function keyTestOptions() {
       const centre = $('playKeyTestSpawn').value === 'centre',
-        vanish = $('playKeyTestVanish');
+        vanish = $('playKeyTestVanish'),
+        notes = $('playKeyTestNotes').checked;
+      $('playKeyTestSpawn').disabled = vanish.disabled = !notes;
       vanish.querySelector('[value="judge"]').disabled = !centre;
       if (!centre) vanish.value = 'screen';
-      $('playKeyTestHint').textContent = centre
-        ? vanish.value === 'judge'
-          ? '音符从中心出发，到判定点消失，和预览一样。'
-          : '音符从中心出发，经过判定点后继续向外，飞出画面才消失。'
-        : '音符从判定点出发向外飞出画面。“抵达判定点”只能和“中心孵化”一起用。';
+      $('playKeyTestHint').textContent = !notes
+        ? '不生成音符：按下只点亮键位状态提示区并计数。'
+        : centre
+          ? vanish.value === 'judge'
+            ? '音符从中心出发，到判定点消失，和预览一样。'
+            : '音符从中心出发，经过判定点后继续向外，飞出画面才消失。'
+          : '音符从判定点出发向外飞出画面。“抵达判定点”只能和“中心孵化”一起用。';
     }
-    $('playKeyTestSpawn').onchange = $('playKeyTestVanish').onchange = keyTestOptions;
+    $('playKeyTestSpawn').onchange =
+      $('playKeyTestVanish').onchange =
+      $('playKeyTestNotes').onchange =
+        keyTestOptions;
     keyTestOptions();
     function showPage(id) {
       form.dataset.page = id;
@@ -946,6 +955,7 @@
     return { head: atJudge ? Math.min(head, 0) : head, tail, tap };
   }
   function startKeyTest(h, config) {
+    h.quiet?.(true);
     const layer = document.createElement('dialog');
     layer.id = 'playKeyTestScreen';
     layer.className = 'play-game key-test';
@@ -997,7 +1007,7 @@
         t = clock();
       for (let i = 0; i < 6; i++) {
         if (after[i] && !before[i]) {
-          bars.push({ lane: i, start: t, end: null });
+          if (config.keyTestNotes !== false) bars.push({ lane: i, start: t, end: null });
           starts.push(t);
           total++;
         }
@@ -1177,6 +1187,7 @@
     root.addEventListener('resize', resize, sig);
     function close() {
       if (!layer.isConnected) return;
+      h.quiet?.(false);
       ab.abort();
       cancelAnimationFrame(raf);
       if (document.fullscreenElement === layer) document.exitFullscreen?.().catch(() => {});
@@ -1196,6 +1207,7 @@
     return { close, move, held, bars, stats: () => ({ total, rate: starts.length }) };
   }
   function startGame(h, data) {
+    h.quiet?.(true);
     const { config, model } = data,
       screen = document.createElement('section');
     screen.id = 'playGame';
@@ -1316,6 +1328,7 @@
     }
     function close() {
       if (cancelled) return;
+      h.quiet?.(false);
       disposeChart?.();
       cancelled = true;
       state = 'closed';
@@ -1340,6 +1353,48 @@
       document.body.classList.remove('playtest-on');
       active = null;
       $('playLabBtn')?.focus();
+    }
+    /*
+     * 6.10.1: the first seconds of a first play could stall once. The song and the chart were ready, but
+     * the show-style hold and hit pictures were only fetched when first drawn, and nothing had been drawn
+     * yet. Now they are loaded and decoded first, every picture and the first notes are drawn once off
+     * screen, and the screen gets two frames to settle after going full screen.
+     */
+    async function warmUp(frames) {
+      progress(90, '正在预加载六边形长条与打击特效…');
+      const A = root.DCPreviewAssets;
+      await A?.load?.();
+      await Promise.all([...(A?.sprites.values() || [])].map((image) => image.decode?.().catch(() => {})));
+      if (cancelled) return;
+      progress(95, '正在预热画面…');
+      const off = document.createElement('canvas');
+      off.width = Math.max(1, Math.round(w));
+      off.height = Math.max(1, Math.round(hg));
+      const oc = off.getContext('2d');
+      if (oc) {
+        try {
+          if (backdrop) oc.drawImage(backdrop, 0, 0);
+          for (const name of frames) skin.draw?.(oc, name, 40, 40, 48, 48);
+          for (const file of A?.sprites.keys() || []) A.draw(oc, file, 40, 40, 48, 48, skin);
+          // The opening of the chart, drawn the way the game will draw it.
+          const first = model.items[0]?.time ?? model.start;
+          for (const t of [model.start, first - 0.5, first, first + 1]) {
+            const scrollNow = C.scrollIntegral(nodes, 0, t);
+            for (const item of visualIndex.query(t).slice(0, 80))
+              root.DCPreview.drawClassicNote(oc, skin, layout, item, {
+                time: t,
+                scrollNow,
+                speed: config.speed,
+                multi: chords.has(item.id),
+                prefs: config.previewPrefs || {},
+              });
+          }
+        } catch {
+          /* Only a warm-up: the game draws the same things again. */
+        }
+      }
+      for (let i = 0; i < 2 && !cancelled; i++) await new Promise((r) => requestAnimationFrame(() => r()));
+      resize();
     }
     function progress(value, text) {
       if (cancelled) return;
@@ -1383,17 +1438,8 @@
       }
       root.DCPreview.drawFrame(bc, skin, layout);
       if (config.showPads !== false) {
-        bc.save();
-        bc.globalAlpha = 0.75;
-        bc.lineWidth = 1.5;
-        bc.strokeStyle = getComputedStyle(screen).getPropertyValue('--accent').trim() || '#c0a0ff';
-        for (const p of padList) {
-          hex(bc, p.x, p.y, p.r);
-          bc.stroke();
-        }
-        bc.restore();
+        drawTapZones(bc, padList);
         drawSlideZones(bc, w, hg, config);
-        root.DCPlayStatus.drawCentres(bc, padList);
       }
       placeJudgements();
       if (engine) draw(now());
@@ -1966,9 +2012,10 @@
         }));
         visualById = new Map(visual.map((n) => [n.id, n]));
         visualIndex = new root.DCRhythm.PreviewIndex(visual, nodes, root.DCPreview.motionRate(config.speed));
-        progress(100, '资源加载完成');
         resize();
+        await warmUp(frames);
         if (cancelled) return;
+        progress(100, '资源加载完成');
         begin();
       } catch (e) {
         if (cancelled) return;
@@ -2251,6 +2298,7 @@
     startKeyTest,
     testNote,
     TEST_MULTI,
+    upgradePrefs: (saved) => upgrade(saved, defaults()),
     active: () => !!active || !!$('playCalibration'),
     drawResultImage,
     keyToken,

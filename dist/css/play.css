@@ -1415,3 +1415,13 @@ html[data-device='phone'] .key-test-bar small {
     margin: 0 -12px;
   }
 }
+
+/* 6.10.1: the touch zones on the screen are fully transparent; their outlines are drawn on the canvas. */
+.play-game .play-touch-pad,
+.play-game .play-touch-pad::before {
+  background: transparent;
+}
+.play-game .play-touch-pad > b,
+.play-game .play-touch-pad > small {
+  visibility: hidden;
+}
