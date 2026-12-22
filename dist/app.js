@@ -77,7 +77,9 @@ function frame(now) {
     }
     drawDirty = true;
     if (position >= totalSeconds()) pause();
-    if (now - lastSave > 2000) flushSave();
+    // 6.10.4: no saving while it plays. Saving writes the whole library (JSON, localStorage, IndexedDB) on
+    // this thread, 30–250 ms even for one song; every 2 s that made the preview stall now and then. The
+    // position is saved when playback pauses or stops, when the page goes to the background and on leaving.
   }
   // 0: no limit, every frame the browser gives.
   const cap = settings().targetFps,

@@ -154,6 +154,7 @@
     }
     return lo;
   }
+  const BUCKET_LIMIT = 2400; // quarter seconds: ten minutes
   class PreviewIndex {
     constructor(items, nodes, speed) {
       this.items = items;
@@ -182,14 +183,28 @@
       for (const i of this.holds) if (i.time <= until && i.end >= time) out.add(i);
       return [...out].sort((a, b) => a.time - b.time || a.n.lane - b.n.lane);
     }
+    /*
+     * 6.10.4: every quarter second is worked out once and kept, also without preloading. Before, a quarter
+     * that was not preloaded was worked out again on every frame (all holds walked, a set, an array and a
+     * sort each time); with no frame limit that made enough garbage for the page to stop now and then and
+     * clean up. At most BUCKET_LIMIT quarters are kept; past that the oldest goes first.
+     */
     query(time) {
-      return this.buckets.get(Math.floor(time * 4)) || this.uncached(time);
+      const key = Math.floor(time * 4);
+      let bucket = this.buckets.get(key);
+      if (!bucket) {
+        bucket = this.uncached(key / 4, (key + 1) / 4);
+        this.buckets.set(key, bucket);
+        if (this.buckets.size > BUCKET_LIMIT) this.buckets.delete(this.buckets.keys().next().value);
+      }
+      return bucket;
     }
     async preload(start, end, checkpoint, onProgress) {
       const a = Math.floor(start * 4),
         b = Math.ceil(end * 4);
       for (let key = a; key <= b; key++) {
-        this.buckets.set(key, this.uncached(key / 4, (key + 1) / 4));
+        // Quarters already worked out stay as they are: only the missing ones are added.
+        if (!this.buckets.has(key)) this.buckets.set(key, this.uncached(key / 4, (key + 1) / 4));
         if ((key - a) % 16 === 0) {
           onProgress((key - a) / Math.max(1, b - a));
           await checkpoint();

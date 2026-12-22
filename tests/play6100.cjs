@@ -231,6 +231,28 @@ const $ = (id) => doc.getElementById(id),
       tailSize: 1,
     });
 
+    // 6.10.4: the preview index works a quarter second out once and keeps it, also without preloading.
+    const R = w.DCRhythm,
+      nodes = [{ time: 0, beat: 0, bpm: 120, scroll: 1 }],
+      items = Array.from({ length: 40 }, (_, i) => ({
+        n: { id: 'n' + i, lane: i % 6, beat: i },
+        time: i * 0.5,
+        end: i % 5 ? null : i * 0.5 + 1,
+        scroll: i * 0.5,
+        endScroll: i % 5 ? null : i * 0.5 + 1,
+      })),
+      index = new R.PreviewIndex(items, nodes, 1);
+    const once = index.query(3.1);
+    assert.equal(index.query(3.2), once, 'the same quarter is not worked out again');
+    assert.equal(index.buckets.size, 1);
+    await index.preload(
+      2,
+      4,
+      async () => {},
+      () => {},
+    );
+    assert.equal(index.buckets.get(12), once, 'preloading keeps what is there');
+
     // Show-style holds by default, also for settings kept from before; another cursor keeps round heads.
     const S = w.DCSettings;
     assert.equal(S.normalize({}).classicShowHolds, true);

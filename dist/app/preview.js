@@ -101,11 +101,16 @@ function drawClassicPreview(c, w, h, s) {
     );
   DCPreview.drawCombo(c, skin, visual, combo, { auto: s.auto, comboPosition: s.comboPosition });
 }
+let spectrumBins = null;
 function drawSpectrum() {
   const { c, w, h } = setupCanvas($('spectrumCanvas'));
   c.clearRect(0, 0, w, h);
   if (!settings().spectrum || !analyser || !audioBuffer) return;
-  const bins = new Uint8Array(analyser.frequencyBinCount);
+  // One array for every frame, not a new one each time.
+  if (spectrumBins?.length !== analyser.frequencyBinCount)
+    spectrumBins = new Uint8Array(analyser.frequencyBinCount);
+  const bins = spectrumBins;
+  bins.fill(0);
   if (playing) analyser.getByteFrequencyData(bins);
   else if (analysis && position >= 0) {
     const f =
