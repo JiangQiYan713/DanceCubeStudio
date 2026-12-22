@@ -168,6 +168,23 @@ const $ = (id) => doc.getElementById(id),
     quiet.move('key:Digit5', null);
     assert.equal(quiet.bars.length, 0, 'no note');
     assert.equal(quiet.stats().total, 1, 'still counted');
+    // 6.10.3: a touch shows a cross-hair while it lasts; its first and last frame each start a ring.
+    const touch = (type, x, y) => {
+      const e = new w.MouseEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'pointerId', { value: 7 });
+      doc.getElementById('playKeyTestScreen').dispatchEvent(e);
+    };
+    touch('pointerdown', 30, 40);
+    assert.equal(quiet.pointers.size, 1, 'cross-hair');
+    assert.equal(quiet.ripples.length, 1);
+    assert.equal(quiet.ripples[0].end, false);
+    touch('pointermove', 60, 80);
+    touch('pointerup', 60, 80);
+    assert.equal(quiet.pointers.size, 0, 'cross-hair gone');
+    assert.equal(quiet.ripples.length, 2);
+    assert.deepEqual([quiet.ripples[1].x, quiet.ripples[1].y, quiet.ripples[1].end], [60, 80, true]);
+    await wait(600);
+    assert.equal(quiet.ripples.length, 0, 'the rings fade out');
     quiet.close();
     $('modal').close();
 

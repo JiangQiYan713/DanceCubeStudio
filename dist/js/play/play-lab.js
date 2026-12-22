@@ -1000,7 +1000,9 @@
       owners = new Map(),
       pointers = new Map(),
       bars = [],
-      starts = [];
+      starts = [],
+      // 6.10.3: touch points as cross-hairs; a ring spreads from the first and the last frame of a touch.
+      ripples = [];
     let total = 0,
       shown = '';
     let w = 1,
@@ -1124,6 +1126,7 @@
           });
       }
       root.DCPlayStatus.draw(c, l, config, held());
+      drawTouches(t);
       stats(t);
       raf = requestAnimationFrame(frame);
     }
@@ -1140,6 +1143,7 @@
         const p = point(e),
           lane = P.hitPad(p.x, p.y, padList);
         pointers.set(e.pointerId, { ...p, origin: lane === null ? null : 'tap' });
+        ripples.push({ x: p.x, y: p.y, at: clock(), end: false });
         move('pointer:' + e.pointerId, lane);
       },
       sig,
@@ -1174,9 +1178,64 @@
     );
     const up = (e) => {
       if (!pointers.has(e.pointerId)) return;
+      const last = pointers.get(e.pointerId);
+      ripples.push({ x: last.x, y: last.y, at: clock(), end: true });
       pointers.delete(e.pointerId);
       move('pointer:' + e.pointerId, null);
     };
+    const RIPPLE_TIME = 0.42;
+    function drawTouches(t) {
+      const style = getComputedStyle(document.documentElement),
+        accent = style.getPropertyValue('--accent').trim() || '#c0a0ff',
+        text = style.getPropertyValue('--text').trim() || '#ede9f4',
+        unit = Math.max(14, Math.min(w, hg) * 0.028);
+      c.save();
+      c.lineCap = 'round';
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const r = ripples[i],
+          k = (t - r.at) / RIPPLE_TIME;
+        if (k >= 1) {
+          ripples.splice(i, 1);
+          continue;
+        }
+        // Eased out: fast at first, slowing as it fades.
+        const grow = 1 - (1 - k) ** 3;
+        c.globalAlpha = (1 - k) * 0.9;
+        c.strokeStyle = r.end ? text : accent;
+        c.lineWidth = 2.5 * (1 - k) + 1;
+        c.beginPath();
+        c.arc(r.x, r.y, unit * (0.6 + 3.4 * grow), 0, Math.PI * 2);
+        c.stroke();
+      }
+      c.globalAlpha = 1;
+      for (const p of pointers.values()) {
+        const arm = unit * 1.3,
+          gap = unit * 0.35;
+        for (const [width, colour] of [
+          [4, 'rgba(0,0,0,0.55)'],
+          [1.6, accent],
+        ]) {
+          c.lineWidth = width;
+          c.strokeStyle = colour;
+          c.beginPath();
+          for (const [dx, dy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ]) {
+            c.moveTo(p.x + dx * gap, p.y + dy * gap);
+            c.lineTo(p.x + dx * arm, p.y + dy * arm);
+          }
+          c.stroke();
+        }
+        c.fillStyle = accent;
+        c.beginPath();
+        c.arc(p.x, p.y, 2, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.restore();
+    }
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
       layer.addEventListener(type, up, sig);
     layer.addEventListener(
@@ -1229,7 +1288,7 @@
     };
     resize();
     raf = requestAnimationFrame(frame);
-    return { close, move, held, bars, stats: () => ({ total, rate: starts.length }) };
+    return { close, move, held, bars, ripples, pointers, stats: () => ({ total, rate: starts.length }) };
   }
   function startGame(h, data) {
     h.quiet?.(true);
