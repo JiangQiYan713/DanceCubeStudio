@@ -214,5 +214,75 @@
     draw();
     return dispose;
   }
-  root.DCPlayResults = { COLORS, assessment, bars, viewport, describe, mount };
+  /*
+   * Local best records (6.7.0): only full-length plays, one per song, difficulty, chart contents and
+   * scoring mode (custom windows count as a mode of their own). Kept in this browser only.
+   */
+  const BEST_KEY = 'dc-play-best',
+    BEST_MAX = 1000,
+    MODE_NAMES = { standard: '默认模式', professional: '专业模式', custom: '自定义模式' };
+  function bestKey({ songId, chartId, chart, mode, custom }) {
+    let hash = 2166136261;
+    const text = JSON.stringify((chart?.notes || []).map((n) => [n.lane, n.beat, n.end]));
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619) >>> 0;
+    return [
+      songId,
+      chartId,
+      hash.toString(36),
+      mode === 'custom' ? 'custom-' + (custom || []).join('-') : mode,
+    ].join('|');
+  }
+  function readBest(storage = root.localStorage) {
+    try {
+      const value = JSON.parse(storage.getItem(BEST_KEY) || '{}');
+      return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    } catch {
+      return {};
+    }
+  }
+  /** The record for this play before it, and whether this play beats it (score, then fewer misses). */
+  function recordBest(key, result, storage = root.localStorage) {
+    const all = readBest(storage),
+      previous = all[key] || null,
+      entry = {
+        score: result.score,
+        maxScore: result.maxScore,
+        completion: result.completion,
+        maxCombo: result.maxCombo,
+        miss: result.stats?.miss?.notes ?? 0,
+        rank: assessment(result).rank,
+        at: Date.now(),
+      },
+      better =
+        !previous ||
+        entry.score > previous.score ||
+        (entry.score === previous.score && entry.miss < previous.miss);
+    if (better) {
+      all[key] = entry;
+      const keys = Object.keys(all);
+      if (keys.length > BEST_MAX)
+        keys
+          .sort((a, b) => all[a].at - all[b].at)
+          .slice(0, keys.length - BEST_MAX)
+          .forEach((k) => delete all[k]);
+      try {
+        storage.setItem(BEST_KEY, JSON.stringify(all));
+      } catch {
+        /* Storage full or private mode: the play still counts on screen. */
+      }
+    }
+    return { previous, best: better ? entry : previous, isNew: better };
+  }
+  root.DCPlayResults = {
+    COLORS,
+    assessment,
+    bars,
+    viewport,
+    describe,
+    mount,
+    bestKey,
+    readBest,
+    recordBest,
+    MODE_NAMES,
+  };
 })(typeof window === 'undefined' ? globalThis : window);

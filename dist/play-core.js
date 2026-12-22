@@ -486,26 +486,37 @@
     if (lane !== previous) out.push({ lane, t: 1 });
     return out;
   }
-  /* Tap and slide use separate zones. A press picks its lane from the tap zones; while the finger moves,
-     another lane takes over only when the finger enters that lane's slide zone. The current lane is kept
-     as long as the finger is inside either of its own zones. */
-  function traceInput(x0, y0, x1, y1, current, tapList, slideList) {
+  /* Tap and slide use separate zones (6.7.0 rules):
+     - a press takes the lane whose tap zone it lands in (nearest centre where they overlap); a press
+       outside every tap zone takes nothing;
+     - while the finger moves, entering another lane's slide zone takes that lane at once. A press that
+       took nothing starts only this way, never by moving into a tap zone;
+     - otherwise the lane is kept while the finger stays in its tap zone, and for a lane taken by sliding
+       also while it stays in that lane's slide zone; leaving lets go of it.
+     `origin` says how the current lane was taken: 'tap' or 'slide'. Each event: { lane, t, origin }. */
+  function traceInput(x0, y0, x1, y1, current, tapList, slideList, origin = 'tap') {
     const cuts = crossings(x0, y0, x1, y1, [...tapList, ...slideList]),
       dx = x1 - x0,
       dy = y1 - y0,
-      own = (lane, x, y) =>
-        lane !== null && [tapList[lane], slideList[lane]].some((pad) => pad && hitPad(x, y, [pad]) !== null),
+      inside = (pad, x, y) => !!pad && hitPad(x, y, [pad]) !== null,
+      own = (lane, how, x, y) =>
+        lane !== null && (inside(tapList[lane], x, y) || (how === 'slide' && inside(slideList[lane], x, y))),
       out = [];
     let lane = current ?? null,
+      how = lane === null ? null : origin,
       zone = hitPad(x0, y0, slideList);
     const visit = (x, y, t) => {
       const next = hitPad(x, y, slideList),
-        entered = next !== null && next !== zone;
+        entered = next !== null && next !== zone && next !== lane;
       zone = next;
-      const target = entered ? next : own(lane, x, y) ? lane : next;
-      if (target !== lane) {
-        lane = target;
-        out.push({ lane, t });
+      if (entered) {
+        lane = next;
+        how = 'slide';
+        out.push({ lane, t, origin: how });
+      } else if (lane !== null && !own(lane, how, x, y)) {
+        lane = null;
+        how = null;
+        out.push({ lane, t, origin: null });
       }
     };
     for (let i = 1; i < cuts.length; i++) {

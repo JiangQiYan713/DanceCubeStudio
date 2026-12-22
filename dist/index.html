@@ -6,19 +6,19 @@
     <meta name="description" content="DanceCube Studio，经典六键与秀谱同屏制谱、实时演出、采音分析与皮肤工作室。" />
     <meta name="theme-color" content="#111016" />
     <title>DanceCube Studio</title>
-    <link rel="stylesheet" href="css/base.css?v=6.6.0" />
-    <link rel="stylesheet" href="css/library.css?v=6.6.0" />
-    <link rel="stylesheet" href="css/account.css?v=6.6.0" />
-    <link rel="stylesheet" href="css/skin.css?v=6.6.0" />
-    <link rel="stylesheet" href="css/recipes.css?v=6.6.0" />
-    <link rel="stylesheet" href="css/rec.css?v=6.6.0" />
-    <link rel="stylesheet" href="css/settings.css?v=6.6.0" />
-    <link rel="stylesheet" href="css/play.css?v=6.6.0" />
-    <link rel="stylesheet" href="css/shell.css?v=6.6.0" />
-    <link rel="stylesheet" href="css/desktop.css?v=6.6.0" />
-    <link rel="stylesheet" href="css/tablet.css?v=6.6.0" />
-    <link rel="stylesheet" href="css/phone.css?v=6.6.0" />
-    <link rel="stylesheet" href="css/motion.css?v=6.6.0" />
+    <link rel="stylesheet" href="css/base.css?v=6.7.0" />
+    <link rel="stylesheet" href="css/library.css?v=6.7.0" />
+    <link rel="stylesheet" href="css/account.css?v=6.7.0" />
+    <link rel="stylesheet" href="css/skin.css?v=6.7.0" />
+    <link rel="stylesheet" href="css/recipes.css?v=6.7.0" />
+    <link rel="stylesheet" href="css/rec.css?v=6.7.0" />
+    <link rel="stylesheet" href="css/settings.css?v=6.7.0" />
+    <link rel="stylesheet" href="css/play.css?v=6.7.0" />
+    <link rel="stylesheet" href="css/shell.css?v=6.7.0" />
+    <link rel="stylesheet" href="css/desktop.css?v=6.7.0" />
+    <link rel="stylesheet" href="css/tablet.css?v=6.7.0" />
+    <link rel="stylesheet" href="css/phone.css?v=6.7.0" />
+    <link rel="stylesheet" href="css/motion.css?v=6.7.0" />
   </head>
   <body>
     <svg hidden>
@@ -104,7 +104,7 @@
       </button>
       <a class="brand" href="./"
         ><svg class="icon" aria-hidden="true"><use href="#i-logo"></use></svg><span>DanceCube <b>Studio</b></span></a
-      ><span class="version">6.6.0</span>
+      ><span class="version">6.7.0</span>
       <div class="slot" data-slot="crumb-top"></div>
       <div class="header-fill"></div>
       <span id="saveState" class="save-state">正在恢复项目…</span>
@@ -131,7 +131,7 @@
             </button>
             <div class="menu-title">界面主题</div>
             <div class="theme-group" role="group" aria-label="界面主题"></div>
-            <div class="menu-title">文档</div>
+            <div class="menu-title">关于 DanceCube Studio v<span class="version">6.7.0</span></div>
             <button id="userGuideBtn" class="doc-link" title="用户指南 README.md">
               <svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg><span>指南</span>
             </button>
@@ -178,6 +178,7 @@
           <div id="songLibrary" role="listbox" aria-label="歌曲列表"></div>
         </section>
         <section class="library-detail" aria-label="当前歌曲">
+          <div class="step-heading"><b>2</b><span>歌曲信息</span></div>
           <div class="song-summary">
             <div class="cover" id="songCover"><span>DC</span></div>
             <div>
@@ -186,63 +187,14 @@
               <span class="tiny-tag">MALODY · 6 KEY</span>
             </div>
           </div>
-          <div class="step-heading">
-            <b>2</b><span>难度 <small id="chartTotal">02</small></span>
-            <div class="button-row">
-              <button id="newChartBtn" title="添加空白经典难度">＋ 经典</button><button id="newShowChartBtn">＋ 秀谱</button>
-            </div>
-          </div>
-          <div id="chartList" role="radiogroup" aria-label="难度列表"></div>
-          <button id="startEditBtn" class="primary wide">
-            <svg class="icon" aria-hidden="true"><use href="#i-edit"></use></svg><span>开始制谱</span>
-          </button>
-          <details class="library-group" data-group="chart" open>
-            <summary>难度信息 <small id="chartGroupHint"></small></summary>
-            <div class="two-fields">
-              <label class="field"
-                >难度分类<select id="tier">
-                  <option value="0">基础 · 蓝</option>
-                  <option value="1">进阶 · 绿</option>
-                  <option value="2">专家 · 紫</option>
-                  <option value="3">大师 · 红</option>
-                  <option value="4">传奇 · 金</option>
-                </select></label
-              ><label class="field narrow">等级<input id="level" type="number" min="0" max="100" step="1" /></label>
-            </div>
-            <label class="field">谱面名称<input id="chartName" maxlength="120" /></label
-            ><label class="field">谱师<input id="creator" maxlength="120" /></label>
-            <button id="convertChartBtn" class="wide">升级为秀谱…</button>
-          </details>
           <details class="library-group" data-group="song">
-            <summary>歌曲信息</summary>
+            <summary>名称、艺术家与媒体</summary>
             <label class="field">歌曲名称<input id="title" maxlength="120" /></label
             ><label class="field">艺术家<input id="artist" maxlength="120" /></label
             ><button id="audioBtn" class="wide file-button">♫ <span id="audioName">导入 / 替换音乐</span> ＋</button
             ><button id="backgroundBtn" class="wide file-button">▧ <span>替换歌曲背景</span> ＋</button>
             <button id="mergeSongsBtn" class="wide">⇄ 合并另一首歌曲的谱面…</button
             ><button id="deleteSongBtn" class="wide danger-text">删除这首歌曲…</button>
-          </details>
-          <details class="library-group" data-group="timing">
-            <summary>节奏与时间 <small>BPM / Offset</small></summary>
-            <div class="two-fields">
-              <label class="field">初始 BPM<input id="bpm" type="number" min="0.01" max="2000" step="any" /></label
-              ><label class="field">Offset · ms<input id="offset" type="number" step="1" /></label>
-            </div>
-            <label class="field">音轨起拍<input id="audioBeat" type="text" step="any" /></label>
-            <p class="field-hint">Offset 保留 Malody 原值，正值提前。音轨起拍可输入 [110,0,4]。</p>
-            <div class="section-caption"><span>BPMList</span><span class="tiny-tag">每拍等距</span></div>
-            <div id="bpmList" class="bpm-list"></div>
-            <div class="two-fields">
-              <button id="tapBpmBtn" title="连续按节拍点击至少 4 次">TAP 测 BPM</button
-              ><button id="setFirstBeatBtn" title="将当前播放位置设为第 0 拍">此处设首拍</button>
-            </div>
-            <button id="measureTimingBtn" class="wide">⌁ 本地测量 BPM / Offset</button
-            ><button id="timingDraftBtn" class="wide" hidden>审核上次测量候选</button>
-            <button id="realignBtn" class="wide" title="音符保持发声时刻，落到最近且合理的拍线">
-              ⌗ 音符对线 · 按现有 BPMList
-            </button>
-            <p class="field-hint">BPM 决定时间，Effect 独立决定预览流速。</p>
-            <button id="timingBtn" class="wide">⌁ BPMList与变速设定 <span id="effectCount"></span></button>
           </details>
           <details class="library-group analysis-controls" data-group="analysis">
             <summary>自动采音分析 <span id="analysisBadge" class="tiny-tag">待分析</span></summary>
@@ -271,8 +223,55 @@
             ><button id="segmentsBtn" class="wide">▥ 查看 / 修正段落</button>
             <p class="field-hint">鼓点按当前 BPMList 与 Offset 校验；段落分类是候选，可修改。</p>
           </details>
+          <div class="step-heading">
+            <b>3</b><span>难度 <small id="chartTotal">02</small></span>
+            <div class="button-row">
+              <button id="newChartBtn" title="添加空白经典难度">＋ 经典</button><button id="newShowChartBtn">＋ 秀谱</button>
+            </div>
+          </div>
+          <div id="chartList" role="radiogroup" aria-label="难度列表"></div>
+          <details class="library-group" data-group="chart" open>
+            <summary>难度信息 <small id="chartGroupHint"></small></summary>
+            <div class="two-fields">
+              <label class="field"
+                >难度分类<select id="tier">
+                  <option value="0">基础 · 蓝</option>
+                  <option value="1">进阶 · 绿</option>
+                  <option value="2">专家 · 紫</option>
+                  <option value="3">大师 · 红</option>
+                  <option value="4">传奇 · 金</option>
+                </select></label
+              ><label class="field narrow">等级<input id="level" type="number" min="0" max="100" step="1" /></label>
+            </div>
+            <label class="field">谱面名称<input id="chartName" maxlength="120" /></label
+            ><label class="field">谱师<input id="creator" maxlength="120" /></label>
+            <button id="convertChartBtn" class="wide">升级为秀谱…</button>
+          </details>
+          <details class="library-group" data-group="timing">
+            <summary>节奏与时间 <small>本难度的 BPM / Offset</small></summary>
+            <div class="two-fields">
+              <label class="field">初始 BPM<input id="bpm" type="number" min="0.01" max="2000" step="any" /></label
+              ><label class="field">Offset · ms<input id="offset" type="number" step="1" /></label>
+            </div>
+            <label class="field">音轨起拍<input id="audioBeat" type="text" step="any" /></label>
+            <p class="field-hint">Offset 保留 Malody 原值，正值提前。音轨起拍可输入 [110,0,4]。</p>
+            <div class="section-caption"><span>BPMList</span><span class="tiny-tag">每拍等距</span></div>
+            <div id="bpmList" class="bpm-list"></div>
+            <div class="two-fields">
+              <button id="tapBpmBtn" title="连续按节拍点击至少 4 次">TAP 测 BPM</button
+              ><button id="setFirstBeatBtn" title="将当前播放位置设为第 0 拍">此处设首拍</button>
+            </div>
+            <button id="measureTimingBtn" class="wide">⌁ 本地测量 BPM / Offset</button
+            ><button id="timingDraftBtn" class="wide" hidden>审核上次测量候选</button>
+            <button id="realignBtn" class="wide" title="音符保持发声时刻，落到最近且合理的拍线">
+              ⌗ 音符对线 · 按现有 BPMList
+            </button>
+            <p class="field-hint">BPM 决定时间，Effect 独立决定预览流速。</p>
+            <button id="timingBtn" class="wide">⌁ BPMList与变速设定 <span id="effectCount"></span></button>
+          </details>
+          <div class="step-heading"><b>4</b><span>编辑区设定</span></div>
           <details class="library-group" data-group="display">
-            <summary>编辑布局</summary>
+            <summary>编辑布局 <small>轨道排列</small></summary>
             <label class="field"
               >编辑布局<select id="layout">
                 <option value="dancecube">1/2/3/6/5/4</option>
@@ -280,6 +279,9 @@
               </select></label
             >
           </details>
+          <button id="startEditBtn" class="primary wide">
+            <svg class="icon" aria-hidden="true"><use href="#i-edit"></use></svg><span>开始制谱</span>
+          </button>
           <div class="sidebar-bottom">
             <button id="resetBtn" class="danger-text">全部重置</button>
             <p>歌曲、难度和网页设置自动留存</p>
@@ -578,76 +580,77 @@
       accept=".zip,.msz"
       hidden
     /><input id="skinReplaceFile" type="file" hidden />
-    <script src="core.js?v=6.6.0"></script>
-    <script src="units.js?v=6.6.0"></script>
-    <script src="settings-core.js?v=6.6.0"></script>
-    <script src="beat-sound.js?v=6.6.0"></script>
-    <script src="cursors.js?v=6.6.0"></script>
-    <script src="web-settings.js?v=6.6.0"></script>
-    <script src="project.js?v=6.6.0"></script>
-    <script src="formats.js?v=6.6.0"></script>
-    <script src="rhythm.js?v=6.6.0"></script>
-    <script src="charting.js?v=6.6.0"></script>
-    <script src="realign.js?v=6.6.0"></script>
-    <script src="mui.js?v=6.6.0"></script>
-    <script src="skin-format.js?v=6.6.0"></script>
-    <script src="skin.js?v=6.6.0"></script>
-    <script src="preview-assets.js?v=6.6.0"></script>
-    <script src="hold-effects.js?v=6.6.0"></script>
-    <script src="preview-shared.js?v=6.6.0"></script>
-    <script src="preview-calibration.js?v=6.6.0"></script>
-    <script src="docs.js?v=6.6.0"></script>
-    <script src="recipes.js?v=6.6.0"></script>
-    <script src="recipes-ui.js?v=6.6.0"></script>
-    <script src="account-core.js?v=6.6.0"></script>
-    <script src="account-store.js?v=6.6.0"></script>
-    <script src="show.js?v=6.6.0"></script>
-    <script src="editor-skin.js?v=6.6.0"></script>
-    <script src="show-editor.js?v=6.6.0"></script>
-    <script src="account-avatar.js?v=6.6.0"></script>
-    <script src="account-profile.js?v=6.6.0"></script>
-    <script src="account-resources.js?v=6.6.0"></script>
-    <script src="show-preview.js?v=6.6.0"></script>
-    <script src="account-people.js?v=6.6.0"></script>
-    <script src="online-package.js?v=6.6.0"></script>
-    <script src="account-records.js?v=6.6.0"></script>
-    <script src="account-snapshots.js?v=6.6.0"></script>
-    <script src="account-feedback.js?v=6.6.0"></script>
-    <script src="account-login.js?v=6.6.0"></script>
-    <script src="account-scan.js?v=6.6.0"></script>
-    <script src="account-page.js?v=6.6.0"></script>
-    <script src="account.js?v=6.6.0"></script>
-    <script src="local-library.js?v=6.6.0"></script>
-    <script src="rec-core.js?v=6.6.0"></script>
-    <script src="rec-robust.js?v=6.6.0"></script>
-    <script src="rec-continuity.js?v=6.6.0"></script>
-    <script src="rec-video-meta.js?v=6.6.0"></script>
-    <script src="rec-overlay.js?v=6.6.0"></script>
-    <script src="rec-lab.js?v=6.6.0"></script>
-    <script src="play-core.js?v=6.6.0"></script>
-    <script src="play-calibration.js?v=6.6.0"></script>
-    <script src="play-results.js?v=6.6.0"></script>
-    <script src="play-lab.js?v=6.6.0"></script>
-    <script src="app/state.js?v=6.6.0"></script>
-    <script src="app/ui.js?v=6.6.0"></script>
-    <script src="app/storage.js?v=6.6.0"></script>
-    <script src="app/history.js?v=6.6.0"></script>
-    <script src="app/transport.js?v=6.6.0"></script>
-    <script src="app/device.js?v=6.6.0"></script>
-    <script src="app/editor-view.js?v=6.6.0"></script>
-    <script src="app/preview.js?v=6.6.0"></script>
-    <script src="app/display.js?v=6.6.0"></script>
-    <script src="app/analysis.js?v=6.6.0"></script>
-    <script src="app/library.js?v=6.6.0"></script>
-    <script src="app/song-groups.js?v=6.6.0"></script>
-    <script src="app/editor-input.js?v=6.6.0"></script>
-    <script src="app/tempo.js?v=6.6.0"></script>
-    <script src="app/generator.js?v=6.6.0"></script>
-    <script src="app/controls.js?v=6.6.0"></script>
-    <script src="app/chart-actions.js?v=6.6.0"></script>
-    <script src="app/transfer.js?v=6.6.0"></script>
-    <script src="app/documents.js?v=6.6.0"></script>
-    <script src="app/labs.js?v=6.6.0"></script>
-    <script src="app.js?v=6.6.0"></script>
+    <script src="core.js?v=6.7.0"></script>
+    <script src="units.js?v=6.7.0"></script>
+    <script src="settings-core.js?v=6.7.0"></script>
+    <script src="beat-sound.js?v=6.7.0"></script>
+    <script src="cursors.js?v=6.7.0"></script>
+    <script src="web-settings.js?v=6.7.0"></script>
+    <script src="project.js?v=6.7.0"></script>
+    <script src="formats.js?v=6.7.0"></script>
+    <script src="rhythm.js?v=6.7.0"></script>
+    <script src="charting.js?v=6.7.0"></script>
+    <script src="realign.js?v=6.7.0"></script>
+    <script src="mui.js?v=6.7.0"></script>
+    <script src="skin-format.js?v=6.7.0"></script>
+    <script src="skin.js?v=6.7.0"></script>
+    <script src="preview-assets.js?v=6.7.0"></script>
+    <script src="hold-effects.js?v=6.7.0"></script>
+    <script src="preview-shared.js?v=6.7.0"></script>
+    <script src="preview-calibration.js?v=6.7.0"></script>
+    <script src="docs.js?v=6.7.0"></script>
+    <script src="recipes.js?v=6.7.0"></script>
+    <script src="recipes-ui.js?v=6.7.0"></script>
+    <script src="account-core.js?v=6.7.0"></script>
+    <script src="account-store.js?v=6.7.0"></script>
+    <script src="show.js?v=6.7.0"></script>
+    <script src="editor-skin.js?v=6.7.0"></script>
+    <script src="show-editor.js?v=6.7.0"></script>
+    <script src="account-avatar.js?v=6.7.0"></script>
+    <script src="account-profile.js?v=6.7.0"></script>
+    <script src="account-resources.js?v=6.7.0"></script>
+    <script src="show-preview.js?v=6.7.0"></script>
+    <script src="account-people.js?v=6.7.0"></script>
+    <script src="online-package.js?v=6.7.0"></script>
+    <script src="account-records.js?v=6.7.0"></script>
+    <script src="account-snapshots.js?v=6.7.0"></script>
+    <script src="account-feedback.js?v=6.7.0"></script>
+    <script src="account-login.js?v=6.7.0"></script>
+    <script src="account-scan.js?v=6.7.0"></script>
+    <script src="account-page.js?v=6.7.0"></script>
+    <script src="account.js?v=6.7.0"></script>
+    <script src="local-library.js?v=6.7.0"></script>
+    <script src="rec-core.js?v=6.7.0"></script>
+    <script src="rec-robust.js?v=6.7.0"></script>
+    <script src="rec-continuity.js?v=6.7.0"></script>
+    <script src="rec-video-meta.js?v=6.7.0"></script>
+    <script src="rec-overlay.js?v=6.7.0"></script>
+    <script src="rec-lab.js?v=6.7.0"></script>
+    <script src="play-core.js?v=6.7.0"></script>
+    <script src="play-calibration.js?v=6.7.0"></script>
+    <script src="play-results.js?v=6.7.0"></script>
+    <script src="play-status.js?v=6.7.0"></script>
+    <script src="play-lab.js?v=6.7.0"></script>
+    <script src="app/state.js?v=6.7.0"></script>
+    <script src="app/ui.js?v=6.7.0"></script>
+    <script src="app/storage.js?v=6.7.0"></script>
+    <script src="app/history.js?v=6.7.0"></script>
+    <script src="app/transport.js?v=6.7.0"></script>
+    <script src="app/device.js?v=6.7.0"></script>
+    <script src="app/editor-view.js?v=6.7.0"></script>
+    <script src="app/preview.js?v=6.7.0"></script>
+    <script src="app/display.js?v=6.7.0"></script>
+    <script src="app/analysis.js?v=6.7.0"></script>
+    <script src="app/library.js?v=6.7.0"></script>
+    <script src="app/song-groups.js?v=6.7.0"></script>
+    <script src="app/editor-input.js?v=6.7.0"></script>
+    <script src="app/tempo.js?v=6.7.0"></script>
+    <script src="app/generator.js?v=6.7.0"></script>
+    <script src="app/controls.js?v=6.7.0"></script>
+    <script src="app/chart-actions.js?v=6.7.0"></script>
+    <script src="app/transfer.js?v=6.7.0"></script>
+    <script src="app/documents.js?v=6.7.0"></script>
+    <script src="app/labs.js?v=6.7.0"></script>
+    <script src="app.js?v=6.7.0"></script>
   </body>
 </html>

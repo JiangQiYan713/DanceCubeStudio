@@ -45,6 +45,7 @@
       size: ZONES.size,
     })),
     slidePads: Array.from({ length: 6 }, () => ({ distance: ZONES.slideDistance, size: ZONES.slideSize })),
+    ...root.DCPlayStatus.DEFAULTS,
   });
   /* The last setup is kept in this browser, without the preview settings it was opened with. */
   function remember(config) {
@@ -153,13 +154,14 @@
       c.stroke();
       c.textAlign = 'center';
       c.fillStyle = on ? value('on-accent', '#1a102b') : value('text', '#ede9f4');
-      c.font = `650 ${Math.max(12, p.r * 0.5)}px system-ui`;
-      c.fillText(keyName(config.pads[p.lane].key), p.x, p.y + 3);
+      c.font = `650 ${Math.max(12, p.r * 0.42)}px system-ui`;
+      c.fillText(keyName(config.pads[p.lane].key), p.x, p.y - p.r * 0.14);
       c.font = `${Math.max(9, p.r * 0.24)}px system-ui`;
       c.fillStyle = on ? value('on-accent', '#1a102b') : value('muted', '#95899e');
       c.fillText('轨道 ' + (p.lane + 1), p.x, p.y + p.r * 0.46);
     }
     drawSlideZones(c, w, h, config);
+    root.DCPlayStatus.drawCentres(c, list);
     return list;
   }
   const validPad = (p) =>
@@ -202,6 +204,7 @@
       throw Error('音画偏移须在 −500～500 ms 内');
     if (!Number.isFinite(config.offset) || Math.abs(config.offset) > 500)
       throw Error('输入校准须在 −500～500 ms 内');
+    root.DCPlayStatus.validate(config);
     return config;
   }
   async function open(h) {
@@ -223,7 +226,7 @@
     config.volume = h.volume?.() ?? config.volume;
     h.open(
       h.header('▷ 谱面试玩 <span class="tiny-tag">实验室 · CLASSIC 6K</span>') +
-        `<form id="playSetup" class="play-setup"><div class="play-setup-main"><p class="modal-copy">用键盘或触屏试玩本机歌曲。全时长游玩 / 局部练习均独立计分，编辑中的谱面不会被改写。</p><div class="two-fields"><label class="field">歌曲<select id="playSong">${songs.map((s) => `<option value="${esc(s.id)}">${esc(s.title)}</option>`).join('')}</select></label><label class="field">经典 6K 难度<select id="playChart"></select></label></div><div class="two-fields"><label class="field">游玩范围<select id="playRange"><option value="full">全时长游玩</option><option value="part">局部时长练习</option></select></label><label class="field">计分方式<select id="playMode"><option value="standard">默认模式</option><option value="professional">专业模式</option><option value="custom">自定义模式</option></select></label></div><div id="playRangeFields" class="two-fields" hidden><label class="field">开始 · 音频秒数<input id="playFrom" type="number" min="0" step="0.001" value="0"></label><label class="field">结束 · 音频秒数<input id="playTo" type="number" min="0.001" step="0.001"></label></div><p id="playSelection" class="field-hint" role="status">正在读取歌曲时长…</p><div id="playCustom" class="play-custom" hidden>${['Perfect 内档 ＜', 'Perfect 外档 ＜', 'Great ＜', 'Good ＜ / Miss ≥'].map((label, i) => `<label class="field">${label}<input data-window="${i}" type="number" min="1" max="99" step="1" value="${config.custom[i]}">ms</label>`).join('')}</div><p id="playRules" class="field-hint"></p><details><summary>界面与输入校准</summary><div class="two-fields"><label class="field">音符流速<input id="playSpeed" type="number" min="1" max="12" step="0.1" value="${config.speed}" required></label><label class="field">背景亮度 · %<input id="playBrightness" type="number" min="0" max="100" value="${config.brightness}" required></label><label class="field">音量 · %<input id="playVolume" type="number" min="0" max="100" value="${config.volume}" required></label><label class="field">音画偏移 · ms<input id="playVisualOffset" type="number" min="-500" max="500" value="${config.visualOffset || 0}" required></label><label class="field">输入校准 · ms<input id="playOffset" type="number" min="-500" max="500" value="${config.offset}" required></label></div><label class="range-field">打击特效强度 <output id="playHitFxValue">${config.hitFx}%</output><input id="playHitFx" type="range" min="0" max="100" step="1" value="${config.hitFx}"></label><label class="range-field">按键反馈不透明度 <output id="playPadFeedbackValue">${config.padFeedback}%</output><input id="playPadFeedback" type="range" min="0" max="100" step="1" value="${config.padFeedback}"></label><p class="field-hint">0% 关闭触控键位的按下高亮；此项不影响皮肤打击特效或实际判定。</p><div class="play-sounds">${[
+        `<form id="playSetup" class="play-setup"><div class="play-setup-main"><p class="modal-copy">用键盘或触屏试玩本机歌曲。全时长游玩 / 局部练习均独立计分，编辑中的谱面不会被改写。</p><section class="play-section"><h4><b>1</b>选择谱面</h4><div class="play-pick"><div id="playArt" class="play-art" aria-hidden="true"><span>DC</span></div><div class="play-pick-fields"><label class="field">分组<select id="playGroup"></select></label><label class="field">歌曲<select id="playSong"></select></label><label class="field">经典 6K 难度<select id="playChart"></select></label></div></div></section><section class="play-section"><h4><b>2</b>游玩范围与计分</h4><div class="two-fields"><label class="field">游玩范围<select id="playRange"><option value="full">全时长游玩</option><option value="part">局部时长练习</option></select></label><label class="field">计分方式<select id="playMode"><option value="standard">默认模式</option><option value="professional">专业模式</option><option value="custom">自定义模式</option></select></label></div><div id="playRangeFields" class="play-range" hidden><div class="play-range-track"><canvas id="playRangeStrip" aria-hidden="true"></canvas><input id="playFromSlider" type="range" min="0" max="1" step="0.001" value="0" aria-label="练习开始"><input id="playToSlider" type="range" min="0" max="1" step="0.001" value="1" aria-label="练习结束"></div><div class="two-fields"><label class="field">开始 · 音频秒数<input id="playFrom" type="number" min="0" step="0.001" value="0"></label><label class="field">结束 · 音频秒数<input id="playTo" type="number" min="0.001" step="0.001"></label></div><div class="play-mini"><canvas id="playMiniPreview" aria-label="练习区间谱面小窗预览"></canvas><div class="play-mini-side"><output id="playMiniTime">0:00.00</output><button type="button" id="playMiniStart">看开始处</button><button type="button" id="playMiniEnd">看结束处</button><button type="button" id="playMiniPlay" aria-pressed="false">▶ 预览区间</button><small>小窗只播放画面，不出声。拖动滑条时显示滑条所在时刻。</small></div></div></div><p id="playSelection" class="field-hint" role="status">正在读取歌曲时长…</p><div id="playCustom" class="play-custom" hidden>${['Perfect 内档 ＜', 'Perfect 外档 ＜', 'Great ＜', 'Good ＜ / Miss ≥'].map((label, i) => `<label class="field">${label}<input data-window="${i}" type="number" min="1" max="99" step="1" value="${config.custom[i]}">ms</label>`).join('')}</div><p id="playRules" class="field-hint"></p></section><section class="play-section"><h4><b>3</b>画面、声音与校准</h4><details><summary>界面与输入校准</summary><div class="two-fields"><label class="field">音符流速<input id="playSpeed" type="number" min="1" max="12" step="0.1" value="${config.speed}" required></label><label class="field">背景亮度 · %<input id="playBrightness" type="number" min="0" max="100" value="${config.brightness}" required></label><label class="field">音量 · %<input id="playVolume" type="number" min="0" max="100" value="${config.volume}" required></label><label class="field">音画偏移 · ms<input id="playVisualOffset" type="number" min="-500" max="500" value="${config.visualOffset || 0}" required></label><label class="field">输入校准 · ms<input id="playOffset" type="number" min="-500" max="500" value="${config.offset}" required></label></div><label class="range-field">打击特效强度 <output id="playHitFxValue">${config.hitFx}%</output><input id="playHitFx" type="range" min="0" max="100" step="1" value="${config.hitFx}"></label><label class="range-field">按键反馈不透明度 <output id="playPadFeedbackValue">${config.padFeedback}%</output><input id="playPadFeedback" type="range" min="0" max="100" step="1" value="${config.padFeedback}"></label><p class="field-hint">0% 关闭触控键位的按下高亮；此项不影响皮肤打击特效或实际判定。</p><div class="play-sounds">${[
           ['HitSound', '打击音', '按中音符的瞬间发声'],
           ['AnswerSound', '正解音', '在每个音符的正确时刻发声，与是否按中无关'],
         ]
@@ -242,7 +245,20 @@
           })
           .join(
             '',
-          )}</div><p class="field-hint">音画正值让画面晚到、负值提前；输入正值把判定时间后移、负值前移。试玩始终使用原速音频；流速仅影响视觉。默认不设帧率上限，实际由浏览器和屏幕刷新率决定。</p><button id="playAutoCalibration" type="button">120 BPM · 四拍音画 / 自动输入校准</button><label class="check-line"><input id="playShowPads" type="checkbox" ${config.showPads !== false ? 'checked' : ''}>游玩时显示触控键位（关闭后右侧预览仍会显示，开始游戏才隐藏；判定不受影响）</label></details><h4>判定区与热键</h4><p class="field-hint">点选热键后按下新键。数字行 / 小键盘数字通用；Esc 暂停。距离相对于中心，大小为独立倍率；布局会自动适配屏幕。</p><p class="field-hint"><b>点击区</b>（实心六边形）只在手指按下的瞬间判断轨道；<b>滑动区</b>（虚线六边形）只在手指滑动时判断是否换轨。点击区可以重叠，按在重叠处时算几何中心离手指最近的轨道；滑动区不能重叠，但可以从轨道判定点向中心拉长。</p><div class="two-fields play-pad-masters"><div><label class="check-line"><input id="playSyncSize" type="checkbox" ${config.syncSize ? 'checked' : ''}>六轨统一大小</label><label class="field">点击区大小 ×<input id="playAllSize" type="number" min="0" step="any" value="${config.allSize}"></label><label class="field">滑动区大小 ×<input id="playSlideSize" type="number" min="0" step="any" value="${config.slideSize}"></label></div><div><label class="check-line"><input id="playSyncDistance" type="checkbox" ${config.syncDistance ? 'checked' : ''}>六轨统一距离</label><label class="field">点击区距离 ×<input id="playAllDistance" type="number" min="0" step="any" value="${config.allDistance}"></label><label class="field">滑动区距离 ×<input id="playSlideDistance" type="number" min="0" step="any" value="${config.slideDistance}"></label></div></div><label class="range-field">滑动区向中心拉长 <output id="playSlideStretchValue">${config.slideStretch}%</output><input id="playSlideStretch" type="range" min="0" max="80" step="5" value="${config.slideStretch}"></label><p class="field-hint">勾选后锁定对应的逐轨输入并同步全局数值；取消勾选可独立调整。大小、距离均接受正数；滑动区重叠时无法开始试玩。默认点击区大小 3 倍、距离 1 倍；滑动区大小 1.6 倍、距离 1.3 倍，向中心拉长 50%。</p><div class="play-pad-table"><table><thead><tr><th>轨道</th><th>热键</th><th>点击距离</th><th>点击大小</th><th>滑动距离</th><th>滑动大小</th></tr></thead><tbody>${config.pads.map((p, i) => `<tr><th scope="row">${i + 1}</th><td><button type="button" class="play-bind" data-bind="${i}" aria-label="设置轨道 ${i + 1} 热键">${esc(keyName(p.key))}</button></td><td><input aria-label="轨道 ${i + 1} 距离" data-pad="${i}" data-property="distance" type="number" min="0" step="any" value="${p.distance}" required></td><td><input aria-label="轨道 ${i + 1} 大小" data-pad="${i}" data-property="size" type="number" min="0" step="any" value="${p.size}" required></td>${['distance', 'size'].map((key) => `<td><input aria-label="轨道 ${i + 1} 滑动区${key === 'size' ? '大小' : '距离'}" data-slide-pad="${i}" data-slide-property="${key}" type="number" min="0" step="any" value="${config.slidePads[i][key]}" required></td>`).join('')}</tr>`).join('')}</tbody></table></div></div><aside class="play-setup-aside"><div class="eyebrow">TOUCH & KEYBOARD</div><h4>六边形键位预览</h4><canvas id="playLayout" aria-label="六轨键位布局预览"></canvas><p class="field-hint">按下点击区，或手指滑入另一轨的滑动区，都会触发一次单点操作。假键自动显示 Perfect，不计物量，也不会占用你的点击。每次按下优先作用于本轨最早可判定的一根音符；长条可松手再接回，持续按住不会激活下一根。</p><p class="field-hint">长条：超过 80% 为 Perfect，60%～80% 为 Great，5%～60% 为 Good，其余 Miss。所有模式相同；须在头部前 100ms 至尾部后 100ms 之间重新按下；（累计有效按住时长＋一次性 200ms）÷ 原长条时长。补偿只对已激活的长条生效，多次接回不重复添加。松手时超过 80% 将立即完成 Perfect。</p><p class="field-hint">这是本地实验室成绩，不写入官方账号。触控、音响与屏幕延迟会影响实际手感，可通过输入校准调整。</p><button id="playResetLayout" type="button" class="wide">恢复默认键位</button></aside><div class="play-setup-footer"><p id="playError" role="alert"></p><button type="button" data-close>取消</button><button id="playStart" type="submit" class="primary" disabled>开始试玩 ↗ 全屏</button></div></form>`,
+          )}</div><p class="field-hint">音画正值让画面晚到、负值提前；输入正值把判定时间后移、负值前移。试玩始终使用原速音频；流速仅影响视觉。默认不设帧率上限，实际由浏览器和屏幕刷新率决定。</p><button id="playAutoCalibration" type="button">120 BPM · 四拍音画 / 自动输入校准</button><label class="check-line"><input id="playShowPads" type="checkbox" ${config.showPads !== false ? 'checked' : ''}>游玩时显示触控键位（关闭后右侧预览仍会显示，开始游戏才隐藏；判定不受影响）</label></details></section><section class="play-section"><h4><b>4</b>判定区与热键</h4><p class="field-hint">点选热键后按下新键。数字行 / 小键盘数字通用；Esc 暂停。距离相对于中心，大小为独立倍率；布局会自动适配屏幕。</p><p class="field-hint"><b>点击</b>：手指按下的第一帧落在哪个<b>点击区</b>（实心六边形），就触发哪一轨；落在重叠处时算离几何中心（圆点）最近的轨道。按在所有点击区外不触发任何轨道，要主动划入某个滑动区才开始。<b>换轨</b>：手指划入另一轨的<b>滑动区</b>（虚线六边形）的瞬间，放下原来的轨道并触发新轨道。<b>按住</b>：手指仍在本轨点击区内，且没有划入新的滑动区；靠滑入得到的轨道，留在它的滑动区内也算按住。<b>放下</b>：手指抬起、离开点击区，或划入新的滑动区。点击区可以重叠；滑动区不能重叠，但可以从轨道判定点向中心拉长。</p><div class="two-fields play-pad-masters"><div><label class="check-line"><input id="playSyncSize" type="checkbox" ${config.syncSize ? 'checked' : ''}>六轨统一大小</label><label class="field">点击区大小 ×<input id="playAllSize" type="number" min="0" step="any" value="${config.allSize}"></label><label class="field">滑动区大小 ×<input id="playSlideSize" type="number" min="0" step="any" value="${config.slideSize}"></label></div><div><label class="check-line"><input id="playSyncDistance" type="checkbox" ${config.syncDistance ? 'checked' : ''}>六轨统一距离</label><label class="field">点击区距离 ×<input id="playAllDistance" type="number" min="0" step="any" value="${config.allDistance}"></label><label class="field">滑动区距离 ×<input id="playSlideDistance" type="number" min="0" step="any" value="${config.slideDistance}"></label></div></div><label class="range-field">滑动区向中心拉长 <output id="playSlideStretchValue">${config.slideStretch}%</output><input id="playSlideStretch" type="range" min="0" max="80" step="5" value="${config.slideStretch}"></label><p class="field-hint">勾选后锁定对应的逐轨输入并同步全局数值；取消勾选可独立调整。大小、距离均接受正数；滑动区重叠时无法开始试玩。默认点击区大小 3 倍、距离 1 倍；滑动区大小 1.6 倍、距离 1.3 倍，向中心拉长 50%。</p><div class="play-pad-table"><table><thead><tr><th>轨道</th><th>热键</th><th>点击距离</th><th>点击大小</th><th>滑动距离</th><th>滑动大小</th></tr></thead><tbody>${config.pads.map((p, i) => `<tr><th scope="row">${i + 1}</th><td><button type="button" class="play-bind" data-bind="${i}" aria-label="设置轨道 ${i + 1} 热键">${esc(keyName(p.key))}</button></td><td><input aria-label="轨道 ${i + 1} 距离" data-pad="${i}" data-property="distance" type="number" min="0" step="any" value="${p.distance}" required></td><td><input aria-label="轨道 ${i + 1} 大小" data-pad="${i}" data-property="size" type="number" min="0" step="any" value="${p.size}" required></td>${['distance', 'size'].map((key) => `<td><input aria-label="轨道 ${i + 1} 滑动区${key === 'size' ? '大小' : '距离'}" data-slide-pad="${i}" data-slide-property="${key}" type="number" min="0" step="any" value="${config.slidePads[i][key]}" required></td>`).join('')}</tr>`).join('')}</tbody></table></div></section><section class="play-section"><h4><b>5</b>键位状态提示区</h4><p class="field-hint">每个轨道一个梯形（宽边朝外框，窄边朝中心），标着轨道编号。轨道被判定为按下时，编号加粗并填充主题色；松开后恢复。</p><label class="check-line"><input id="playStatusShow" type="checkbox" ${config.statusShow ? 'checked' : ''}>游玩和键位测试时显示</label>${[
+          ['statusTaper', '梯度 · 窄边 ÷ 宽边', 0.1, 1, 0.05, ''],
+          ['statusSize', '大小', 0.2, 3, 0.05, '×'],
+          ['statusDistance', '中心距离', 0, 1.6, 0.01, '×'],
+          ['statusInset', '填充与边框的距离', 0, 20, 0.5, 'px'],
+          ['statusOpacity', '填充不透明度', 0, 100, 1, '%'],
+        ]
+          .map(
+            ([key, label, min, max, step, unit]) =>
+              `<label class="range-field">${label} <output data-status-value="${key}">${config[key]}${unit}</output><input data-status="${key}" data-unit="${unit}" type="range" min="${min}" max="${max}" step="${step}" value="${config[key]}"></label>`,
+          )
+          .join(
+            '',
+          )}<p class="field-hint">默认梯度 0.55、大小 1 倍、中心距离 0.38 倍（相对外框半径）、填充距边框 2 px、不透明度 85%。右侧预览里轨道 1 显示为按下状态。</p></section></div><aside class="play-setup-aside"><div class="eyebrow">TOUCH & KEYBOARD</div><h4>六边形键位预览</h4><canvas id="playLayout" aria-label="六轨键位布局预览"></canvas><p class="field-hint">按下点击区，或手指滑入另一轨的滑动区，都会触发一次单点操作。假键自动显示 Perfect，不计物量，也不会占用你的点击。每次按下优先作用于本轨最早可判定的一根音符；长条可松手再接回，持续按住不会激活下一根。</p><p class="field-hint">长条：超过 80% 为 Perfect，60%～80% 为 Great，5%～60% 为 Good，其余 Miss。所有模式相同；须在头部前 100ms 至尾部后 100ms 之间重新按下；（累计有效按住时长＋一次性 200ms）÷ 原长条时长。补偿只对已激活的长条生效，多次接回不重复添加。松手时超过 80% 将立即完成 Perfect。</p><p class="field-hint">这是本地实验室成绩，不写入官方账号。触控、音响与屏幕延迟会影响实际手感，可通过输入校准调整。</p><button id="playKeyTest" type="button" class="wide">键位测试 ↗ 全屏</button><p class="field-hint">没有谱面的测试空间：按下或滑入后，判定点会放出一根长条向外飞出画面，用来检查判定区是否顺手。不计分、不记录。</p><button id="playResetLayout" type="button" class="wide">恢复默认键位</button></aside><div class="play-setup-footer"><p id="playError" role="alert"></p><button type="button" data-close>取消</button><button id="playStart" type="submit" class="primary" disabled>开始试玩 ↗ 全屏</button></div></form>`,
       true,
     );
     const form = $('playSetup'),
@@ -265,6 +281,13 @@
       root.DCPreview.drawFrame(c, h.skin(), l);
       // The preview always shows the zones; hiding them starts with the game itself.
       drawPads(c, w, hg, { ...config, showPads: true });
+      // Lane 1 is shown pressed, so that the fill can be judged while it is set.
+      try {
+        root.DCPlayStatus.validate(config);
+        root.DCPlayStatus.draw(c, l, { ...config, statusShow: true }, [true]);
+      } catch {
+        /* A value out of range: the message is shown under the form. */
+      }
     }
     function ruleText() {
       const mode = $('playMode').value;
@@ -300,6 +323,8 @@
         .querySelectorAll('[data-slide-pad]')
         .forEach((e) => (config.slidePads[+e.dataset.slidePad][e.dataset.slideProperty] = +e.value));
       config.showPads = $('playShowPads').checked;
+      config.statusShow = $('playStatusShow').checked;
+      form.querySelectorAll('[data-status]').forEach((e) => (config[e.dataset.status] = +e.value));
       return validConfig(config);
     }
     function selectionInfo() {
@@ -320,6 +345,137 @@
         $('playError').textContent = e.message;
         $('playStart').disabled = true;
       }
+    }
+    /* Practice range: two sliders over a strip of the notes, and a small silent window of the chart. */
+    let mini = null,
+      miniRaf = 0,
+      miniAt = 0;
+    const duration = () => selected?.buffer.duration || 0;
+    function rangeFromSliders(moved) {
+      const d = duration();
+      if (!d) return;
+      let from = +$('playFromSlider').value,
+        to = +$('playToSlider').value;
+      const gap = Math.min(0.5, d / 4);
+      if (to - from < gap) {
+        if (moved === 'from') from = Math.max(0, to - gap);
+        else to = Math.min(d, from + gap);
+      }
+      $('playFromSlider').value = from;
+      $('playToSlider').value = to;
+      $('playFrom').value = from.toFixed(3);
+      $('playTo').value = to.toFixed(3);
+      drawStrip();
+      showMini(moved === 'to' ? to : from);
+      selectionInfo();
+    }
+    function slidersFromNumbers() {
+      $('playFromSlider').value = +$('playFrom').value || 0;
+      $('playToSlider').value = +$('playTo').value || duration();
+      drawStrip();
+      showMini(+$('playFrom').value || 0);
+    }
+    function drawStrip() {
+      const canvas = $('playRangeStrip');
+      if (!canvas || !selected || $('playRangeFields').hidden) return;
+      const box = canvas.getBoundingClientRect(),
+        w = box.width || 300,
+        hg = box.height || 46,
+        c = canvas2d(canvas, w, hg),
+        d = duration(),
+        from = +$('playFrom').value,
+        to = +$('playTo').value,
+        x = (t) => (t / d) * w,
+        style = getComputedStyle(document.documentElement),
+        accent = style.getPropertyValue('--accent').trim() || '#c0a0ff';
+      c.clearRect(0, 0, w, hg);
+      c.fillStyle = accent;
+      for (const n of mini?.model.items || []) {
+        const row = C.LAYOUTS.dancecube.indexOf(n.n.lane),
+          y = 4 + (row * (hg - 8)) / 6;
+        c.globalAlpha = n.time >= from && n.time <= to ? 0.95 : 0.3;
+        c.fillRect(
+          x(n.time),
+          y,
+          Math.max(1.5, n.end !== null ? x(n.end) - x(n.time) : 1.5),
+          (hg - 8) / 6 - 1,
+        );
+      }
+      c.globalAlpha = 0.5;
+      c.fillStyle = '#000';
+      c.fillRect(0, 0, x(from), hg);
+      c.fillRect(x(to), 0, w - x(to), hg);
+      c.globalAlpha = 1;
+    }
+    function buildMini() {
+      mini = null;
+      if (!selected) return;
+      const model = P.prepare(selected.chart, { duration: duration() }),
+        nodes = C.scrollNodes(model.chart),
+        visual = model.items.map((n) => ({
+          ...n,
+          scroll: C.scrollIntegral(nodes, 0, n.time),
+          endScroll: n.end === null ? null : C.scrollIntegral(nodes, 0, n.end),
+        }));
+      mini = {
+        model,
+        nodes,
+        chords: C.chordHighlights(model.chart.notes),
+        index: new root.DCRhythm.PreviewIndex(visual, nodes, root.DCPreview.motionRate(config.speed)),
+      };
+    }
+    function showMini(time) {
+      miniAt = time;
+      const canvas = $('playMiniPreview');
+      if (!canvas || !mini || $('playRangeFields').hidden) return;
+      const box = canvas.getBoundingClientRect(),
+        w = box.width || 220,
+        hg = box.height || 200,
+        c = canvas2d(canvas, w, hg),
+        skin = h.skin(),
+        l = root.DCPreview.layout(w, hg, skin, config.previewPrefs || {});
+      c.clearRect(0, 0, w, hg);
+      c.fillStyle = '#05060c';
+      c.fillRect(0, 0, w, hg);
+      root.DCPreview.drawFrame(c, skin, l);
+      const scrollNow = C.scrollIntegral(mini.nodes, 0, time);
+      for (const item of mini.index.query(time))
+        if (time < (item.end !== null && !item.fake ? item.end : item.time))
+          root.DCPreview.drawClassicNote(c, skin, l, item, {
+            time,
+            scrollNow,
+            speed: config.speed,
+            multi: mini.chords.has(item.id),
+            prefs: config.previewPrefs || {},
+          });
+      $('playMiniTime').textContent = fmt(time);
+    }
+    function stopMini() {
+      cancelAnimationFrame(miniRaf);
+      miniRaf = 0;
+      $('playMiniPlay')?.setAttribute('aria-pressed', 'false');
+      if ($('playMiniPlay')) $('playMiniPlay').textContent = '▶ 预览区间';
+    }
+    function playMini() {
+      if (miniRaf) return stopMini();
+      const from = +$('playFrom').value,
+        to = +$('playTo').value;
+      let began = performance.now(),
+        offset = miniAt >= from && miniAt < to ? miniAt - from : 0;
+      $('playMiniPlay').setAttribute('aria-pressed', 'true');
+      $('playMiniPlay').textContent = '■ 停止';
+      const step = (now) => {
+        if (!form.isConnected) return stopMini();
+        let t = from + offset + (now - began) / 1000;
+        if (t > to) {
+          began = now;
+          offset = 0;
+          t = from;
+        }
+        showMini(t);
+        miniRaf = requestAnimationFrame(step);
+      };
+      miniRaf = requestAnimationFrame(step);
     }
     async function changeChart() {
       const token = ++selectionToken;
@@ -342,8 +498,12 @@
         const snapshot = C.validateChart(chart),
           model = P.prepare(snapshot, { duration: buffer.duration });
         selected = { song, chart: snapshot, buffer, background: media.background };
+        stopMini();
         $('playFrom').value = 0;
         $('playTo').value = (Math.floor(model.end * 1000) / 1000).toFixed(3);
+        for (const id of ['playFromSlider', 'playToSlider']) $(id).max = buffer.duration.toFixed(3);
+        buildMini();
+        slidersFromNumbers();
         selectionInfo();
       } catch (e) {
         if (token !== selectionToken || !form.isConnected) return;
@@ -351,8 +511,32 @@
         $('playError').textContent = e.message;
       }
     }
+    /* 分组 → 歌曲 → 难度, starting from what is open in the editor. */
+    const groups = (h.groups?.() || []).filter((g) => songs.some((s) => s.groupId === g.id)),
+      ungrouped = songs.some((s) => !s.groupId || !groups.some((g) => g.id === s.groupId));
+    $('playGroup').innerHTML =
+      '<option value="*">全部歌曲</option>' +
+      groups.map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('') +
+      (ungrouped && groups.length ? '<option value="">未分组</option>' : '');
+    const inGroup = (s, group) =>
+      group === '*' || (group ? s.groupId === group : !groups.some((g) => g.id === s.groupId));
+    function changeGroup(keep) {
+      const group = $('playGroup').value,
+        list = songs.filter((s) => inGroup(s, group));
+      $('playSong').innerHTML = list
+        .map(
+          (s) => `<option value="${esc(s.id)}">${esc(s.title + (s.artist ? ' · ' + s.artist : ''))}</option>`,
+        )
+        .join('');
+      if (keep && list.some((s) => s.id === keep)) $('playSong').value = keep;
+      changeSong();
+    }
+    function showArt(song) {
+      $('playArt').innerHTML = song?.cover ? `<img src="${esc(song.cover)}" alt="">` : '<span>DC</span>';
+    }
     function changeSong() {
       const song = songs.find((s) => s.id === $('playSong').value);
+      showArt(song);
       $('playChart').innerHTML = song.charts
         .map(
           (c) =>
@@ -362,9 +546,11 @@
       if (song.charts.some((c) => c.id === h.currentChart())) $('playChart').value = h.currentChart();
       changeChart();
     }
-    if (songs.some((s) => s.id === h.currentSong())) $('playSong').value = h.currentSong();
+    const opening = songs.find((s) => s.id === h.currentSong());
+    if (opening && groups.some((g) => g.id === opening.groupId)) $('playGroup').value = opening.groupId;
     $('playMode').value = config.mode;
     ruleText();
+    $('playGroup').onchange = () => changeGroup($('playSong').value);
     $('playSong').onchange = changeSong;
     $('playChart').onchange = changeChart;
     $('playMode').onchange = ruleText;
@@ -372,9 +558,31 @@
       const part = $('playRange').value === 'part';
       $('playRangeFields').hidden = !part;
       $('playFrom').disabled = $('playTo').disabled = !part;
+      if (!part) stopMini();
+      else requestAnimationFrame(slidersFromNumbers);
       selectionInfo();
     };
-    $('playFrom').oninput = $('playTo').oninput = selectionInfo;
+    $('playFrom').oninput = $('playTo').oninput = () => {
+      slidersFromNumbers();
+      selectionInfo();
+    };
+    $('playFromSlider').oninput = () => {
+      stopMini();
+      rangeFromSliders('from');
+    };
+    $('playToSlider').oninput = () => {
+      stopMini();
+      rangeFromSliders('to');
+    };
+    $('playMiniStart').onclick = () => {
+      stopMini();
+      showMini(+$('playFrom').value);
+    };
+    $('playMiniEnd').onclick = () => {
+      stopMini();
+      showMini(Math.max(0, +$('playTo').value - 0.001));
+    };
+    $('playMiniPlay').onclick = playMini;
     form.querySelectorAll('[data-window]').forEach(
       (e) =>
         (e.oninput = () => {
@@ -459,6 +667,27 @@
       config.padFeedback = +$('playPadFeedback').value;
       $('playPadFeedbackValue').textContent = config.padFeedback + '%';
     };
+    form.querySelectorAll('[data-status]').forEach(
+      (e) =>
+        (e.oninput = () => {
+          config[e.dataset.status] = +e.value;
+          form.querySelector(`[data-status-value="${e.dataset.status}"]`).textContent =
+            e.value + e.dataset.unit;
+          drawLayout();
+          selectionInfo();
+        }),
+    );
+    $('playStatusShow').onchange = () => (config.statusShow = $('playStatusShow').checked);
+    $('playKeyTest').onclick = () => {
+      if (closeCalibration) return;
+      try {
+        readConfig();
+        remember(config);
+        startKeyTest(h, C.clone(config));
+      } catch (e) {
+        $('playError').textContent = e.message;
+      }
+    };
     $('playHitFx').oninput = () => {
       config.hitFx = +$('playHitFx').value;
       $('playHitFxValue').textContent = config.hitFx + '%';
@@ -499,6 +728,13 @@
       for (const key of ['pads', 'slidePads', 'syncSize', 'syncDistance', 'allSize', 'allDistance'])
         config[key] = base[key];
       for (const key of ['slideSize', 'slideDistance', 'slideStretch']) config[key] = base[key];
+      for (const key of Object.keys(root.DCPlayStatus.DEFAULTS)) config[key] = base[key];
+      $('playStatusShow').checked = config.statusShow;
+      form.querySelectorAll('[data-status]').forEach((e) => {
+        e.value = config[e.dataset.status];
+        form.querySelector(`[data-status-value="${e.dataset.status}"]`).textContent =
+          e.value + e.dataset.unit;
+      });
       $('playSlideStretch').value = config.slideStretch;
       $('playSlideStretchValue').textContent = config.slideStretch + '%';
       $('playSyncSize').checked = $('playSyncDistance').checked = true;
@@ -522,6 +758,7 @@
       'close',
       () => {
         selectionToken++;
+        stopMini();
         ab.abort();
         closeCalibration?.();
       },
@@ -591,8 +828,237 @@
       }
     };
     $('playFrom').disabled = $('playTo').disabled = true;
-    changeSong();
+    changeGroup(opening?.id);
     drawLayout();
+  }
+  /*
+   * 键位测试 (6.7.0): the playfield with the player's zones and no chart. A lane that is pressed, or slid
+   * into, sends a hold note out from its judgement point past the frame, at the set note speed, until it
+   * leaves the screen. Nothing is scored or kept.
+   */
+  function startKeyTest(h, config) {
+    const layer = document.createElement('dialog');
+    layer.id = 'playKeyTestScreen';
+    layer.className = 'play-game key-test';
+    layer.setAttribute('aria-label', '键位测试');
+    layer.innerHTML = `<canvas id="keyTestCanvas" aria-label="键位测试画面"></canvas><div class="key-test-bar"><b>键位测试</b><span id="keyTestState">按下判定区，或滑入滑动区</span><small>不计分 · 不记录 · Esc 退出</small><button type="button" id="keyTestClose" data-play-action>退出测试</button></div>`;
+    document.body.append(layer);
+    if (layer.showModal) {
+      try {
+        layer.showModal();
+      } catch {
+        layer.setAttribute('open', '');
+      }
+    } else layer.setAttribute('open', '');
+    try {
+      layer.requestFullscreen?.()?.catch?.(() => {});
+    } catch {
+      /* Page full screen is enough. */
+    }
+    const ab = new AbortController(),
+      sig = { signal: ab.signal },
+      skin = h.skin(),
+      owners = new Map(),
+      pointers = new Map(),
+      bars = [];
+    let w = 1,
+      hg = 1,
+      c = null,
+      l = null,
+      padList = [],
+      slideList = [],
+      backdrop = null,
+      raf = 0;
+    const held = () => {
+      const out = Array(6).fill(false);
+      for (const lane of owners.values()) if (lane !== null) out[lane] = true;
+      return out;
+    };
+    const clock = () => performance.now() / 1000;
+    function move(owner, lane) {
+      const before = held(),
+        old = owners.get(owner) ?? null;
+      if (old === lane) return;
+      if (lane === null) owners.delete(owner);
+      else owners.set(owner, lane);
+      const after = held(),
+        t = clock();
+      for (let i = 0; i < 6; i++) {
+        if (after[i] && !before[i]) bars.push({ lane: i, start: t, end: null });
+        if (!after[i] && before[i]) for (const b of bars) if (b.lane === i && b.end === null) b.end = t;
+      }
+      const on = after.map((v, i) => (v ? i + 1 : 0)).filter(Boolean);
+      $('keyTestState').textContent = on.length ? '按下：轨道 ' + on.join('、') : '按下判定区，或滑入滑动区';
+    }
+    function resize() {
+      const rect = layer.getBoundingClientRect();
+      w = rect.width || root.innerWidth;
+      hg = rect.height || root.innerHeight;
+      c = canvas2d($('keyTestCanvas'), w, hg);
+      l = sceneLayout(w, hg, skin, config);
+      padList = P.pads(w, hg, config.pads, zoneFit(config));
+      slideList = P.pads(w, hg, slidePads(config), zoneFit(config));
+      backdrop = document.createElement('canvas');
+      const bc = canvas2d(backdrop, w, hg);
+      bc.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#100e15';
+      bc.fillRect(0, 0, w, hg);
+      root.DCPreview.drawFrame(bc, skin, l);
+      drawPads(bc, w, hg, { ...config, showPads: true });
+    }
+    function frame() {
+      if (!layer.isConnected) return;
+      const t = clock();
+      c.clearRect(0, 0, w, hg);
+      if (backdrop) c.drawImage(backdrop, 0, 0, w, hg);
+      const origin = l.origin || [0, 0],
+        reach = Math.hypot(w, hg),
+        rate = root.DCPreview.motionRate(config.speed);
+      for (let i = bars.length - 1; i >= 0; i--) {
+        const b = bars[i],
+          end = l.boundary[b.lane],
+          start = l.starts[b.lane],
+          jx = l.cx + end[0] * l.scale,
+          jy = l.cy + end[1] * l.scale,
+          dx = end[0] - origin[0],
+          dy = end[1] - origin[1],
+          length = Math.hypot(dx, dy) || 1,
+          ux = dx / length,
+          uy = dy / length,
+          // The same speed as a note on its way in: start to judgement point in 1 / rate seconds.
+          speed = Math.hypot(end[0] - start[0], end[1] - start[1]) * l.scale * rate,
+          head = (t - b.start) * speed,
+          tail = b.end === null ? 0 : (t - b.end) * speed;
+        if (tail > reach) {
+          bars.splice(i, 1);
+          continue;
+        }
+        const size = 52.8 * l.scale,
+          hx = jx + ux * head,
+          hy = jy + uy * head,
+          tx = jx + ux * tail,
+          ty = jy + uy * tail;
+        if (!skin?.drawHold?.(c, 'changtiao.png', hx, hy, tx, ty, size * 0.82)) {
+          c.save();
+          c.strokeStyle =
+            getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#c0a0ff';
+          c.globalAlpha = 0.8;
+          c.lineCap = 'round';
+          c.lineWidth = size * 0.5;
+          c.beginPath();
+          c.moveTo(hx, hy);
+          c.lineTo(tx, ty);
+          c.stroke();
+          c.restore();
+        }
+        if (
+          !root.DCWebSettings?.drawCursor(c, hx, hy, size, size, { slot: 'tap', hold: true }) &&
+          !skin?.draw?.(c, 'guangbiaoa.png', hx, hy, size, size)
+        ) {
+          c.fillStyle = '#c39ef9';
+          c.beginPath();
+          c.arc(hx, hy, size * 0.35, 0, Math.PI * 2);
+          c.fill();
+        }
+      }
+      root.DCPlayStatus.draw(c, l, config, held());
+      raf = requestAnimationFrame(frame);
+    }
+    const point = (event) => {
+      const rect = layer.getBoundingClientRect();
+      return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    };
+    layer.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.target.closest('[data-play-action]') || e.button > 0) return;
+        e.preventDefault();
+        layer.setPointerCapture?.(e.pointerId);
+        const p = point(e),
+          lane = P.hitPad(p.x, p.y, padList);
+        pointers.set(e.pointerId, { ...p, origin: lane === null ? null : 'tap' });
+        move('pointer:' + e.pointerId, lane);
+      },
+      sig,
+    );
+    layer.addEventListener(
+      'pointermove',
+      (e) => {
+        if (!pointers.has(e.pointerId)) return;
+        e.preventDefault();
+        for (const sample of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) {
+          const old = pointers.get(e.pointerId),
+            p = point(sample),
+            owner = 'pointer:' + e.pointerId;
+          let origin = old.origin;
+          for (const event of P.traceInput(
+            old.x,
+            old.y,
+            p.x,
+            p.y,
+            owners.get(owner) ?? null,
+            padList,
+            slideList,
+            old.origin || 'tap',
+          )) {
+            move(owner, event.lane);
+            origin = event.origin;
+          }
+          pointers.set(e.pointerId, { ...p, origin });
+        }
+      },
+      sig,
+    );
+    const up = (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.delete(e.pointerId);
+      move('pointer:' + e.pointerId, null);
+    };
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      layer.addEventListener(type, up, sig);
+    layer.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          close();
+          return;
+        }
+        const lane = config.pads.findIndex((p) => keyToken(p.key) === keyToken(e.code));
+        if (lane < 0 || e.repeat) return;
+        e.preventDefault();
+        move('key:' + e.code, lane);
+      },
+      sig,
+    );
+    layer.addEventListener(
+      'keyup',
+      (e) => {
+        if (owners.has('key:' + e.code)) move('key:' + e.code, null);
+      },
+      sig,
+    );
+    layer.addEventListener(
+      'cancel',
+      (e) => {
+        e.preventDefault();
+        close();
+      },
+      sig,
+    );
+    root.addEventListener('resize', resize, sig);
+    function close() {
+      if (!layer.isConnected) return;
+      ab.abort();
+      cancelAnimationFrame(raf);
+      if (document.fullscreenElement === layer) document.exitFullscreen?.().catch(() => {});
+      layer.close?.();
+      layer.remove();
+      $('playKeyTest')?.focus();
+    }
+    $('keyTestClose').onclick = close;
+    resize();
+    raf = requestAnimationFrame(frame);
+    return { close, move, held, bars };
   }
   function startGame(h, data) {
     const { config, model } = data,
@@ -792,6 +1258,7 @@
         }
         bc.restore();
         drawSlideZones(bc, w, hg, config);
+        root.DCPlayStatus.drawCentres(bc, padList);
       }
       placeJudgements();
       if (engine) draw(now());
@@ -932,7 +1399,26 @@
       stopAudio();
       cancelAnimationFrame(raf);
       const result = engine.finish(),
-        award = root.DCPlayResults.assessment(result);
+        award = root.DCPlayResults.assessment(result),
+        R = root.DCPlayResults;
+      // Only full-length plays make a local record; practice never does.
+      if (!result.practice)
+        result.record = R.recordBest(
+          R.bestKey({
+            songId: data.song.id,
+            chartId: data.chart.id,
+            chart: model.chart,
+            mode: config.mode,
+            custom: config.custom,
+          }),
+          result,
+        );
+      const pct = (v) => (v * 100 === 100 ? '100.00' : (v * 100).toFixed(2)) + '%',
+        recordLine = result.practice
+          ? `<p class="play-record practice">局部练习 ${fmt(result.start)}～${fmt(result.end)} · 不计入本地纪录</p>`
+          : result.record.isNew
+            ? `<p class="play-record new">${result.record.previous ? '新纪录！上次最高 ' + pct(result.record.previous.completion) : '首次记录'} · ${R.MODE_NAMES[config.mode]}</p>`
+            : `<p class="play-record">本地最高 ${pct(result.record.best.completion)} · ${result.record.best.score.toLocaleString()} 分 · ${R.MODE_NAMES[config.mode]}</p>`;
       state = 'finished';
       screen.dataset.state = state;
       draw(frozen);
@@ -940,7 +1426,7 @@
       $('playCover').hidden = false;
       $('playCover').setAttribute('aria-label', '试玩结束');
       $('playCover').innerHTML =
-        `<div class="play-card"><div class="eyebrow">${result.practice ? 'PRACTICE COMPLETE' : 'PLAYTEST COMPLETE'}</div><h2>试玩完成</h2><div id="playRank" class="play-rank ${award.glow ? 'glow' : ''}" style="--rank-color:${award.color}">${award.rank}</div>${award.clear ? `<div id="playClearBanner" class="play-clear-banner" role="status">${award.clearName}</div>` : ''}<strong class="play-finish-score">${result.completion * 100 === 100 ? '100.00' : (result.completion * 100).toFixed(2)}%</strong><p>${result.score.toLocaleString()} / ${result.maxScore.toLocaleString()} 分 · 最大 Combo ${result.maxCombo.toLocaleString()}</p><div class="modal-actions"><button id="playOpenResult" data-play-action class="primary">打开成绩图</button><button id="playRetry" data-play-action>再玩一次</button><button id="playQuit" data-play-action>返回编辑器</button></div></div>`;
+        `<div class="play-card"><div class="eyebrow">${result.practice ? 'PRACTICE COMPLETE' : 'PLAYTEST COMPLETE'}</div><h2>${result.practice ? '局部练习完成' : '全时长游玩完成'}</h2><div id="playRank" class="play-rank ${award.glow ? 'glow' : ''}" style="--rank-color:${award.color}">${award.rank}</div>${award.clear ? `<div id="playClearBanner" class="play-clear-banner" role="status">${award.clearName}</div>` : ''}<strong class="play-finish-score">${result.completion * 100 === 100 ? '100.00' : (result.completion * 100).toFixed(2)}%</strong><p>${result.score.toLocaleString()} / ${result.maxScore.toLocaleString()} 分 · 最大 Combo ${result.maxCombo.toLocaleString()}</p>${recordLine}<div class="modal-actions"><button id="playOpenResult" data-play-action class="primary">打开成绩图</button><button id="playRetry" data-play-action>再玩一次</button><button id="playQuit" data-play-action>返回编辑器</button></div></div>`;
       $('playOpenResult').onclick = () => showResult(result);
       $('playRetry').onclick = retry;
       $('playQuit').onclick = close;
@@ -1041,6 +1527,7 @@
           { hitFx: config.hitFx, frame: judgeFrames[r.grade]?.[0] },
         );
       root.DCPreview.drawCombo(c, skin, layout, engine.combo, { auto: true });
+      root.DCPlayStatus.draw(c, layout, config, engine.pressed);
       if (lastJudge && audioTime - lastJudge.at < 0.3) $('playLiveJudge').classList.remove('fade');
       else $('playLiveJudge').classList.add('fade');
 
@@ -1073,7 +1560,7 @@
         $('playChartCanvas').focus();
       };
       const image = $('playResultImage');
-      drawResultImage(image, data, result);
+      drawResultImage(image, data, result, background);
       $('playQuit').onclick = $('playReturn').onclick = close;
       $('playRetry').onclick = retry;
       $('playDownloadResult').onclick = () =>
@@ -1139,9 +1626,10 @@
         if (!acceptsInput() || e.target.closest('[data-play-action]') || e.button > 0) return;
         e.preventDefault();
         screen.setPointerCapture?.(e.pointerId);
-        const p = point(e);
-        pointers.set(e.pointerId, p);
-        inputs.move('pointer:' + e.pointerId, P.hitPad(p.x, p.y, padList), context.currentTime >= resumeAt);
+        const p = point(e),
+          lane = P.hitPad(p.x, p.y, padList);
+        pointers.set(e.pointerId, { ...p, origin: lane === null ? null : 'tap' });
+        inputs.move('pointer:' + e.pointerId, lane, context.currentTime >= resumeAt);
         updatePressed();
       },
       sig,
@@ -1155,17 +1643,21 @@
           const old = pointers.get(e.pointerId),
             p = point(sample);
           const owner = 'pointer:' + e.pointerId;
+          let origin = old.origin;
           for (const event of P.traceInput(
             old.x,
             old.y,
             p.x,
             p.y,
-            inputs.owners.get(owner),
+            inputs.owners.get(owner) ?? null,
             padList,
             slideList,
-          ))
+            old.origin || 'tap',
+          )) {
             inputs.move(owner, event.lane, context.currentTime >= resumeAt);
-          pointers.set(e.pointerId, p);
+            origin = event.origin;
+          }
+          pointers.set(e.pointerId, { ...p, origin });
         }
         updatePressed();
       },
@@ -1355,93 +1847,273 @@
       }
     })();
   }
-  function drawResultImage(canvas, data, result) {
-    canvas.width = 1000;
-    canvas.height = 1080;
+  /*
+   * The result picture (6.7.0). Full-length plays and practice look different on purpose: a violet badge
+   * and the local record for the one, a teal badge and the practised range on the song for the other.
+   */
+  function drawResultImage(canvas, data, result, cover = null) {
+    const W = 1000,
+      H = 1180;
+    canvas.width = W;
+    canvas.height = H;
     const c = canvas.getContext('2d'),
-      g = c.createLinearGradient(0, 0, 1000, 1080);
-    g.addColorStop(0, '#241b3c');
-    g.addColorStop(1, '#080a15');
+      practice = !!result.practice,
+      tone = practice ? '#46d6c3' : '#b48cff',
+      chart = data.model.chart,
+      level = C.LEVELS[chart.tier] || C.LEVELS[0],
+      award = root.DCPlayResults.assessment(result),
+      R = root.DCPlayResults,
+      pct = (v) => (v * 100 === 100 ? '100.00' : (v * 100).toFixed(2)) + '%',
+      round = (x, y, w, h, r) => {
+        c.beginPath();
+        c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h);
+      },
+      card = (x, y, w, h) => {
+        round(x, y, w, h, 22);
+        c.fillStyle = 'rgba(255,255,255,0.065)';
+        c.fill();
+        c.strokeStyle = 'rgba(255,255,255,0.12)';
+        c.lineWidth = 1.5;
+        c.stroke();
+      },
+      text = (value, x, y, font, color, align = 'left', max) => {
+        c.font = font;
+        c.fillStyle = color;
+        c.textAlign = align;
+        c.fillText(String(value), x, y, max);
+        c.textAlign = 'left';
+      };
+    // Background: the cover, darkened, under a gradient in the mode's colour.
+    c.fillStyle = '#080a14';
+    c.fillRect(0, 0, W, H);
+    if (cover?.width) {
+      const scale = Math.max(W / cover.width, H / cover.height);
+      c.save();
+      c.globalAlpha = 0.32;
+      c.filter = 'blur(18px)';
+      c.drawImage(
+        cover,
+        (W - cover.width * scale) / 2,
+        (H - cover.height * scale) / 2,
+        cover.width * scale,
+        cover.height * scale,
+      );
+      c.restore();
+    }
+    const g = c.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, practice ? 'rgba(16,58,62,0.82)' : 'rgba(46,28,86,0.82)');
+    g.addColorStop(1, 'rgba(6,7,16,0.94)');
     c.fillStyle = g;
-    c.fillRect(0, 0, 1000, 1080);
-    c.fillStyle = '#bca0f2';
-    c.font = '600 21px system-ui';
-    c.fillText('DANCECUBE STUDIO  /  PLAYTEST LAB', 65, 75);
-    c.fillStyle = '#fff';
-    c.font = '700 40px system-ui';
-    c.fillText(data.song.title, 65, 151, 870);
-    c.fillStyle = '#c4b8d7';
-    c.font = '24px system-ui';
-    c.fillText(
-      C.LEVELS[data.model.chart.tier].name + ' ' + data.model.chart.level + ' · ' + data.model.chart.name,
-      65,
-      198,
-      870,
-    );
-    c.fillText(
-      `${result.practice ? '局部练习' : '全时长游玩'}  ${fmt(result.start)} — ${fmt(result.end)}`,
-      65,
-      244,
-    );
-    c.fillStyle = '#edd6ff';
-    c.font = '750 103px system-ui';
-    c.fillText((result.completion * 100).toFixed(2) + '%', 65, 387);
-    const award = root.DCPlayResults.assessment(result);
+    c.fillRect(0, 0, W, H);
+    c.fillStyle = tone;
+    c.fillRect(0, 0, W, 8);
+    // Header: brand, mode badge, cover, title, difficulty.
+    text('DANCECUBE STUDIO · PLAYTEST', 60, 62, '600 20px system-ui', 'rgba(255,255,255,0.6)');
+    const badge = practice ? `局部练习  ${fmt(result.start)} — ${fmt(result.end)}` : '全时长游玩';
+    c.font = '700 22px system-ui';
+    const bw = c.measureText(badge).width + 36;
+    round(W - 60 - bw, 36, bw, 38, 19);
+    c.fillStyle = tone;
+    c.fill();
+    text(badge, W - 60 - bw / 2, 63, '700 22px system-ui', '#0b0c18', 'center');
+    const art = 150;
+    round(60, 100, art, art, 18);
     c.save();
-    c.textAlign = 'center';
-    c.fillStyle = award.color;
-    c.shadowColor = award.color;
-    c.shadowBlur = award.glow ? 25 : 0;
-    c.font = '800 78px system-ui';
-    c.fillText(award.rank, 810, 372);
-    c.shadowBlur = 0;
-    if (award.clear) {
-      c.font = '700 28px system-ui';
-      c.fillText(award.clear, 810, 420);
+    c.clip();
+    if (cover?.width) {
+      const scale = Math.max(art / cover.width, art / cover.height);
+      c.drawImage(
+        cover,
+        60 + (art - cover.width * scale) / 2,
+        100 + (art - cover.height * scale) / 2,
+        cover.width * scale,
+        cover.height * scale,
+      );
+    } else {
+      c.fillStyle = 'rgba(255,255,255,0.08)';
+      c.fillRect(60, 100, art, art);
+      text('DC', 60 + art / 2, 100 + art / 2 + 14, '800 40px system-ui', 'rgba(255,255,255,0.4)', 'center');
     }
     c.restore();
-    c.fillStyle = '#fff';
-    c.font = '650 37px system-ui';
-    c.fillText(result.score.toLocaleString() + ' / ' + result.maxScore.toLocaleString(), 65, 455);
-    c.fillStyle = '#c4b8d7';
-    c.font = '23px system-ui';
-    c.fillText(
-      `总物量 ${result.total.toLocaleString()}   最大 Combo ${result.maxCombo.toLocaleString()}`,
-      65,
-      505,
+    text(data.song.title, 240, 150, '750 42px system-ui', '#fff', 'left', W - 300);
+    if (data.song.artist)
+      text(data.song.artist, 240, 192, '24px system-ui', 'rgba(255,255,255,0.7)', 'left', W - 300);
+    const chip = `${level.name} ${chart.level}`;
+    c.font = '700 22px system-ui';
+    const cw = c.measureText(chip).width + 30;
+    round(240, 212, cw, 36, 10);
+    c.fillStyle = level.color;
+    c.fill();
+    text(chip, 240 + cw / 2, 238, '700 22px system-ui', '#fff', 'center');
+    text(
+      chart.name || '',
+      240 + cw + 14,
+      238,
+      '22px system-ui',
+      'rgba(255,255,255,0.75)',
+      'left',
+      W - 320 - cw,
     );
-    let y = 582;
-    for (const grade of ['perfect', 'great', 'good', 'miss']) {
-      c.fillStyle = colors[grade];
-      c.font = '650 29px system-ui';
-      c.fillText(labels[grade], 65, y);
-      c.fillStyle = '#eee9f4';
-      c.textAlign = 'right';
-      c.font = '26px system-ui';
-      c.fillText(`${result.stats[grade].notes} 个音符  /  ${result.stats[grade].units} 物量`, 930, y);
-      c.textAlign = 'left';
-      y += 57;
+    // Completion and rank.
+    card(60, 282, W - 120, 210);
+    text('完成度', 96, 330, '600 22px system-ui', 'rgba(255,255,255,0.65)');
+    text(pct(result.completion), 92, 440, '800 108px system-ui', '#fff');
+    text(
+      `${result.score.toLocaleString()} / ${result.maxScore.toLocaleString()} 分`,
+      96,
+      476,
+      '500 24px system-ui',
+      'rgba(255,255,255,0.75)',
+    );
+    c.save();
+    c.beginPath();
+    c.arc(W - 170, 387, 78, 0, Math.PI * 2);
+    c.strokeStyle = award.color;
+    c.lineWidth = 6;
+    c.shadowColor = award.color;
+    c.shadowBlur = award.glow ? 26 : 0;
+    c.stroke();
+    c.restore();
+    text(award.rank, W - 170, 412, '850 72px system-ui', award.color, 'center');
+    if (award.clear) text(award.clear, W - 170, 492, '800 24px system-ui', award.color, 'center');
+    // Judgements: one stacked bar, then the four counts.
+    card(60, 516, W - 120, 250);
+    text('判定分布', 96, 562, '600 22px system-ui', 'rgba(255,255,255,0.65)');
+    text(
+      `总物量 ${result.total.toLocaleString()} · 最大 Combo ${result.maxCombo.toLocaleString()}`,
+      W - 96,
+      562,
+      '22px system-ui',
+      'rgba(255,255,255,0.65)',
+      'right',
+    );
+    const grades = ['perfect', 'great', 'good', 'miss'],
+      units = grades.map((k) => result.stats[k].units),
+      all = units.reduce((a, b) => a + b, 0) || 1,
+      barX = 96,
+      barW = W - 192;
+    let x = barX;
+    round(barX, 584, barW, 26, 13);
+    c.save();
+    c.clip();
+    c.fillStyle = 'rgba(255,255,255,0.08)';
+    c.fillRect(barX, 584, barW, 26);
+    grades.forEach((k, i) => {
+      const width = (units[i] / all) * barW;
+      c.fillStyle = colors[k];
+      c.fillRect(x, 584, width, 26);
+      x += width;
+    });
+    c.restore();
+    grades.forEach((k, i) => {
+      const cx = 96 + i * ((W - 192) / 4);
+      text(labels[k], cx, 662, '700 26px system-ui', colors[k]);
+      text(result.stats[k].notes.toLocaleString(), cx, 712, '750 40px system-ui', '#fff');
+      text(
+        `${result.stats[k].units.toLocaleString()} 物量`,
+        cx,
+        744,
+        '20px system-ui',
+        'rgba(255,255,255,0.6)',
+      );
+    });
+    // Local record for full plays, the practised range for practice.
+    card(60, 790, W - 120, 170);
+    if (practice) {
+      const total = data.buffer?.duration || result.end || 1,
+        a = 96 + (Math.max(0, result.start) / total) * barW,
+        b = 96 + (Math.min(total, result.end) / total) * barW;
+      text('练习区间', 96, 836, '600 22px system-ui', 'rgba(255,255,255,0.65)');
+      text(
+        `${fmt(result.end - result.start)} / 全曲 ${fmt(total)}`,
+        W - 96,
+        836,
+        '22px system-ui',
+        'rgba(255,255,255,0.65)',
+        'right',
+      );
+      round(96, 862, barW, 18, 9);
+      c.fillStyle = 'rgba(255,255,255,0.1)';
+      c.fill();
+      round(a, 858, Math.max(6, b - a), 26, 8);
+      c.fillStyle = tone;
+      c.fill();
+      const label = `${fmt(result.start)} — ${fmt(result.end)}`;
+      c.font = '600 20px system-ui';
+      const lw = c.measureText(label).width,
+        lx = Math.max(96 + lw / 2, Math.min(96 + barW - lw / 2, (a + b) / 2));
+      text(label, lx, 918, '600 20px system-ui', tone, 'center');
+      text('局部练习不计入本地纪录', 96, 946, '20px system-ui', 'rgba(255,255,255,0.55)');
+    } else {
+      const r = result.record,
+        mode = R.MODE_NAMES[data.config.mode] || data.config.mode;
+      text(`本地最高纪录 · ${mode}`, 96, 836, '600 22px system-ui', 'rgba(255,255,255,0.65)');
+      if (r?.isNew) {
+        text(r.previous ? 'NEW RECORD' : 'FIRST RECORD', 96, 900, '850 46px system-ui', tone);
+        if (r.previous) {
+          const gain = (result.completion - r.previous.completion) * 100;
+          text(
+            `上次 ${pct(r.previous.completion)}  →  +${gain.toFixed(2)}%`,
+            96,
+            940,
+            '24px system-ui',
+            'rgba(255,255,255,0.75)',
+          );
+        } else
+          text('这张谱面在此模式下的第一条本地纪录', 96, 940, '22px system-ui', 'rgba(255,255,255,0.65)');
+      } else if (r?.best) {
+        text(pct(r.best.completion), 96, 900, '800 46px system-ui', '#fff');
+        text(
+          `${r.best.score.toLocaleString()} 分 · ${r.best.rank} · ${new Date(r.best.at).toLocaleDateString('zh-CN')}`,
+          96,
+          940,
+          '22px system-ui',
+          'rgba(255,255,255,0.65)',
+        );
+        const gap = (r.best.completion - result.completion) * 100;
+        text(
+          `距纪录 −${gap.toFixed(2)}%`,
+          W - 96,
+          900,
+          '700 28px system-ui',
+          'rgba(255,255,255,0.8)',
+          'right',
+        );
+      }
     }
-    c.fillStyle = '#c4b8d7';
-    c.font = '21px system-ui';
-    c.fillText(
-      `Perfect 单点内档 ${result.perfectTiers[0]} / 外档 ${result.perfectTiers[1]}（均 100 分 / 物量）`,
-      65,
-      846,
+    // Footer: how this was judged.
+    text(
+      `Perfect 内档 ${result.perfectTiers[0]} / 外档 ${result.perfectTiers[1]} · 判定边界 ±${result.bounds.join(' / ')} ms`,
+      60,
+      1010,
+      '20px system-ui',
+      'rgba(255,255,255,0.6)',
     );
-    c.fillText(
-      `判定边界 ±${result.bounds.join(' / ')} ms · 输入校准 ${data.config.offset} ms / 音画 ${data.config.visualOffset || 0} ms`,
-      65,
-      889,
+    text(
+      `输入校准 ${data.config.offset} ms · 音画 ${data.config.visualOffset || 0} ms · 长条按住时长 + 一次性 200 ms 补偿 · 满分 = 物量 × 100`,
+      60,
+      1044,
+      '20px system-ui',
+      'rgba(255,255,255,0.6)',
+      'left',
+      W - 120,
     );
-    c.fillText('长条有效累计时长 + 一次性 200ms 补偿；满分 = 物量 × 100', 65, 930);
-    c.font = '19px system-ui';
-    c.fillStyle = '#8e839f';
-    c.fillText('本机实验室成绩 · 非官方成绩 · ' + new Date().toLocaleString('zh-CN'), 65, 1010);
+    c.fillStyle = 'rgba(255,255,255,0.1)';
+    c.fillRect(60, 1080, W - 120, 1);
+    text('本机实验室成绩 · 非官方成绩', 60, 1124, '20px system-ui', 'rgba(255,255,255,0.5)');
+    text(
+      new Date().toLocaleString('zh-CN'),
+      W - 60,
+      1124,
+      '20px system-ui',
+      'rgba(255,255,255,0.5)',
+      'right',
+    );
     return canvas;
   }
   root.DCPlayLab = {
     open,
+    startKeyTest,
     active: () => !!active || !!$('playCalibration'),
     drawResultImage,
     keyToken,

@@ -58,7 +58,7 @@ DCAccount.init({
   download,
   saveImage: (blob, name) => download(blob, name, blob.type, { gallery: true }),
   onLoaded: () => showPhonePage('library'),
-  loadPackage: (blob, name) => handleImports([new File([blob], name, { type: 'application/zip' })]),
+  loadPackage: (blob, name, meta) => loadShopPackage(blob, name, meta),
 });
 /* REC Lab imports a new difficulty atomically; never edits the source charts. */
 function recReviewHooks() {
@@ -203,7 +203,18 @@ $('playLabBtn').onclick = () => {
     volume: () => settings().volume,
     currentSong: () => session.activeSongId,
     currentChart: () => session.activeChartId,
-    songs: () => session.songs.map((s) => ({ id: s.id, title: s.song.title, charts: s.charts })),
+    songs: () =>
+      libraryTree()
+        .flatMap((t) => t.songs)
+        .map((s) => ({
+          id: s.id,
+          title: s.song.title,
+          artist: s.song.artist,
+          groupId: s.groupId || '',
+          cover: songCoverURL(s),
+          charts: s.charts,
+        })),
+    groups: () => libraryGroups().map((g) => ({ id: g.id, name: g.name })),
     media: (id, ch) => {
       const item = session.songs.find((s) => s.id === id);
       if (!item) return null;

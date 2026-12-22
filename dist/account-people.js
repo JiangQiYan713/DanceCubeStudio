@@ -125,7 +125,7 @@
       hasMore = false,
       controller = null,
       busy = false;
-    body().innerHTML = `<div class="account-list-heading"><h4>玩家 / 战队搜索</h4><span class="tiny-tag">公开资料 · 只读</span></div><form id="peopleForm" class="people-form"><label class="field">对象<select id="peopleType"><option value="player">玩家</option><option value="team">战队</option><option value="all">玩家和战队</option></select></label><label class="field">搜索方式<select id="peopleMode"><option value="keyword">昵称关键字</option><option value="id">精确 ID</option></select></label><label class="field people-query">关键字 / ID<input id="peopleQuery" type="search" maxlength="80" placeholder="输入昵称的一部分，如 小雾；数字也可作关键字" autocomplete="off" required></label><button id="peopleSubmit" type="submit" class="primary">搜索</button></form><p class="field-hint">输入昵称的一部分后按回车或搜索，按关键字查询官方索引；支持中文、外文、空格及数字昵称。精确 ID 请切换搜索方式。结果和匹配规则由官方服务提供。</p><div id="peopleResults" class="people-results" aria-live="polite"></div><div class="people-pagination"><button id="peoplePrev" disabled>← 上页</button><span id="peoplePage">等待搜索</span><button id="peopleNext" disabled>下页 →</button></div><div id="peopleProfile"></div>`;
+    body().innerHTML = `<div class="account-list-heading"><h4>玩家 / 战队搜索</h4><span class="tiny-tag">公开资料 · 只读</span></div><form id="peopleForm" class="people-form"><label class="field">对象<select id="peopleType"><option value="player">玩家</option><option value="team">战队</option><option value="all">玩家和战队</option></select></label><label class="field">搜索方式<select id="peopleMode"><option value="id">精确 ID</option><option value="keyword">昵称关键字</option></select></label><label class="field people-query">关键字 / ID<input id="peopleQuery" type="search" maxlength="80" placeholder="输入完整的正整数 ID" autocomplete="off" required></label><button id="peopleSubmit" type="submit" class="primary">搜索</button></form><p class="field-hint">输入玩家或战队的数字 ID 后按回车或搜索。官方目前只支持按 ID 搜索（昵称关键字会返回“暂只支持搜索玩家ID”），评论区的 ID 可以直接点开。结果由官方服务提供。</p><div id="peopleResults" class="people-results" aria-live="polite"></div><div class="people-pagination"><button id="peoplePrev" disabled>← 上页</button><span id="peoplePage">等待搜索</span><button id="peopleNext" disabled>下页 →</button></div><div id="peopleProfile"></div>`;
     const current = (n) => isCurrent() && n === run && !!$('peopleResults'),
       profileCurrent = (n) => isCurrent() && n === profileRun && !!$('peopleProfile');
     function statsHTML(values) {
@@ -382,6 +382,14 @@
     $('peopleNext').onclick = () => {
       if (!busy && hasMore) search(false, page + 1);
     };
+    // Opened from a comment: look the player up by number at once.
+    if (h.start?.id > 0) {
+      $('peopleType').value = h.start.type === 'team' ? 'team' : 'player';
+      $('peopleMode').value = 'id';
+      $('peopleQuery').value = String(h.start.id);
+      $('peopleQuery').placeholder = '输入完整的正整数 ID';
+      await search(true);
+    }
   }
   root.DCAccountPeople = { render, searchPlan, searchPage, privateProfile, publicValues };
 })(typeof window === 'undefined' ? globalThis : window);

@@ -5,10 +5,16 @@ const libraryGroups = () => session.library.groups;
 const groupName = (id) => libraryGroups().find((g) => g.id === id)?.name || '';
 /** The song list as it is shown: groups first, then the songs without one. Each: { group, songs }. */
 function libraryTree() {
-  const byName = session.library.sort === 'name',
-    songs = byName
-      ? [...session.songs].sort((a, b) => pinyin.compare(a.song.title, b.song.title))
-      : session.songs,
+  const sort = session.library.sort,
+    byName = sort === 'name' || sort === 'artist',
+    title = (a, b) => pinyin.compare(a.song.title, b.song.title),
+    artist = (a, b) => pinyin.compare(a.song.artist || '', b.song.artist || ''),
+    songs =
+      sort === 'name'
+        ? [...session.songs].sort((a, b) => title(a, b) || artist(a, b))
+        : sort === 'artist'
+          ? [...session.songs].sort((a, b) => artist(a, b) || title(a, b))
+          : session.songs,
     groups = byName ? [...libraryGroups()].sort((a, b) => pinyin.compare(a.name, b.name)) : libraryGroups();
   return [
     ...groups.map((group) => ({ group, songs: songs.filter((s) => s.groupId === group.id) })),
@@ -62,11 +68,17 @@ function groupFor(name) {
   }
   return group.id;
 }
+const LIBRARY_SORTS = [
+  ['added', '按添加顺序'],
+  ['name', '按歌曲名 · 艺术家'],
+  ['artist', '按艺术家 · 歌曲名'],
+];
 $('librarySortBtn').onclick = () => {
-  session.library.sort = session.library.sort === 'name' ? 'added' : 'name';
+  const at = LIBRARY_SORTS.findIndex(([id]) => id === session.library.sort);
+  session.library.sort = LIBRARY_SORTS[(at + 1) % LIBRARY_SORTS.length][0];
   redrawLibrary();
   save();
-  toast(session.library.sort === 'name' ? '歌曲按首字母排序' : '歌曲按添加顺序排序');
+  toast('歌曲' + LIBRARY_SORTS.find(([id]) => id === session.library.sort)[1] + '排序');
 };
 $('libraryFoldBtn').onclick = () => {
   if (!libraryGroups().length) {
@@ -83,7 +95,7 @@ function libraryManager(ticked = new Set()) {
   DCProject.sync(session);
   openModal(
     header('整理歌曲') +
-      `<div class="modal-content library-manager"><div class="manager-bar"><input id="managerSearch" placeholder="搜索曲名 / 艺术家" aria-label="搜索歌曲"><select id="managerSort" aria-label="排序"><option value="added">按添加顺序</option><option value="name">按首字母</option></select><button id="managerOpen">全部展开</button><button id="managerClose">全部收起</button></div><form id="managerNew" class="manager-bar"><input id="managerGroupName" maxlength="40" placeholder="新分组名称" aria-label="新分组名称"><button type="submit">＋ 新建分组</button></form><div id="managerList" class="manager-list"></div><div class="manager-actions"><label class="check-line"><input id="managerAll" type="checkbox"> <span id="managerCount"></span></label><label class="manager-move">移到<select id="managerTarget"></select></label><button id="managerExport">批量导出</button><label class="button-link">批量导入<input id="managerImport" type="file" accept=".zip,.mcz,.mc,.json,.txt,audio/*" multiple hidden></label></div><p class="field-hint">批量导入的歌曲会放进“移到”所选的分组；从本站导出的多首歌曲包会恢复原来的分组。一首歌只属于一个分组，也可以不分组。</p></div>`,
+      `<div class="modal-content library-manager"><div class="manager-bar"><input id="managerSearch" placeholder="搜索曲名 / 艺术家" aria-label="搜索歌曲"><select id="managerSort" aria-label="排序">${LIBRARY_SORTS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select><button id="managerOpen">全部展开</button><button id="managerClose">全部收起</button></div><form id="managerNew" class="manager-bar"><input id="managerGroupName" maxlength="40" placeholder="新分组名称" aria-label="新分组名称"><button type="submit">＋ 新建分组</button></form><div id="managerList" class="manager-list"></div><div class="manager-actions"><label class="check-line"><input id="managerAll" type="checkbox"> <span id="managerCount"></span></label><label class="manager-move">移到<select id="managerTarget"></select></label><button id="managerExport">批量导出</button><label class="button-link">批量导入<input id="managerImport" type="file" accept=".zip,.mcz,.mc,.json,.txt,audio/*" multiple hidden></label></div><label class="check-line"><input id="managerShopAsk" type="checkbox" ${shopGroupChoice().ask ? 'checked' : ''}>从自制谱商店载入时询问放进哪个分组</label><p class="field-hint">批量导入的歌曲会放进“移到”所选的分组；从本站导出的多首歌曲包会恢复原来的分组。一首歌只属于一个分组，也可以不分组。</p></div>`,
     true,
   );
   $('managerSort').value = session.library.sort;
@@ -174,6 +186,8 @@ function libraryManager(ticked = new Set()) {
       };
   }
   $('managerSearch').oninput = draw;
+  $('managerShopAsk').onchange = () =>
+    saveShopGroupChoice({ ...shopGroupChoice(), ask: $('managerShopAsk').checked });
   $('managerSort').onchange = () => {
     session.library.sort = $('managerSort').value;
     done();
@@ -230,3 +244,91 @@ function libraryManager(ticked = new Set()) {
   };
   draw();
 }
+
+/* 6.7.0: songs from the custom-chart shop go into a group the player picks. The last choice is offered
+   first; "以后不再询问" uses it without asking (turned back on in 整理歌曲). */
+const SHOP_GROUP_KEY = 'dc-shop-group';
+function shopGroupChoice() {
+  try {
+    const value = JSON.parse(localStorage.getItem(SHOP_GROUP_KEY) || '{}');
+    return { name: String(value.name || '').slice(0, 40), ask: value.ask !== false };
+  } catch {
+    return { name: '', ask: true };
+  }
+}
+function saveShopGroupChoice(choice) {
+  try {
+    localStorage.setItem(SHOP_GROUP_KEY, JSON.stringify(choice));
+  } catch {
+    /* Private mode: asked again next time. */
+  }
+}
+/** Resolves to a group name ('' for none), or null when the player cancels. */
+function askShopGroup(meta = {}) {
+  const last = shopGroupChoice();
+  if (!last.ask) return Promise.resolve(last.name);
+  return new Promise((resolve) => {
+    document.getElementById('shopGroupAsk')?.remove();
+    const layer = document.createElement('div'),
+      owner = String(meta.owner || '')
+        .trim()
+        .slice(0, 40),
+      names = libraryGroups().map((g) => g.name),
+      suggestions = [...new Set([owner && '谱师 · ' + owner, '自制谱商店'].filter(Boolean))],
+      options = [...new Set([...names, ...suggestions, ...(last.name ? [last.name] : [])])];
+    layer.id = 'shopGroupAsk';
+    layer.className = 'shop-group-ask';
+    layer.setAttribute('role', 'alertdialog');
+    layer.setAttribute('aria-modal', 'true');
+    layer.setAttribute('aria-labelledby', 'shopGroupTitle');
+    layer.innerHTML = `<form class="shop-group-panel"><h3 id="shopGroupTitle">放进哪个分组？</h3><p class="field-hint">${esc(meta.title || '这首歌')}${owner ? ' · 谱师 ' + esc(owner) : ''}</p><div class="shop-group-list" role="radiogroup"><label class="check-line"><input type="radio" name="shopGroup" value="" ${last.name ? '' : 'checked'}>不分组</label>${options
+      .map(
+        (n) =>
+          `<label class="check-line"><input type="radio" name="shopGroup" value="${esc(n)}" ${n === last.name ? 'checked' : ''}>${esc(n)}${names.includes(n) ? '' : ' <small>（新建）</small>'}${n === last.name ? ' <small>上次</small>' : ''}</label>`,
+      )
+      .join(
+        '',
+      )}<label class="check-line"><input type="radio" name="shopGroup" value="*new">新建分组 <input id="shopGroupNew" maxlength="40" placeholder="分组名称" aria-label="新分组名称"></label></div><label class="check-line"><input id="shopGroupStop" type="checkbox">以后不再询问，直接用这次的选择（可在“整理歌曲”里重新打开）</label><div class="modal-actions"><button type="button" data-shop-cancel>取消</button><button type="submit" class="primary">载入</button></div></form>`;
+    document.body.append(layer);
+    const form = layer.querySelector('form'),
+      done = (value) => {
+        layer.remove();
+        document.removeEventListener('keydown', key, true);
+        resolve(value);
+      },
+      key = (event) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        done(null);
+      };
+    layer.close = () => done(null);
+    document.addEventListener('keydown', key, true);
+    $('shopGroupNew').onfocus = () => (form.querySelector('[value="*new"]').checked = true);
+    layer.querySelector('[data-shop-cancel]').onclick = () => done(null);
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      let name = form.querySelector('[name=shopGroup]:checked')?.value ?? '';
+      if (name === '*new') {
+        name = $('shopGroupNew').value.trim().slice(0, 40);
+        if (!name) {
+          toast('请填写新分组的名称');
+          $('shopGroupNew').focus();
+          return;
+        }
+      }
+      saveShopGroupChoice({ name, ask: !$('shopGroupStop').checked });
+      done(name);
+    };
+    form.querySelector('[name=shopGroup]:checked')?.focus();
+  });
+}
+/** Loads a package from the shop into the chosen group. 0 when nothing was loaded, -1 when cancelled. */
+async function loadShopPackage(blob, name, meta) {
+  const group = await askShopGroup(meta);
+  if (group === null) return -1;
+  const added = await handleImports([new File([blob], name, { type: 'application/zip' })], groupFor(group));
+  if (added && group) toast(`已载入并放进“${group}”`);
+  return added || 0;
+}
+window.DCShopGroups = { ask: askShopGroup, choice: shopGroupChoice, load: loadShopPackage };

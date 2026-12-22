@@ -79,6 +79,9 @@ const $ = (id) => doc.getElementById(id),
     assert.deepEqual([...sorted].sort(), [...own4(added)].sort());
     assert(sorted.indexOf('aurora') < sorted.indexOf('Zenith'));
     assert(sorted.indexOf('爱') < sorted.indexOf('夏夜'), 'ai before xia');
+    // 6.7.0: a third order, by artist, then back to the order of adding.
+    $('librarySortBtn').click();
+    assert.equal(w.DC.state.library.sort, 'artist');
     $('librarySortBtn').click();
     assert.deepEqual(shown(), added, 'back to the order of adding');
 

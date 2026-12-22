@@ -92,7 +92,7 @@
     } else if (v.song && v.charts) sync(v);
     const ids = new Set();
     v.library = {
-      sort: v.library?.sort === 'name' ? 'name' : 'added',
+      sort: ['name', 'artist'].includes(v.library?.sort) ? v.library.sort : 'added',
       groups: (Array.isArray(v.library?.groups) ? v.library.groups : [])
         .filter((g) => g && g.id && !ids.has(String(g.id)) && ids.add(String(g.id)))
         .map((g) => ({

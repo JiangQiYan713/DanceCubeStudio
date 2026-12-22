@@ -1061,3 +1061,209 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Setup in sections; picking a song; the practice range (6.7.0) */
+.play-section {
+  padding: 4px 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+.play-section:last-child {
+  border-bottom: 0;
+}
+.play-section > h4 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.play-section > h4 > b {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent, #1a102b);
+  font-size: 12px;
+}
+.play-pick {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.play-art {
+  width: 112px;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-weight: 800;
+}
+.play-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.play-pick-fields {
+  display: grid;
+  gap: 4px;
+}
+.play-range {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+.play-range-track {
+  position: relative;
+  height: 52px;
+}
+.play-range-track canvas {
+  position: absolute;
+  inset: 3px 0;
+  width: 100%;
+  height: 46px;
+  border-radius: 8px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+}
+.play-range-track input[type='range'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 52px;
+  margin: 0;
+  background: none;
+  pointer-events: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.play-range-track input[type='range']::-webkit-slider-runnable-track {
+  background: none;
+}
+.play-range-track input[type='range']::-webkit-slider-thumb {
+  pointer-events: auto;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 52px;
+  border-radius: 5px;
+  background: var(--accent);
+  border: 2px solid var(--text);
+  cursor: ew-resize;
+}
+.play-range-track input[type='range']::-moz-range-thumb {
+  pointer-events: auto;
+  width: 12px;
+  height: 48px;
+  border-radius: 5px;
+  background: var(--accent);
+  border: 2px solid var(--text);
+  cursor: ew-resize;
+}
+.play-mini {
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.play-mini canvas {
+  width: 100%;
+  aspect-ratio: 1.1;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #05060c;
+}
+.play-mini-side {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.play-mini-side output {
+  font:
+    700 18px ui-monospace,
+    monospace;
+}
+.play-mini-side small {
+  color: var(--muted);
+}
+html[data-device='phone'] .play-pick {
+  grid-template-columns: 84px minmax(0, 1fr);
+}
+html[data-device='phone'] .play-art {
+  width: 84px;
+}
+html[data-device='phone'] .play-mini {
+  grid-template-columns: 1fr;
+}
+
+/* Key test: the playfield without a chart (6.7.0) */
+dialog.key-test {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--bg, #100e15);
+  color: var(--text);
+  touch-action: none;
+  user-select: none;
+}
+dialog.key-test::backdrop {
+  background: #000;
+}
+.key-test canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.key-test-bar {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
+  backdrop-filter: blur(6px);
+}
+.key-test-bar span {
+  flex: 1;
+  min-width: 0;
+}
+.key-test-bar small {
+  color: var(--muted);
+}
+.play-record {
+  margin: 6px 0 0;
+  padding: 6px 12px;
+  border-radius: 99px;
+  background: color-mix(in srgb, #b48cff 18%, transparent);
+  font-size: 13px;
+}
+.play-record.new {
+  background: #b48cff;
+  color: #120c22;
+  font-weight: 700;
+}
+.play-record.practice {
+  background: color-mix(in srgb, #46d6c3 18%, transparent);
+}
+html[data-device='phone'] .play-mini canvas {
+  max-width: 280px;
+  justify-self: center;
+}
+html[data-device='phone'] .key-test-bar small {
+  display: none;
+}

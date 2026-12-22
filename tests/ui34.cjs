@@ -405,6 +405,7 @@ const openPage = () => {
     await until(() => doc.getElementById('peopleForm'), 'public search');
     const beforeVault = w.localStorage.getItem(w.DCAccountStore.KEY),
       rankCount = calls.filter((c) => c.url.pathname.endsWith('/GetMyRankNew')).length;
+    doc.getElementById('peopleMode').value = 'keyword';
     doc.getElementById('peopleQuery').value = 'Club Night 日本語';
     doc
       .getElementById('peopleForm')

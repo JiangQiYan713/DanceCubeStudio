@@ -1764,7 +1764,6 @@ html[data-device='phone'] .score-tools > * {
 .comment p {
   margin: 5px 0 0;
   overflow-wrap: anywhere;
-  white-space: pre-line;
 }
 .comment .comment-reply {
   padding: 7px 10px;
@@ -2418,4 +2417,153 @@ html[data-device='pc'] .power-dialog .account-picker-panel {
   max-height: 70vh;
   object-fit: contain;
   border-radius: 10px;
+}
+
+/* Comments: own rating and comment, formats, emoji (6.7.0) */
+.comment.mine {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border-radius: 10px;
+}
+.comment-user {
+  padding: 0 6px;
+  min-height: 0;
+  font-size: 11px;
+  border-radius: 99px;
+  color: var(--accent);
+  background: transparent;
+}
+.comment-body {
+  overflow-wrap: anywhere;
+}
+.comment-body p:empty::before {
+  content: '\200b';
+}
+.comment-emoji {
+  width: 1.6em;
+  height: 1.6em;
+  vertical-align: -0.45em;
+}
+.comment footer {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.comment-tool {
+  min-height: 0;
+  padding: 2px 9px;
+  font-size: 11px;
+  border-radius: 99px;
+}
+.comment-tool.on {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.comment .comment-reply {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+}
+.comment-blocked {
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--panel2);
+}
+.comment-editor {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--panel2);
+}
+.star-pick,
+.rate-only {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.rate-only {
+  margin: 8px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.star-pick button,
+.star-button {
+  min-height: 0;
+  padding: 0 2px;
+  font-size: 22px;
+  line-height: 1;
+  border: 0;
+  background: none;
+  color: var(--border);
+}
+.star-pick button.lit,
+.star-button.lit,
+.star-button:hover {
+  color: #f5b301;
+}
+.star-pick small {
+  margin-left: 8px;
+  color: var(--muted);
+}
+.comment-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.comment-toolbar button,
+.comment-toolbar select {
+  width: auto;
+  min-height: 30px;
+  min-width: 34px;
+  padding: 2px 8px;
+}
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  gap: 4px;
+  max-height: 180px;
+  overflow: auto;
+}
+.emoji-grid button {
+  padding: 3px;
+  min-height: 0;
+  background: transparent;
+  border-color: transparent;
+}
+.emoji-grid img {
+  width: 30px;
+  height: 30px;
+}
+.comment-input {
+  min-height: 76px;
+  max-height: 260px;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  outline: none;
+  overflow-wrap: anywhere;
+}
+.comment-input:focus {
+  border-color: var(--accent);
+}
+.comment-input:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+}
+.comment-preview-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.comment-preview-line small.over {
+  color: var(--danger, #de3739);
+}
+.comment-actions {
+  display: flex;
+  gap: 6px;
 }

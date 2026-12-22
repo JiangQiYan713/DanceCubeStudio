@@ -53,7 +53,7 @@ function renderLibrary() {
     fakes = (c) => (c.mode === 'show' ? c.showStats.fake : c.notes.filter(C.isFake).length);
   $('songTotal').textContent = session.songs.length;
   $('songLibrary').innerHTML = songTreeView();
-  $('librarySortBtn').textContent = session.library.sort === 'name' ? 'A–Z' : '先后';
+  $('librarySortBtn').textContent = { name: '曲名', artist: '艺术家' }[session.library.sort] || '先后';
   $('chartList').innerHTML = session.charts
     .map(
       (c) =>

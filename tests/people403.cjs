@@ -51,6 +51,9 @@ const $ = (id) => d.getElementById(id);
     status: (s) => messages.push(s),
     isCurrent: () => true,
   });
+  // Since 6.7.0 the page starts with 精确 ID, because the official search accepts only IDs now.
+  assert.equal($('peopleMode').value, 'id');
+  $('peopleMode').value = 'keyword';
   const query = (value) => {
     $('peopleQuery').value = value;
     $('peopleQuery').dispatchEvent(new w.Event('input'));

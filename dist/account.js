@@ -237,6 +237,11 @@
     my.tab = section;
     render();
   }
+  /** A player's public page, by the number shown next to a comment. */
+  function openPlayer(id) {
+    my.peopleStart = { type: 'player', id: Number(id) };
+    go('people');
+  }
   function showScan() {
     if (!requireAccount()) return;
     stopWork();
@@ -320,7 +325,10 @@
         return;
       }
       if (my.tab === 'people') {
+        const start = my.peopleStart;
+        my.peopleStart = null;
         await root.DCAccountPeople.render({
+          start,
           request,
           esc: hooks.esc,
           body: content,
@@ -832,8 +840,12 @@
         root.DCAccountFeedback.render({
           box: $('musicFeedback'),
           musicId: id,
+          info,
+          userId: active()?.user?.id || '',
           request,
           esc: hooks.esc,
+          status,
+          openPlayer,
           isCurrent: () => run === viewRun,
         });
       else $('musicFeedback').innerHTML = '<p class="field-hint">登录后可以查看玩家评分与评论。</p>';
@@ -874,7 +886,15 @@
           );
           if (!active() || run !== viewRun) throw Error('账号或页面已变化，已取消载入');
           const filename = DCProject.fileName(result.song.title) + '-' + DCProject.timestamp() + '.zip';
-          const added = await hooks.loadPackage(result.blob, filename);
+          const added = await hooks.loadPackage(result.blob, filename, {
+            title: result.song.title,
+            owner: info.OwnerName || '',
+            musicId: id,
+          });
+          if (added === -1) {
+            status('已取消载入');
+            return;
+          }
           if (!added) throw Error('没有歌曲成功载入');
           page.hide();
           hooks.onLoaded?.();

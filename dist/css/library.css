@@ -511,3 +511,44 @@
   padding: 2px 3px;
   white-space: nowrap;
 }
+
+/* Which group a song from the shop goes into (6.7.0) */
+.shop-group-ask {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  background: #000a;
+}
+.shop-group-panel {
+  display: grid;
+  gap: 8px;
+  width: min(380px, 90vw);
+  max-height: 86vh;
+  overflow: auto;
+  padding: 20px 18px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 18px 60px #000a;
+}
+.shop-group-panel h3 {
+  margin: 0;
+}
+.shop-group-list {
+  display: grid;
+  gap: 2px;
+  max-height: 40vh;
+  overflow: auto;
+}
+.shop-group-list small {
+  color: var(--muted);
+}
+.shop-group-list input:not([type]) {
+  flex: 1;
+  min-width: 0;
+}
+.shop-group-panel .modal-actions {
+  justify-content: flex-end;
+}
