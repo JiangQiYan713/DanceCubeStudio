@@ -158,7 +158,7 @@ const $ = (id) => d.getElementById(id),
     pref('playfieldOpacity').value = '42';
     assert.deepEqual(
       [...pref('targetFps').options].map((n) => n.value),
-      ['60', '120'],
+      ['0', '60', '120'],
     );
     assert($('customBeatSoundFields').hidden);
     pref('beatSound.type').value = 'custom';

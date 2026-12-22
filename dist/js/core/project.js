@@ -39,7 +39,7 @@
     wheelDirection: 'natural',
     comboPosition: 'center',
     showFps: true,
-    targetFps: 120,
+    targetFps: 0,
     preload: 'off',
     hitFx: 100,
     timelineZoom: 100,

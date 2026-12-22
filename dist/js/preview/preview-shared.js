@@ -208,7 +208,8 @@
       sh = size[1] * l.scale,
       fake = C.isFake(n),
       hold = item.end !== null && !fake,
-      hex = (hold || fake) && prefs.classicShowHolds,
+      // 6.10.0: another cursor has no show form, so its holds keep the round head.
+      hex = (hold || fake) && prefs.classicShowHolds && !prefs.cursorOverride,
       start = l.starts[lane],
       end = noteEnd(l, lane, false, multi, size, {
         hex,
@@ -234,7 +235,7 @@
       skin?.drawHold(c, cfg.tex2 || 'changtiao.png', x, y, tx, ty, sw * 0.82);
       // 6.8.0: the end of a hold shows the same picture as its head (no longer the grey tail cursor).
       if (!(
-        prefs.classicShowHolds &&
+        hex &&
         root.DCPreviewAssets?.draw(
           c,
           root.DCPreviewAssets.name(false, multi),

@@ -82,12 +82,12 @@ const $ = (id) => doc.getElementById(id),
     doc.querySelector('[data-shop-cancel]').click();
     assert.equal(await third, null, 'cancel');
 
-    // Playtest setup: five sections; group, song and difficulty; the cover; the current song chosen.
+    // Playtest setup: seven sections (6.10.0); group, song and difficulty; the cover; the current song chosen.
     $('playLabBtn').click();
     await until(() => $('playStart') && !$('playStart').disabled, 'setup');
     assert.deepEqual(
       [...doc.querySelectorAll('.play-section > h4')].map((h) => h.textContent.replace(/^\d/, '')),
-      ['选择谱面', '游玩范围与计分', '画面、声音与校准', '判定区与热键', '键位状态提示区'],
+      ['选择谱面', '游玩范围与计分', '画面与校准', '声音', '判定区与热键', '键位状态提示区', '键位测试'],
     );
     assert.equal($('playGroup').options[0].textContent, '全部歌曲');
     assert.equal($('playSong').value, w.DC.state.activeSongId);

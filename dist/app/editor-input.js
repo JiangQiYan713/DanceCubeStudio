@@ -422,6 +422,14 @@ function keyboardHandler(e) {
     play();
     return;
   }
+  if (
+    panMode &&
+    ((ctrl && (k === 'z' || k === 'y')) || (!ctrl && ['1', '2', '3', '4', '5'].includes(e.key)))
+  ) {
+    e.preventDefault();
+    toast('浏览模式下不能编辑，请先切到编辑模式');
+    return;
+  }
   if (ctrl && k === 'z') {
     e.preventDefault();
     e.shiftKey ? redo() : undo();
@@ -466,7 +474,7 @@ function keyboardHandler(e) {
   }
   if (e.key.startsWith('Arrow')) {
     e.preventDefault();
-    if (selection.size && mutationAllowed()) {
+    if (selection.size && !panMode && mutationAllowed()) {
       const deltaBeat =
           e.key === 'ArrowUp' ? 1 / settings().snap : e.key === 'ArrowDown' ? -1 / settings().snap : 0,
         deltaColumn = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
@@ -486,11 +494,29 @@ function keyboardHandler(e) {
     seek(minTime(), true);
   }
 }
-$('panModeBtn').onclick = () => {
-  panMode = !panMode;
-  $('panModeBtn').classList.toggle('active', panMode);
-  $('panModeBtn').textContent = panMode ? '✋ 浏览中' : '✋ 拖动浏览';
-};
+/* 6.10.0: the chart opens in 浏览模式, where dragging only moves the view. The tools, undo, redo and the
+   moves of a selection wait for 编辑模式. */
+function setBrowse(on) {
+  panMode = !!on;
+  drag = null;
+  document.documentElement.classList.toggle('browse-mode', panMode);
+  for (const [id, active] of [
+    ['browseModeBtn', panMode],
+    ['editModeBtn', !panMode],
+  ]) {
+    $(id).classList.toggle('active', active);
+    $(id).setAttribute('aria-pressed', String(active));
+  }
+  $$('[data-tool], [data-nudge]').forEach((b) => (b.disabled = panMode));
+  $('undoBtn').disabled = panMode || !history.length;
+  $('redoBtn').disabled = panMode || !future.length;
+  $('hoverPos').textContent = panMode
+    ? '浏览模式 · 拖动浏览，切到编辑模式才能写谱'
+    : '滚轮浏览 · 拖动预览线定位';
+}
+$('browseModeBtn').onclick = () => setBrowse(true);
+$('editModeBtn').onclick = () => setBrowse(false);
+setBrowse(panMode);
 for (const [id, dir] of [
   ['viewPrevBtn', -1],
   ['viewNextBtn', 1],

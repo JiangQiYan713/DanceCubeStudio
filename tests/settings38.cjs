@@ -74,7 +74,7 @@ const safe = S.normalize({
   background: { opacity: 300, zoom: -2 },
   lineStyles: { sub4: { width: -2, opacity: 900, color: 'url(x)', cap: 'evil' } },
 });
-assert.equal(safe.targetFps, 60);
+assert.equal(safe.targetFps, 0);
 assert.equal(safe.preload, 'off');
 assert.equal(safe.previewOffsets.outer, 0);
 assert.equal(safe.background.opacity, 100);

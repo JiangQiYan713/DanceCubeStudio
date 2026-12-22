@@ -38,7 +38,7 @@
     "wheelDirection": "natural",
     "comboPosition": "center",
     "showFps": true,
-    "targetFps": 120,
+    "targetFps": 0,
     "preload": "off",
     "hitFx": 100,
     "timelineZoom": 100,
@@ -218,7 +218,7 @@
     },
     "unitModel": "duration",
     "holdTickFrames": 12,
-    "classicShowHolds": false,
+    "classicShowHolds": true,
     "innerNoteOpacity": 100,
     "innerNoteModel": "opaque-v1",
     "previewOffsets": {
@@ -240,6 +240,8 @@
       "customName": ""
     },
     "playfieldOpacity": 100,
-    "lineStylesRevision": 2
+    "lineStylesRevision": 2,
+    "holdsRevision": 1,
+    "fpsRevision": 1
   }
 }

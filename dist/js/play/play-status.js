@@ -8,11 +8,11 @@
 (function (root) {
   const DEFAULTS = Object.freeze({
     statusShow: true,
-    statusTaper: 0.55, // narrow side ÷ wide side
-    statusSize: 1,
-    statusDistance: 0.38, // from the centre, as a share of the frame radius
-    statusInset: 2, // px between the border and the fill
-    statusOpacity: 85, // fill, %
+    statusTaper: 0.75, // narrow side ÷ wide side
+    statusSize: 1.3,
+    statusDistance: 1.3, // from the centre, as a share of the frame radius
+    statusInset: 3.5, // px between the border and the fill
+    statusOpacity: 68, // fill, %
   });
   const RANGES = {
     statusTaper: [0.1, 1, '梯度（窄边 ÷ 宽边）须为 0.1～1'],

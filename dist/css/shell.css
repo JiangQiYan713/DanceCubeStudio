@@ -945,3 +945,33 @@ dialog #modalBody {
 dialog.settings-modal {
   width: min(1000px, 96vw);
 }
+
+/* 6.10.0: 浏览模式 / 编辑模式 before the tools. */
+.mode-switch {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.mode-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  white-space: nowrap;
+}
+.mode-switch button i {
+  font-style: normal;
+}
+.mode-switch button.active {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--text);
+  font-weight: 650;
+}
+.browse-mode .tool-group button:disabled,
+.browse-mode .history-button:disabled,
+.browse-mode [data-nudge]:disabled {
+  opacity: 0.38;
+}

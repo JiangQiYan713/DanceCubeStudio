@@ -649,7 +649,7 @@
       ],
     ],
     notes: [
-      ['classicShowHolds', '经典谱使用秀谱六边形长条头尾', 'checkbox'],
+      ['classicShowHolds', '经典谱使用秀谱六边形长条头尾（使用其他光标时不适用）', 'checkbox'],
       ['innerApproachRing', '内圈显示收缩提示圆环', 'checkbox'],
       ['innerNoteOpacity', '内圈音符相对不透明度 · %', 'range', 0, 100, 1],
       ['hitFx', '打击特效不透明度 · %', 'range', 0, 100, 1],
@@ -672,6 +672,7 @@
         '预览目标帧率',
         'select',
         [
+          [0, '不限制'],
           [60, '60 FPS'],
           [120, '120 FPS'],
         ],

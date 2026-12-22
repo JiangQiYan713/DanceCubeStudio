@@ -1238,7 +1238,7 @@ dialog.key-test::backdrop {
   background: color-mix(in srgb, var(--panel) 80%, transparent);
   backdrop-filter: blur(6px);
 }
-.key-test-bar span {
+#keyTestState {
   flex: 1;
   min-width: 0;
 }
@@ -1266,4 +1266,152 @@ html[data-device='phone'] .play-mini canvas {
 }
 html[data-device='phone'] .key-test-bar small {
   display: none;
+}
+
+/* 6.10.0: the setup dialog as items on the left and the chosen item on the right; a bar on top on phones.
+   The zone preview stands beside the items that change it. */
+.play-setup {
+  grid-template-columns: 172px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 0 20px;
+  padding: 0 24px;
+  overflow: hidden;
+  height: min(720px, calc(100dvh - 120px));
+}
+.play-setup:is([data-page='pads'], [data-page='status'], [data-page='keytest']) {
+  grid-template-columns: 172px minmax(0, 1fr) minmax(240px, 0.8fr);
+}
+.play-setup:not(:is([data-page='pads'], [data-page='status'], [data-page='keytest'])) .play-setup-aside {
+  display: none;
+}
+.play-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px 12px 0;
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  min-height: 0;
+}
+.play-nav button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: 13px;
+}
+.play-nav button > b {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--panel2);
+  color: var(--muted);
+  font-size: 12px;
+}
+.play-nav button:hover {
+  background: var(--panel2);
+}
+.play-nav button[aria-selected='true'] {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  font-weight: 650;
+}
+.play-nav button[aria-selected='true'] > b {
+  background: var(--accent);
+  color: var(--on-accent, #1a102b);
+}
+.play-setup-main {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: 4px 4px 16px 0;
+}
+.play-setup .play-section {
+  border-bottom: 0;
+}
+.play-setup-aside {
+  align-self: start;
+  margin-top: 12px;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+}
+.play-setup-footer {
+  margin: 0 -24px;
+}
+#playResetLayout {
+  margin-top: 12px;
+}
+#playKeyTest {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+}
+.key-test-stats {
+  display: flex;
+  gap: 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.key-test-stats b {
+  display: inline-block;
+  min-width: 2ch;
+  color: var(--accent);
+}
+@media (max-width: 760px) {
+  .play-setup,
+  .play-setup:is([data-page='pads'], [data-page='status'], [data-page='keytest']) {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0 12px;
+    height: calc(100dvh - 96px);
+  }
+  .play-nav {
+    order: -2;
+    flex-direction: row;
+    flex: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    padding: 6px 0 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .play-nav button {
+    width: auto;
+    flex: none;
+    white-space: nowrap;
+    min-height: 40px;
+  }
+  .play-setup-main {
+    flex: 1;
+    padding-right: 0;
+  }
+  .play-setup-aside {
+    flex: none;
+    order: -1;
+    margin: 8px 0 0;
+    padding: 8px;
+  }
+  .play-setup-aside .eyebrow,
+  .play-setup-aside h4 {
+    display: none;
+  }
+  .play-setup-aside canvas {
+    height: 190px;
+  }
+  .play-setup-footer {
+    margin: 0 -12px;
+  }
 }

@@ -79,7 +79,9 @@ function frame(now) {
     if (position >= totalSeconds()) pause();
     if (now - lastSave > 2000) flushSave();
   }
-  const target = Math.min(settings().targetFps, detectedRefresh || settings().targetFps);
+  // 0: no limit, every frame the browser gives.
+  const cap = settings().targetFps,
+    target = cap ? Math.min(cap, detectedRefresh || cap) : Infinity;
   if (now - lastDraw >= 1000 / target - 0.75) {
     lastDraw = now;
     renderTimes.push(now);
@@ -99,8 +101,10 @@ function frame(now) {
     preparePreview().catch((e) => console.warn('Preview refresh', e));
   if (now - lastFpsUpdate > 500) {
     $('fpsCounter').textContent = playing
-      ? `${measuredFps} FPS / ${settings().targetFps}`
-      : `目标 ${settings().targetFps} FPS · 待播放`;
+      ? `${measuredFps} FPS / ${settings().targetFps || '不限'}`
+      : settings().targetFps
+        ? `目标 ${settings().targetFps} FPS · 待播放`
+        : '不限帧率 · 待播放';
     lastFpsUpdate = now;
   }
   if (now - frameTime > 70) {

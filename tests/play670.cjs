@@ -132,8 +132,8 @@ assert.equal(P.hitPad(centre.x, centre.y, tap), null, 'the centre is outside the
       }
   }
   // Size and distance move the shapes as asked.
-  const far = S.shapes(l, { ...S.DEFAULTS, statusDistance: 1.1 }),
-    big = S.shapes(l, { ...S.DEFAULTS, statusSize: 2 });
+  const far = S.shapes(l, { ...S.DEFAULTS, statusDistance: 1.6 }),
+    big = S.shapes(l, { ...S.DEFAULTS, statusSize: S.DEFAULTS.statusSize * 2 });
   assert(
     Math.hypot(far[0].label[0] - 400, far[0].label[1] - 400) >
       Math.hypot(shapes[0].label[0] - 400, shapes[0].label[1] - 400),
@@ -142,8 +142,8 @@ assert.equal(P.hitPad(centre.x, centre.y, tap), null, 'the centre is outside the
   assert(Math.abs(width(big[0]) / width(shapes[0]) - 2) < 1e-9);
   assert.throws(() => S.validate({ statusTaper: 2 }), /梯度/);
   assert.throws(() => S.validate({ statusOpacity: 101 }), /不透明度/);
-  assert.equal(S.validate({}).statusInset, 2);
-  assert.equal(S.validate({}).statusOpacity, 85);
+  assert.equal(S.validate({}).statusInset, 3.5);
+  assert.equal(S.validate({}).statusOpacity, 68);
   // On draws the fill and a bold number; off draws neither.
   const calls = [],
     ctx = new Proxy(

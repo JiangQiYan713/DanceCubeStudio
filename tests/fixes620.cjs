@@ -82,11 +82,11 @@ const names = [
   assert(!/\de[-+]?\d/i.test(String(txt.text ?? txt)), 'no exponent in TXT: ' + JSON.stringify(txt));
 
   // Defaults: lighter inside the Android app, unchanged elsewhere.
-  assert.equal(P.DEFAULT_SETTINGS.targetFps, 120);
+  assert.equal(P.DEFAULT_SETTINGS.targetFps, 0);
   const app = sandbox(['core', 'settings-core', 'project'], { DC_ANDROID: true }).DCProject.DEFAULT_SETTINGS;
   assert.deepEqual(
     [app.targetFps, app.spectrum, app.background.enabled, app.deviceMode],
-    [60, false, false, 'auto'],
+    [0, false, false, 'auto'],
   );
 
   // Playtest: fakes are Perfect by themselves, whatever the player does, and count for nothing.

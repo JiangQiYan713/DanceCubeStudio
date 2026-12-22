@@ -157,7 +157,7 @@ async function until(test, message) {
     assert(!doc.querySelector('[data-pref=unitModel]'));
     assert.deepEqual(
       [...doc.querySelector('[data-pref=targetFps]').options].map((o) => o.value),
-      ['60', '120'],
+      ['0', '60', '120'],
     );
     $('webSettingsForm').querySelector('button[type=submit]').click();
     await until(() => !$('modal').open, 'settings commit');

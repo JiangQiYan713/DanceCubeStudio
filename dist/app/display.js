@@ -58,8 +58,8 @@ function syncUI() {
   $('noteCount').textContent = ch.notes.filter((n) => !C.isFake(n)).length.toLocaleString();
   $('holdCount').textContent = ch.notes.filter((n) => n.end !== null && !C.isFake(n)).length;
   $('fakeCount').textContent = ch.notes.filter(C.isFake).length;
-  $('undoBtn').disabled = !history.length;
-  $('redoBtn').disabled = !future.length;
+  $('undoBtn').disabled = panMode || !history.length;
+  $('redoBtn').disabled = panMode || !future.length;
   for (const id of [
     'snap',
     'layout',

@@ -221,12 +221,12 @@ async function until(test, message) {
         $(id).dispatchEvent(new w.Event('input'));
       };
     assert($('playSyncSize').checked && $('playSyncDistance').checked);
-    assert(rows('size').every((e) => e.disabled && e.value === '3'));
-    assert(rows('distance').every((e) => e.disabled && e.value === '1'));
+    assert(rows('size').every((e) => e.disabled && e.value === '3.5'));
+    assert(rows('distance').every((e) => e.disabled && e.value === '1.3'));
     assert.equal($('playPadFeedback').value, '0');
     input('playAllSize', '3');
     assert(!$('playStart').disabled, 'tap zones may overlap');
-    input('playSlideSize', '4');
+    input('playSlideSize', '6');
     assert($('playStart').disabled);
     assert($('playError').textContent.includes('滑动判定区重叠'));
     input('playSlideSize', '1.6');
@@ -249,7 +249,7 @@ async function until(test, message) {
     assert($('playStart').disabled);
     $('playResetLayout').click();
     assert(!$('playStart').disabled);
-    assert(rows('distance').every((e) => e.value === '1'));
+    assert(rows('distance').every((e) => e.value === '1.3'));
     input('playPadFeedback', '45');
     assert.equal($('playPadFeedbackValue').textContent, '45%');
     $('playSetup').dispatchEvent(new w.Event('submit', { cancelable: true }));

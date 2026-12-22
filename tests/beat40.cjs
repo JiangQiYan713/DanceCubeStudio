@@ -55,7 +55,9 @@ const audio = {
     holdTickFrames: 28,
     unitGridFrames: 28,
   }).beatSound;
-  assert.equal(S.normalize({ targetFps: 144 }).targetFps, 120);
+  assert.equal(S.normalize({ targetFps: 144 }).targetFps, 0);
+  assert.equal(S.normalize({ targetFps: 120 }).targetFps, 0, 'the old default moves to no limit');
+  assert.equal(S.normalize({ targetFps: 120, fpsRevision: 1 }).targetFps, 120, 'a later choice stays');
   assert.equal(S.normalize({ targetFps: 60 }).targetFps, 60);
   assert.equal(S.normalize({ unitModel: 'grid', holdTickFrames: 28 }).holdTickFrames, 12);
   assert.equal(S.normalize({ unitModel: 'grid' }).unitModel, 'duration');

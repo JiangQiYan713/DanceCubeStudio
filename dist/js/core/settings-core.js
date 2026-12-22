@@ -153,7 +153,9 @@
       customName: '',
     },
     playfieldOpacity: 100,
-    classicShowHolds: false,
+    classicShowHolds: true,
+    holdsRevision: 1,
+    fpsRevision: 1,
     innerNoteOpacity: 100,
     innerNoteModel: 'opaque-v1',
     previewOffsets: { outer: 0, inner: 0, spawn: 0, holdFx: 0 },
@@ -218,8 +220,12 @@
     out.previewOffsets = {};
     for (const key of Object.keys(DEFAULTS.previewOffsets))
       out.previewOffsets[key] = clamp(finite(input.previewOffsets?.[key], 0), -10000, 10000);
-    for (const key of ['classicShowHolds', 'cursorOverride', 'landscape', 'landscapeFlip', 'portraitLock'])
+    for (const key of ['cursorOverride', 'landscape', 'landscapeFlip', 'portraitLock'])
       out[key] = input[key] === true;
+    // 6.10.0: show-style holds are the default. Settings saved before held the old default (off), so they
+    // move to on once; a choice made after that stays.
+    out.classicShowHolds = input.holdsRevision === 1 ? input.classicShowHolds === true : true;
+    out.holdsRevision = 1;
     // 6.8.0: one choice of three. Older settings had two check boxes (横屏显示, 不横屏时固定竖屏).
     out.screenMode = ['landscape', 'portrait', 'free'].includes(input.screenMode)
       ? input.screenMode
@@ -268,7 +274,6 @@
     ])
       out[key] = options.includes(input[key]) ? input[key] : fallback;
     for (const [key, min, max, fallback] of [
-      ['targetFps', 60, 120, 120],
       ['rulerSize', 7, 30, 10],
       ['hitFx', 0, 100, 100],
       ['playfieldOpacity', 0, 100, 100],
@@ -280,7 +285,11 @@
       ['lineRatio', 0.05, 0.95, 0.72],
     ])
       out[key] = clamp(finite(input[key], fallback), min, max);
-    if (![60, 120].includes(out.targetFps)) out.targetFps = 120;
+    // 6.10.0: 0 is "no limit", the default. Settings saved before held the old default (120, or 60 in the
+    // Android app); that moves to no limit once, a choice made after that stays.
+    out.targetFps = [0, 60, 120].includes(input.targetFps) ? input.targetFps : 0;
+    if (input.fpsRevision !== 1 && input.targetFps === (root.DC_ANDROID ? 60 : 120)) out.targetFps = 0;
+    out.fpsRevision = 1;
     if (![1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64].includes(out.snap)) out.snap = 2;
     for (const key of ['showFps', 'mobileShortcuts'])
       out[key] = input[key] === undefined ? key === 'showFps' : input[key] === true;
@@ -351,7 +360,6 @@
     if (!root.DC_ANDROID) return settings;
     return {
       ...settings,
-      targetFps: 60,
       spectrum: false,
       background: { ...settings.background, enabled: false },
     };
