@@ -2,6 +2,20 @@
   "format": 1,
   "releases": [
     {
+      "version": "6.10.0",
+      "date": "2026-12-22T12:04:20.734Z",
+      "ref": "v6.10.0-android",
+      "client": true,
+      "minApp": 61000,
+      "app": {
+        "version": "6.10.0",
+        "code": 61000,
+        "file": "v6.10.0-android/DanceCube-Studio-Android-6.10.0.apk",
+        "size": 57927,
+        "sha256": "5f8e1423b57e1c873fab57833e961a7ed718ce355e5dd33ecf2455e6e5f7b689"
+      }
+    },
+    {
       "version": "6.8.0",
       "date": "2026-12-22T08:08:09.402Z",
       "ref": "v6.8.0-android",
