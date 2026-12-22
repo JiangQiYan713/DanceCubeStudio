@@ -142,10 +142,10 @@ const $ = (id) => d.getElementById(id),
   try {
     await w.DCWebSettings.init(hooks);
     w.DCWebSettings.open();
-    assert.equal(d.querySelectorAll('.web-setting-group').length, 9);
+    assert.equal(d.querySelectorAll('.web-setting-group').length, 10);
     assert(
       d.querySelectorAll('.web-setting-group:not([hidden])').length === 1 &&
-        d.querySelectorAll('[data-settings-tab]').length === 9,
+        d.querySelectorAll('[data-settings-tab]').length === 10,
       'one category is shown at a time',
     );
     assert(

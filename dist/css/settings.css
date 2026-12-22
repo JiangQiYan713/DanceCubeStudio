@@ -562,3 +562,87 @@
   font-size: 11px;
   font-weight: 700;
 }
+
+/* 设置 › 外观 › 其它: 精神病模式 */
+.silly-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel2);
+}
+.silly-setting span {
+  display: grid;
+  gap: 2px;
+}
+.silly-setting small {
+  color: var(--muted);
+}
+.switch {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+}
+.switch span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.15s;
+}
+.switch[aria-checked='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 35%, var(--panel));
+}
+.switch[aria-checked='true'] span {
+  background: var(--accent);
+  transform: translateX(20px);
+}
+.silly-dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--text);
+}
+.silly-dialog::backdrop {
+  background: #0009;
+}
+.silly-dialog h3 {
+  margin-top: 0;
+}
+.silly-list {
+  margin: 12px 0;
+}
+.silly-list summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.silly-rows {
+  max-height: 280px;
+  overflow: auto;
+  margin-top: 8px;
+}
+.silly-rows table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.silly-rows th,
+.silly-rows td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}

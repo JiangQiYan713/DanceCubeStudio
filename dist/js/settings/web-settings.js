@@ -699,10 +699,11 @@
     ['sound', '节拍音'],
     ['backup', '备份与恢复'],
     ['update', '更新与版本'],
+    ['other', '其它'],
   ];
   // Two levels since 6.6.0: a few groups, each with its pages.
   const GROUPS = [
-    ['appearance', '外观', ['look', 'wallpaper', 'cursor']],
+    ['appearance', '外观', ['look', 'wallpaper', 'cursor', 'other']],
     ['chart', '谱面与试玩', ['editor', 'preview', 'sound']],
     ['system', '设备与数据', ['device', 'backup', 'update']],
   ];
@@ -891,6 +892,7 @@
         ),
       // 6.8.0: filled by update-center.js after the form is in place.
       update: () => '<div id="updateCenter" class="update-center"></div>',
+      other: () => '<div id="sillyMode"></div>',
     };
     hooks.open(
       hooks.header('网页设置') +
@@ -1084,6 +1086,7 @@
     };
     updateDependencies();
     root.DCUpdateCenter?.render($('updateCenter'), { esc: e, toast: hooks.toast });
+    root.DCSillyMode?.renderSetting($('sillyMode'), { esc: e });
     function updateSoundTotal() {
       const type = form.querySelector('[data-pref="beatSound.type"]').value,
         a = type === 'custom' ? Number(form.querySelector('[data-pref="beatSound.delay1Ms"]').value) || 0 : 0,
