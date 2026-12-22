@@ -36,7 +36,9 @@ class GitHubSource {
     static final String AGENT = "DanceCubeStudio-Android";
     private static final int CONNECT_MS = 6000, READ_MS = 20000;
     /** Files outside dist/ keep their repository path behind a slash, so they cannot clash with the site. */
-    private static final String VERSION = "/VERSION", APP = "/android/release.json";
+    private static final String VERSION = "/VERSION", APP = "/android/release.json", HISTORY = "/android/history.json";
+    /** Versions that can be installed again are tagged like v6.7.0-android (or v6.9.0 for code-only ones). */
+    static final Pattern TAG = Pattern.compile("v\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}(?:-android)?");
     private static final Pattern APP_FILE = Pattern.compile("[\\w.-]+/[\\w.-]+\\.apk"), SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final long MAX_APP = 64L << 20;
     private static final Pattern COMMIT = Pattern.compile("[0-9a-f]{40}");
@@ -253,8 +255,15 @@ class GitHubSource {
     }
 
     Listing listing() throws IOException {
-        String ref = resolve();
+        return listing(null);
+    }
+
+    /** The files of the branch, or of one tagged version (rolling back, 6.8.0). */
+    Listing listing(String tag) throws IOException {
+        if (tag != null && !TAG.matcher(tag).matches()) throw new IOException("版本标签无效");
+        String ref = tag == null ? resolve() : tag;
         List<Entry> files = entries(ref);
+        take(files, HISTORY);
         // Nodes cache a branch for hours, each on its own. The version must belong to this very list,
         // or old files could be recorded as the new version.
         Entry version = take(files, VERSION);
@@ -298,6 +307,45 @@ class GitHubSource {
         } finally {
             file.delete();
         }
+    }
+
+    /** What the update page shows: the newest code and app, and every version that can be installed again. */
+    static final class Updates {
+        final String site;
+        final AppRelease app;
+        final JSONArray history;
+
+        Updates(String site, AppRelease app, JSONArray history) {
+            this.site = site;
+            this.app = app;
+            this.history = history;
+        }
+    }
+
+    /** One file list for all three answers; each file is checked against it like any other. */
+    Updates updates() throws IOException {
+        String ref = resolve();
+        List<Entry> files = entries(ref);
+        Entry version = take(files, VERSION), app = take(files, APP), history = take(files, HISTORY);
+        if (version == null) throw new IOException("仓库根目录没有 VERSION");
+        String site = verifiedVersion(ref, version);
+        AppRelease release = null;
+        JSONArray list = new JSONArray();
+        try {
+            if (app != null) release = new AppRelease(new JSONObject(verifiedText(ref, app)));
+            if (history != null) {
+                JSONArray all = new JSONObject(verifiedText(ref, history)).optJSONArray("releases");
+                for (int i = 0; all != null && i < all.length() && list.length() < 60; i++) {
+                    JSONObject item = all.optJSONObject(i);
+                    if (item != null && VersionPolicy.clean(item.optString("version")) != null
+                            && TAG.matcher(item.optString("ref")).matches())
+                        list.put(item);
+                }
+            }
+        } catch (JSONException e) {
+            throw new IOException("更新信息无效");
+        }
+        return new Updates(site, release, list);
     }
 
     /** The published APK, or null when the repository names none. */
@@ -400,7 +448,7 @@ class GitHubSource {
 
     /** Keeps the website only. The installers offered for download are not part of the app. */
     private static void add(List<Entry> files, String path, long size, String algorithm, String hash) {
-        if (("/" + path).equals(VERSION) || ("/" + path).equals(APP))
+        if (("/" + path).equals(VERSION) || ("/" + path).equals(APP) || ("/" + path).equals(HISTORY))
             files.add(new Entry("/" + path, size, algorithm, hash));
         if (path.startsWith("dist/") && !path.startsWith("dist/downloads/") && !path.contains(".."))
             files.add(new Entry(path.substring(5), size, algorithm, hash));

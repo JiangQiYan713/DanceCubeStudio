@@ -128,7 +128,8 @@
     $('accountBtn').classList.toggle('signed-in', !!value && !value.expired);
   }
   async function request(path, { method = 'GET', params, body, auth = true, pending = false, signal } = {}) {
-    if (!/^\/(?:token$|api\/[A-Za-z0-9/_]+$)/.test(path)) throw Error('接口路径无效');
+    // /Music/GetMusicList is the official song list the favourites are picked from (6.8.0).
+    if (!/^\/(?:token$|api\/[A-Za-z0-9/_]+$|Music\/GetMusicList$)/.test(path)) throw Error('接口路径无效');
     const account = active();
     if (auth && !account) {
       throw Error('请先登录舞立方账号');
@@ -823,7 +824,7 @@
       const e = hooks.esc,
         support = A.packageSupport(info),
         supported = support.classic;
-      content().innerHTML = `<button id="musicBack">← 返回${labels[my.tab]}</button><div class="music-detail">${artwork(info)}<div><small>#${id} · ${e(info.OwnerName || '')}</small><h4>${e(A.name(info))}</h4><p>${e(info.GoodsIntro || '暂无简介')}</p><div class="music-levels">${difficultyTags(info)}</div><p>${e(info.BPM)} BPM · 首音符 ${e(info.BeginSeconds)} 秒 · 可读经典谱 ${supported.length} 份</p><p>${e(A.priceText(info))} · ${e(A.durationText(info))}</p></div></div><p class="account-note">${item.__directLoad ? e(A.availability(info) === 'unlisted' ? '已下架 · 按 ID 尝试加载官方文件。' : '上架状态未确认 · 按 ID 尝试加载官方文件。') : ''}${e(support.reason || '经典谱可以转换并编辑；秀谱部分需单独保存。')}</p><div class="button-row"><button id="musicLoad" class="primary" ${!supported.length && !support.show.length ? 'disabled title="' + e(support.reason) + '"' : ''}>加载全部谱面 · ZIP / 编辑预览</button><button id="musicFavorite">加入收藏</button><a class="button-link" target="_blank" rel="noopener noreferrer" href="https://dancewebdemo.shenghuayule.com/dance/#/pages/mall/detail?id=${id}&type=2">在官方页面查看 / 购买 ↗</a></div><details class="resource-troubleshoot"><summary>官方原文件 / 读取失败排查</summary><p>必要的 TXT / SV 失败会停止载入；曲绘或音频失败会保留谱面并报告缺失。可从下列官方地址下载文件后在本地补充；不通过第三方代理绕过跨域或权限。</p><ul>${(
+      content().innerHTML = `<button id="musicBack">← 返回${labels[my.tab]}</button><div class="music-detail">${artwork(info)}<div><small>#${id} · ${e(info.OwnerName || '')}</small><h4>${e(A.name(info))}</h4><p>${e(info.GoodsIntro || '暂无简介')}</p><div class="music-levels">${difficultyTags(info)}</div><p>${e(info.BPM)} BPM · 首音符 ${e(info.BeginSeconds)} 秒 · 可读经典谱 ${supported.length} 份</p><p>${e(A.priceText(info))} · ${e(A.durationText(info))}</p></div></div><p class="account-note">${item.__directLoad ? e(A.availability(info) === 'unlisted' ? '已下架 · 按 ID 尝试加载官方文件。' : '上架状态未确认 · 按 ID 尝试加载官方文件。') : ''}${e(support.reason || '经典谱可以转换并编辑；秀谱部分需单独保存。')}</p><div class="button-row"><button id="musicLoad" class="primary" ${!supported.length && !support.show.length ? 'disabled title="' + e(support.reason) + '"' : ''}>加载全部谱面 · ZIP / 编辑预览</button></div><details class="resource-troubleshoot"><summary>官方原文件 / 读取失败排查</summary><p>必要的 TXT / SV 失败会停止载入；曲绘或音频失败会保留谱面并报告缺失。可从下列官方地址下载文件后在本地补充；不通过第三方代理绕过跨域或权限。</p><ul>${(
         info.ListFile || []
       )
         .map((file) => {
@@ -834,7 +835,7 @@
         })
         .join(
           '',
-        )}</ul></details><p class="field-hint">仅转换接口返回的文件；转换后的原生 ZIP 及媒体保存在本机，不上传你的编辑修改。账号有效期不会改变谱面作者的使用要求。</p><progress id="musicLoadProgress" max="1" value="0" hidden></progress><section id="musicFeedback" class="music-feedback"></section>`;
+        )}</ul></details><section id="musicBuy" class="music-buy"></section><p class="field-hint">仅转换接口返回的文件；转换后的原生 ZIP 及媒体保存在本机，不上传你的编辑修改。账号有效期不会改变谱面作者的使用要求。</p><progress id="musicLoadProgress" max="1" value="0" hidden></progress><section id="musicFeedback" class="music-feedback"></section>`;
       status('');
       if (active())
         root.DCAccountFeedback.render({
@@ -849,6 +850,18 @@
           isCurrent: () => run === viewRun,
         });
       else $('musicFeedback').innerHTML = '<p class="field-hint">登录后可以查看玩家评分与评论。</p>';
+      if (active() && root.DCAccountBuy)
+        root.DCAccountBuy.render({
+          box: $('musicBuy'),
+          musicId: id,
+          name: A.name(info),
+          userId: active()?.user?.id || '',
+          request,
+          esc: hooks.esc,
+          status,
+          isCurrent: () => run === viewRun,
+        });
+      else if (!active()) $('musicBuy').innerHTML = '<p class="field-hint">登录后可以在这里购买。</p>';
       $('musicBack').onclick = render;
       const durationController = (enrichmentController = new AbortController());
       readDuration(info, durationController.signal).then((n) => {
@@ -857,15 +870,6 @@
           status('歌曲时长 ' + A.durationText(info) + ' · 等级来自最新官方详情');
         }
       });
-      $('musicFavorite').onclick = async () => {
-        if (!requireAccount()) return;
-        try {
-          await request('/api/User/AddFavoriteMusic', { method: 'POST', params: { musicId: id } });
-          status('已提交加入收藏');
-        } catch (err) {
-          status(err.message);
-        }
-      };
       $('musicLoad').onclick = async () => {
         if (!requireAccount()) return;
         if (!hooks.canEdit()) return;
@@ -1259,23 +1263,19 @@
       renderOrders(data, 'recordBody');
     }
   }
-  /* The official favourites are official songs: a name and a number, no picture and no chart to load. */
+  /* The official favourites (official songs, bound to the account): see account-favorites.js. */
   function renderFavorites(items) {
-    const e = hooks.esc,
-      rows = items
-        .map((item) => ({ id: A.musicId(item), name: A.name(item) }))
-        .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN-u-co-pinyin'));
-    content().innerHTML = `<div class="account-list-heading"><h4>收藏 <span>${rows.length}</span></h4><button id="listRefresh">刷新</button></div>${rows.length > 8 ? '<input id="favoriteQuery" placeholder="搜索曲名 / ID" aria-label="搜索收藏">' : ''}<ol id="favoriteList" class="favorite-list"></ol><p class="field-hint">这里是在机台或官方应用中收藏的歌曲，官方只提供曲名与编号。</p>`;
-    const draw = () => {
-      const query = ($('favoriteQuery')?.value || '').trim().toLowerCase(),
-        found = rows.filter((r) => (r.name + ' ' + r.id).toLowerCase().includes(query));
-      $('favoriteList').innerHTML =
-        found.map((r) => `<li><b>${e(r.name)}</b><small>#${e(r.id)}</small></li>`).join('') ||
-        `<p class="empty-state">${rows.length ? '没有匹配的歌曲' : '还没有收藏'}</p>`;
-    };
-    if ($('favoriteQuery')) $('favoriteQuery').oninput = draw;
-    $('listRefresh').onclick = render;
-    draw();
+    const run = viewRun,
+      box = document.createElement('div');
+    content().replaceChildren(box);
+    root.DCAccountFavorites.create({
+      box,
+      request,
+      esc: hooks.esc,
+      status,
+      isCurrent: () => run === viewRun && box.isConnected,
+      reload: render,
+    }).show(items);
   }
   function renderOrders(data, target) {
     const rows = A.list(data);

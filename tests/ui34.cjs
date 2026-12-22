@@ -137,6 +137,12 @@ w.fetch = async (input, options = {}) => {
         ? { ...profile, QuanMinLevels: { Current: { MatchName: '天梯', LevelGrade: 4, LevelPoint: 77 } } }
         : profile;
   else if (url.pathname.endsWith('/GetAccountInfo')) value = { Gold: 8, StarCoin: 9 };
+  else if (url.pathname.endsWith('/GetGoodsInfoByMusicId'))
+    value = {
+      GoodsID: 5,
+      GoodsName: '12345',
+      ListPrice: [{ GoodsPriceID: -2, ExpireUnitType: 6, ExpireDuration: 1, ValueGold: 182 }],
+    };
   else if (url.pathname.endsWith('/GetLvRatioHistory')) value = [{ LvRatio: 100 }, { LvRatio: 123 }];
   else if (url.pathname.endsWith('/GetGoodsMusic')) value = { List: rows, RecordCount: rows.length };
   else if (url.pathname.endsWith('/GetGoodsInfo')) {
@@ -189,6 +195,8 @@ for (const name of [
   'online-package',
   'account-records',
   'account-feedback',
+  'account-buy',
+  'account-favorites',
   'account-login',
   'account-scan',
   'account-page',

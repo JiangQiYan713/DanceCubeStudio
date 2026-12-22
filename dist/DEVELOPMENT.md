@@ -31,12 +31,14 @@
 | | hold-effects.js / editor-skin.js | 长条光效缓存；秀谱编辑区沿用预览皮肤 |
 | | beat-sound.js | 14 种本地音效、上传起音分析、Web Audio 定时与取消 |
 | `js/settings/` | web-settings.js | 设置页、独立媒体与配置迁移 |
+| | update-center.js | 更新与版本页：调用安卓 `DCUpdate`（MainActivity.UpdateBridge），版本来自 `android/history.json` |
 | | cursors.js | 本地光标库：裁边、按类别派生、绘制、导入导出与设置页 |
 | `js/show/` | show.js / show-editor.js | 秀谱规范、TXT / ZIP、12 / 18 轨编辑、滑条堆叠与降级备份 |
 | | show-preview.js | 内圈、滑条、外框旋转与经典皮肤的联合渲染 |
 | `js/account/` | account-core.js / account-store.js | 固定官方来源与媒体白名单；本机多账号存储 |
 | | account.js | 账号切换与请求、商店、背包与入库 |
 | | account-page.js / account-login.js / account-scan.js / account-records.js / account-snapshots.js | 账号页框架与账号选择、登录流程、机台扫码、游玩记录 / 最佳成绩 / 订单 / 战队卡片、成绩截图 |
+| | account-buy.js / account-favorites.js | 商店购买（价格表、付款账户、确认）；收藏与官方分类选歌 |
 | | account-feedback.js | 歌曲详情中的评分与评论：过滤显示、格式编辑器、发表 / 点赞 / 删除 / 谱师回复 |
 | | account-profile.js / account-avatar.js / account-resources.js / account-people.js | 资料设置、头像、道具图、玩家只读入口 |
 | | online-package.js | 商店谱面打包成原生压缩包 |
@@ -270,4 +272,8 @@ web-settings.js 直接用 DCSettings.effectiveURL 加载外部背景；删除默
 
 ## 作者
 
-JiangQiYan 使用 OpenAI ChatGPT / GPT 完成 6.1.0 及以前的代码。6.2.0 由 Claude（Anthropic）完成：界面重做、app.js 与样式拆分、自动写谱引擎、试玩改进、安卓下载与更新、测试与文档整理。6.3.0 由 Claude 完成：手机制谱页与两栏歌曲页、账号页、多账号、机台扫码、假用户调试模块。6.4.0 与 6.5.0 由 Claude 完成：安卓应用自更新、测速与写谱引擎 3.0、对线、歌曲分组、本地光标、主题与账号页重做。6.6.0 由 Claude 完成：内置光标、二级设置、最佳成绩筛选与满分、成绩截图、头像更换、镜像测速选点与安装器选择。6.7.0 由 Claude 完成：评分与评论、内置配方模板、商店载入分组、歌曲页层级、试玩设置分区与区间滑条、新触屏判定规则、键位状态提示区、键位测试、成绩图重做与本地纪录。
+JiangQiYan 使用 OpenAI ChatGPT / GPT 完成 6.1.0 及以前的代码。6.2.0 由 Claude（Anthropic）完成：界面重做、app.js 与样式拆分、自动写谱引擎、试玩改进、安卓下载与更新、测试与文档整理。6.3.0 由 Claude 完成：手机制谱页与两栏歌曲页、账号页、多账号、机台扫码、假用户调试模块。6.4.0 与 6.5.0 由 Claude 完成：安卓应用自更新、测速与写谱引擎 3.0、对线、歌曲分组、本地光标、主题与账号页重做。6.6.0 由 Claude 完成：内置光标、二级设置、最佳成绩筛选与满分、成绩截图、头像更换、镜像测速选点与安装器选择。6.8.0 由 Claude 完成：收藏选歌与购买、战力表、屏幕方向三选一、线条默认值、长条尾部与键位测试的单点 / 多押、更新与版本页（安卓 UpdateBridge、android/history.json、按版本回滚）和新的启动更新界面。6.7.0 由 Claude 完成：评分与评论、内置配方模板、商店载入分组、歌曲页层级、试玩设置分区与区间滑条、新触屏判定规则、键位状态提示区、键位测试、成绩图重做与本地纪录。
+
+## 更新与版本（6.8.0）
+
+`android/history.json` 列出可以重新安装的版本：`version`、`date`、`ref`（git 标签）、`client`（客户端是否有变更）、`minApp`（这一版代码需要的最低 versionCode）和 `app`（该版本的安装包）。只有客户端本体（android/）有变更时才发布新 APK：`node tools/android-release.cjs <tag> <apk>` 同时写 release.json 和 history.json，minApp 设为新应用；只改代码的版本用 `node tools/android-release.cjs --code <tag>`，先推送标签，不发 APK，沿用上一版的 app 和 minApp，已安装的应用直接从 GitHub 拉取代码。应用读取同一份文件清单里的 VERSION、release.json 和 history.json，逐个校验哈希；网页按 minApp 决定能否只更新代码。回滚时 `SiteInstaller.update(progress, tag)` 按标签取文件清单，标签必须出现在上次检查的 history 里。

@@ -188,7 +188,7 @@ async function until(test, message) {
     $('noteSpeed').value = '8';
     $('noteSpeed').dispatchEvent(new w.Event('input'));
     $('settingsBtn').click();
-    assert.equal(doc.querySelectorAll('.web-setting-group').length, 8);
+    assert.equal(doc.querySelectorAll('.web-setting-group').length, 9);
     assert(doc.querySelector('[data-pref="hitFx"]'));
     assert.equal(doc.querySelectorAll('[data-line]').length, w.DCSettings.LINES.length);
     doc.querySelector('[data-pref="theme"]').value = 'custom';

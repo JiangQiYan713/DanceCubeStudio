@@ -382,6 +382,40 @@
         ).slice(0, 10),
       }));
   }
+  /* Rows of the power table, newest first. The official list carries LvRatioOld (the value before the
+     change); when it is missing the change is taken from the record before it in time. */
+  function historyRows(value) {
+    const stamp = (x) => String(x.LogTime || x.Date || x.RecordDate || x.AddTime || x.CreateTime || ''),
+      rows = A.list(value)
+        .filter((x) => x && Number.isFinite(Number(x.LvRatio)))
+        .map((x, i) => ({ value: Number(x.LvRatio), old: x.LvRatioOld, time: stamp(x), order: i }))
+        .sort((a, b) =>
+          a.time && b.time && a.time !== b.time ? (a.time < b.time ? -1 : 1) : a.order - b.order,
+        );
+    rows.forEach((row, i) => {
+      const old = row.old === null || row.old === undefined || row.old === '' ? NaN : Number(row.old);
+      row.change = Number.isFinite(old) ? row.value - old : i ? row.value - rows[i - 1].value : null;
+      row.computed = !Number.isFinite(old) && i > 0;
+    });
+    return rows.reverse();
+  }
+  function historyTable(rows) {
+    if (!rows.length) return '';
+    const e = (s) =>
+        String(s).replace(
+          /[&<>"']/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+        ),
+      change = (row) =>
+        row.change === null
+          ? '<td class="power-same">—</td>'
+          : `<td class="${row.change > 0 ? 'power-up' : row.change < 0 ? 'power-down' : 'power-same'}">${row.change > 0 ? '+' : ''}${number(row.change)}${row.computed ? '<sup title="官方未返回变化前的值，按上一条记录计算">*</sup>' : ''}</td>`;
+    return `<div class="power-table-wrap"><table class="power-table"><thead><tr><th>记录时间</th><th>战力值</th><th>变化</th></tr></thead><tbody>${rows
+      .map((row) => `<tr><td>${e(row.time || '—')}</td><td>${number(row.value)}</td>${change(row)}</tr>`)
+      .join(
+        '',
+      )}</tbody></table></div><p class="field-hint">按记录时间从新到旧排列。变化 = 官方返回的本次战力 − 变化前战力${rows.some((r) => r.computed) ? '；带 * 的行官方未返回变化前的值，按上一条记录计算' : ''}。</p>`;
+  }
   function settingValue(info, key) {
     if (typeof key === 'number') {
       const row = (info.ParamValues || []).find((x) => Number(x.ParamType) === key);
@@ -558,7 +592,8 @@
       try {
         const data = cache.power || (await request('/api/User/GetLvRatioHistory', { params: { userId } }));
         cache.power = data;
-        if (layer.isConnected) $('powerHistory').innerHTML = drawHistory(historyPoints(data));
+        if (layer.isConnected)
+          $('powerHistory').innerHTML = drawHistory(historyPoints(data)) + historyTable(historyRows(data));
       } catch (err) {
         if (layer.isConnected) $('powerHistory').textContent = '战力曲线暂未载入：' + err.message;
       }
@@ -671,6 +706,7 @@
     profileGroups,
     badgeIndex,
     historyPoints,
+    historyRows,
     settingValue,
     settingDisplay,
     settingPlan,

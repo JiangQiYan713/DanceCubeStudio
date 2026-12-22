@@ -57,7 +57,9 @@ const m = P.drawClassicNote(ctx, skin, l, item, { time, scrollNow: time, speed: 
 assert(Math.abs(m.head.size - 0.5) < 1e-8, 'same growth incubation as ordinary preview');
 assert.equal(m.tail.visible, true, 'tail remains present as soon as head is present');
 assert.equal(m.tail.size, m.head.size);
-assert(draws.some((d) => d.name === 'tail'));
+// 6.8.0: the end of a hold shows the head picture, not the tail texture.
+assert(!draws.some((d) => d.name === 'tail'));
+assert(draws.filter((d) => d.name === 'blue').length >= 2);
 const expected = P.ordinary(item, time, time, P.motionRate(5), l.starts[0], P.noteEnd(l, 0, false), l.growth);
 assert.equal(JSON.stringify(m), JSON.stringify(expected));
 const tap = { ...item, n: { ...item.n, end: null }, end: null };

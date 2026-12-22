@@ -36,7 +36,7 @@ public class ServerTest {
         server.start();
         try {
             check(request("/", "").contains("<script src=\"/__android.js\"></script>"), "early Android script");
-            check(request("/analysis-worker.js", "").contains("text/javascript"), "worker MIME type");
+            check(request("/js/chart/analysis-worker.js", "").contains("text/javascript"), "worker MIME type");
             check(request("/DEVELOPMENT.md", "").contains("text/markdown"), "document MIME type");
             check(request("/assets/1738076956.ogg", "Range: bytes=0-31\r\n").contains("206 Partial Content\r\n"), "range");
             check(request("/assets/1738076956.ogg", "Range: bytes=-32\r\n").contains("Content-Length: 32\r\n"), "last bytes");

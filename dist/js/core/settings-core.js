@@ -54,7 +54,8 @@
     ...['clear', 'electric', 'dull', 'moderate', 'wood', 'rim', 'clap', 'snap', 'hat', 'kick'],
     ...['cowbell', 'bell', 'drop', 'pixel', 'custom'],
   ];
-  const lineDefaults = Object.fromEntries(
+  /* Before 6.8.0 every subdivision had the same colour. Kept to recognise settings nobody changed. */
+  const lineDefaultsV1 = Object.fromEntries(
     LINES.map(([key]) => [
       key,
       {
@@ -80,6 +81,52 @@
       },
     ]),
   );
+  /* 6.8.0: one colour per subdivision, as rhythm-game editors usually do (1/2 red, 1/4 blue, 1/8 yellow,
+     1/16 green, thirds in violet), and thinner, fainter lines the finer they get. The colours are mid-tones
+     that stay readable on the light and the dark themes. */
+  const LINE_V2 = {
+    bar: ['#cdbdf2', 1.6, 85],
+    beat: ['#a99cc4', 1.0, 60],
+    sub2: ['#e06c78', 0.9, 55],
+    sub3: ['#b07ae8', 0.8, 50],
+    sub4: ['#4fa3e3', 0.8, 50],
+    sub6: ['#c58fe0', 0.7, 45],
+    sub8: ['#e0b84c', 0.7, 45],
+    sub12: ['#9a8ad6', 0.6, 40],
+    sub16: ['#5cbf8a', 0.6, 40],
+    sub24: ['#8f86b5', 0.5, 35],
+    sub32: ['#6fb3a0', 0.5, 35],
+    sub48: ['#857e9e', 0.4, 30],
+    sub64: ['#7d918a', 0.4, 30],
+    lane: ['#4e435f', 0.6, 60],
+    center: ['#8a74a3', 1.0, 55],
+    preview: ['#c0a0ff', 1.4, 100],
+    bpm: ['#6fb7d6', 1.2, 80],
+    effect: ['#d9a95c', 1.2, 80],
+    onset: ['#d8bf6a', 0.8, 55],
+  };
+  const lineDefaults = Object.fromEntries(
+    LINES.map(([key]) => {
+      const [color, width, opacity] = LINE_V2[key];
+      return [
+        key,
+        {
+          color,
+          width,
+          opacity,
+          cap: 'butt',
+          pattern: key === 'bpm' || key === 'effect' ? 'dashed' : 'solid',
+        },
+      ];
+    }),
+  );
+  const sameLine = (a, b) =>
+    !!a &&
+    String(a.color).toLowerCase() === b.color &&
+    Number(a.width) === b.width &&
+    Number(a.opacity) === b.opacity &&
+    (a.cap || 'butt') === b.cap &&
+    (a.pattern || 'solid') === b.pattern;
   const DEFAULTS = {
     customColors: COLORS,
     background: {
@@ -113,6 +160,7 @@
     cursorOverride: false,
     cursorName: '',
     cursorSet: '',
+    screenMode: 'free',
     landscape: false,
     landscapeFlip: false,
     portraitLock: false,
@@ -142,7 +190,11 @@
     out.lineStyles = {};
     for (const [key] of LINES) {
       const base = clone(lineDefaults[key]),
-        old = input.lineStyles?.[key];
+        // A line still at the old default takes the new default (6.8.0); changed lines are kept.
+        old =
+          input.lineStylesRevision !== 2 && sameLine(input.lineStyles?.[key], lineDefaultsV1[key])
+            ? null
+            : input.lineStyles?.[key];
       if (old && typeof old === 'object') {
         base.color = color(old.color) ? old.color : base.color;
         base.width = clamp(finite(old.width, base.width), 0, 30);
@@ -161,12 +213,23 @@
       }
       out.lineStyles[key] = base;
     }
+    out.lineStylesRevision = 2;
     out.rulerColor = color(input.rulerColor) ? input.rulerColor : DEFAULTS.rulerColor;
     out.previewOffsets = {};
     for (const key of Object.keys(DEFAULTS.previewOffsets))
       out.previewOffsets[key] = clamp(finite(input.previewOffsets?.[key], 0), -10000, 10000);
     for (const key of ['classicShowHolds', 'cursorOverride', 'landscape', 'landscapeFlip', 'portraitLock'])
       out[key] = input[key] === true;
+    // 6.8.0: one choice of three. Older settings had two check boxes (横屏显示, 不横屏时固定竖屏).
+    out.screenMode = ['landscape', 'portrait', 'free'].includes(input.screenMode)
+      ? input.screenMode
+      : out.landscape
+        ? 'landscape'
+        : out.portraitLock
+          ? 'portrait'
+          : 'free';
+    out.landscape = out.screenMode === 'landscape';
+    out.portraitLock = out.screenMode === 'portrait';
     out.innerApproachRing = input.innerApproachRing !== false;
     out.innerNoteOpacity =
       input.innerNoteModel === 'opaque-v1' ? clamp(finite(input.innerNoteOpacity, 100), 0, 100) : 100;

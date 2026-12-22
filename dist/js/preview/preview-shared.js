@@ -180,6 +180,19 @@
   // Editor preview and playtest deliberately use the same spawn, growth and retained-tail renderer.
   /* Fake notes (start == end) are dimmed so they can be told apart from real ones. */
   const FAKE_ALPHA = 0.4;
+  /* The head picture of a classic note: the cursor from the web settings, the skin's texture, or a dot. */
+  function drawHead(c, skin, cfg, x, y, w, h, { multi = false, hold = false } = {}) {
+    if (root.DCWebSettings?.drawCursor(c, x, y, w, h, { slot: multi ? 'multi' : 'tap', hold })) return true;
+    if (skin?.draw(c, multi ? cfg?.tex4 || 'guangbiaob.png' : cfg?.tex || 'guangbiaoa.png', x, y, w, h))
+      return true;
+    c.save();
+    c.fillStyle = '#c39ef9';
+    c.beginPath();
+    c.arc(x, y, w * 0.35, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+    return false;
+  }
   function drawClassicNote(
     c,
     skin,
@@ -219,9 +232,10 @@
         tx = l.cx + tail.x * l.scale,
         ty = l.cy + tail.y * l.scale;
       skin?.drawHold(c, cfg.tex2 || 'changtiao.png', x, y, tx, ty, sw * 0.82);
-      if (
-        !prefs.classicShowHolds ||
-        !root.DCPreviewAssets?.draw(
+      // 6.8.0: the end of a hold shows the same picture as its head (no longer the grey tail cursor).
+      if (!(
+        prefs.classicShowHolds &&
+        root.DCPreviewAssets?.draw(
           c,
           root.DCPreviewAssets.name(false, multi),
           tx,
@@ -230,8 +244,8 @@
           sh * tail.size,
           skin,
         )
-      )
-        skin?.draw(c, cfg.tex3 || 'guangbiaoc.png', tx, ty, sw * 0.9 * tail.size, sh * 0.9 * tail.size);
+      ))
+        drawHead(c, skin, cfg, tx, ty, sw * tail.size, sh * tail.size, { multi, hold: true });
     }
     if (
       !(
@@ -630,6 +644,7 @@
     appearance,
     ordinary,
     drawClassicNote,
+    drawHead,
     drawFrame,
     effectDescriptor,
     drawEffects,

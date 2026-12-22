@@ -4,7 +4,9 @@ import android.app.Activity;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
+import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -41,9 +43,12 @@ final class StartScreen extends LinearLayout implements SiteInstaller.Progress {
     private final Activity activity;
     private final float dp;
     private final List<Line> lines = new ArrayList<>();
-    private final TextView log, detail, share;
+    private final TextView log, detail, share, versions;
     private final ScrollView scroll;
     private final ProgressBar bar;
+    private static final String[] STAGES = {"连接", "测速", "下载", "校验安装"};
+    private final TextView[] stages = new TextView[STAGES.length];
+    private int stage = -1;
 
     StartScreen(Activity activity, String version) {
         super(activity);
@@ -66,6 +71,21 @@ final class StartScreen extends LinearLayout implements SiteInstaller.Progress {
         names.addView(label("安卓应用 " + version, 13, MUTED));
         head.addView(names);
         addView(head);
+
+        // The four steps of an update, lit one after the other (6.8.0).
+        LinearLayout steps = row();
+        LayoutParams stepsAt = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stepsAt.topMargin = px(16);
+        for (int i = 0; i < STAGES.length; i++) {
+            TextView chip = label((i + 1) + " " + STAGES[i], 12, MUTED);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(px(6), px(6), px(6), px(6));
+            LayoutParams at = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            if (i > 0) at.leftMargin = px(6);
+            steps.addView(chip, at);
+            stages[i] = chip;
+        }
+        addView(steps, stepsAt);
 
         LinearLayout terminal = new LinearLayout(activity);
         terminal.setOrientation(VERTICAL);
@@ -101,23 +121,40 @@ final class StartScreen extends LinearLayout implements SiteInstaller.Progress {
         log.addOnLayoutChangeListener((v, l, t, right, b, ol, ot, or, ob) -> scroll.post(() -> scroll.scrollTo(0, log.getHeight())));
         terminal.addView(scroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         LayoutParams middle = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
-        middle.topMargin = px(20);
+        middle.topMargin = px(14);
         middle.bottomMargin = px(16);
         addView(terminal, middle);
 
+        versions = label("", 14, TEXT);
+        versions.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        versions.setVisibility(GONE);
+        LayoutParams versionsAt = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        versionsAt.bottomMargin = px(6);
+        addView(versions, versionsAt);
         LinearLayout numbers = row();
         detail = label("", 13, MUTED);
         numbers.addView(detail, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        share = label("", 15, ACCENT);
+        share = label("", 22, ACCENT);
         share.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         numbers.addView(share);
         addView(numbers);
         bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
-        bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
-        bar.setProgressBackgroundTintList(ColorStateList.valueOf(EDGE));
+        // A rounded track with a violet-to-pink fill instead of the plain system bar (6.8.0).
+        GradientDrawable track = new GradientDrawable();
+        track.setColor(EDGE);
+        track.setCornerRadius(px(6));
+        GradientDrawable fill = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {ACCENT, 0xFFFF7AC8});
+        fill.setCornerRadius(px(6));
+        LayerDrawable layers = new LayerDrawable(new android.graphics.drawable.Drawable[] {
+            track, new ClipDrawable(fill, Gravity.START, ClipDrawable.HORIZONTAL)});
+        layers.setId(0, android.R.id.background);
+        layers.setId(1, android.R.id.progress);
+        bar.setProgressDrawable(layers);
         bar.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));
-        addView(bar, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(14)));
+        LayoutParams barAt = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(12));
+        barAt.topMargin = px(6);
+        addView(bar, barAt);
 
         TextView credit = label("JiangQiYan 制作\n启动、更新程序与界面由 Claude（Anthropic）编写", 12, MUTED);
         credit.setGravity(Gravity.CENTER);
@@ -161,6 +198,9 @@ final class StartScreen extends LinearLayout implements SiteInstaller.Progress {
     /** Clears the log for a new attempt. */
     void restart() {
         lines.clear();
+        stage = -1;
+        versions.setVisibility(GONE);
+        paintStages();
         detail.setText("首次运行需要网络，之后可离线使用");
         share.setText("");
         bar.setIndeterminate(true);
@@ -189,6 +229,36 @@ final class StartScreen extends LinearLayout implements SiteInstaller.Progress {
             share.setText(value + "%");
             detail.setText(files);
         });
+    }
+
+    @Override
+    public void stage(int step) {
+        activity.runOnUiThread(() -> {
+            stage = Math.max(stage, step);
+            paintStages();
+        });
+    }
+
+    @Override
+    public void target(String from, String to) {
+        activity.runOnUiThread(() -> {
+            versions.setText((from == null ? "未安装" : from) + "  →  " + to);
+            versions.setVisibility(VISIBLE);
+        });
+    }
+
+    /** Done steps green, the current one in the accent colour, the rest muted. */
+    private void paintStages() {
+        for (int i = 0; i < stages.length; i++) {
+            GradientDrawable chip = new GradientDrawable();
+            chip.setCornerRadius(px(14));
+            int color = i < stage ? GOOD : i == stage ? ACCENT : EDGE;
+            chip.setStroke(Math.max(1, px(1)), color);
+            chip.setColor(i == stage ? 0x33BFA0FF : i < stage ? 0x1F7FE0A8 : 0x00000000);
+            stages[i].setBackground(chip);
+            stages[i].setTextColor(i <= stage ? TEXT : MUTED);
+            stages[i].setText((i < stage ? "✓ " : (i + 1) + " ") + STAGES[i]);
+        }
     }
 
     void fail(String reason) {

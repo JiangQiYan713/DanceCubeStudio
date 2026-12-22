@@ -159,14 +159,16 @@ const $ = (id) => doc.getElementById(id),
     const sent = [];
     w.DCScreen = { direction: (value) => sent.push(value) };
     const settings = qa.project().settings;
-    settings.landscape = true;
+    settings.screenMode = 'landscape';
     qa.layout();
     qa.layout();
     settings.landscapeFlip = true;
     qa.layout();
-    settings.landscape = false;
+    settings.screenMode = 'portrait';
     qa.layout();
-    assert.deepEqual(sent, ['landscape', 'landscape-reverse', 'system']);
+    settings.screenMode = 'free';
+    qa.layout();
+    assert.deepEqual(sent, ['landscape', 'landscape-reverse', 'portrait', 'system']);
     await wait(50);
     assert.equal(uiErrors.length, 0, uiErrors.map(String).join(';'));
     console.log(

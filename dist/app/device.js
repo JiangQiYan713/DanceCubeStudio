@@ -39,9 +39,10 @@ const phonePanel = () => (settings().mobilePanel === 'preview' ? 'preview' : 'bo
    sensor has a say. In a browser only a full-screen page may do this, right after a tap. */
 let screenDirection = '';
 function wantedDirection() {
-  const p = settings();
-  if (p.landscape) return p.landscapeFlip ? 'landscape-reverse' : 'landscape';
-  return p.portraitLock ? 'portrait' : 'system';
+  const p = settings(),
+    mode = p.screenMode || (p.landscape ? 'landscape' : p.portraitLock ? 'portrait' : 'free');
+  if (mode === 'landscape') return p.landscapeFlip ? 'landscape-reverse' : 'landscape';
+  return mode === 'portrait' ? 'portrait' : 'system';
 }
 async function applyScreenDirection() {
   const wanted = wantedDirection();

@@ -35,7 +35,15 @@ final class SiteInstaller {
         default void percent(int value, String detail) {
             show("正在下载 · " + value + "%\n" + detail);
         }
+
+        /** One of the four steps below has begun (6.8.0). */
+        default void stage(int step) {}
+
+        /** From which version to which (6.8.0); the installed one may be unknown. */
+        default void target(String from, String to) {}
     }
+
+    static final int STAGE_CONNECT = 0, STAGE_PROBE = 1, STAGE_DOWNLOAD = 2, STAGE_INSTALL = 3;
 
     private static final long LIMIT_MS = 15 * 60 * 1000;
     private static final long MAX_BYTES = 512L << 20;
@@ -79,11 +87,17 @@ final class SiteInstaller {
     }
 
     File update(final Progress progress) throws Exception {
-        progress.show("正在连接 GitHub 与加速节点…");
+        return update(progress, null);
+    }
+
+    /** Installs the newest code, or with a tag one earlier version (rolling back, 6.8.0). */
+    File update(final Progress progress, String tag) throws Exception {
+        progress.show(tag == null ? "正在连接 GitHub 与加速节点…" : "正在连接 GitHub · 回滚到 " + tag);
+        progress.stage(STAGE_CONNECT);
         source.watcher = progress;
         final GitHubSource.Listing listing;
         try {
-            listing = source.listing();
+            listing = source.listing(tag);
         } finally {
             source.watcher = null;
         }
@@ -118,6 +132,8 @@ final class SiteInstaller {
         final int count = wanted.size();
         progress.show("网站 " + listing.version + "：需要下载 " + count + " / " + listing.files.size() + " 个文件，共 "
                 + size(total));
+        progress.target(installedVersion(), listing.version);
+        progress.stage(STAGE_PROBE);
         // Measure first, then download from the node that did best (6.6.0).
         GitHubSource.Entry sample = sample(wanted);
         if (sample != null) {
@@ -130,6 +146,7 @@ final class SiteInstaller {
                 files.incrementAndGet();
             }
         }
+        progress.stage(STAGE_DOWNLOAD);
         source.meter = received::addAndGet;
         final long begun = System.currentTimeMillis();
         final long[] last = {begun, received.get()};
@@ -175,6 +192,7 @@ final class SiteInstaller {
         try (OutputStream out = new FileOutputStream(new File(stage, VERSION_FILE))) {
             out.write(listing.version.getBytes("UTF-8"));
         }
+        progress.stage(STAGE_INSTALL);
         progress.show("全部文件校验一致，正在安装");
         remove(old);
         if (live.exists() && !live.renameTo(old)) throw new IOException("无法备份旧副本");

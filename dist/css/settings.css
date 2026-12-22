@@ -472,3 +472,83 @@
 .settings-tabs button[hidden] {
   display: none;
 }
+/* 更新与版本 (6.8.0) */
+.update-versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.update-versions > div,
+.update-next {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel2) 70%, transparent);
+}
+.update-versions small,
+.update-next small {
+  color: var(--muted);
+}
+.update-versions b,
+.update-next b {
+  font-size: 1.5em;
+  font-variant-numeric: tabular-nums;
+}
+.update-versions span,
+.update-next span {
+  color: var(--muted);
+  font-size: 0.86em;
+}
+.update-next {
+  margin: 12px 0;
+  border-color: var(--accent);
+}
+.update-ok {
+  margin: 12px 0;
+  color: #5fd08f;
+}
+.update-warn {
+  margin: 8px 0;
+  color: var(--danger);
+}
+.update-history summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.update-history ol {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.update-history li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.update-history li > div:first-child {
+  display: grid;
+}
+.update-history li small {
+  color: var(--muted);
+}
+.update-confirm {
+  flex-basis: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--danger);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+.update-confirm .check-line {
+  align-items: flex-start;
+  margin: 6px 0;
+}

@@ -836,6 +836,8 @@
    * into, sends a hold note out from its judgement point past the frame, at the set note speed, until it
    * leaves the screen. Nothing is scored or kept.
    */
+  /* Key test: a press shorter than this is shown as a tap; starts closer than this make a multi press. */
+  const TEST_TAP = 0.1;
   function startKeyTest(h, config) {
     const layer = document.createElement('dialog');
     layer.id = 'playKeyTestScreen';
@@ -933,32 +935,32 @@
           continue;
         }
         const size = 52.8 * l.scale,
+          cfg = skin?.config?.('note-' + (b.lane + 1)) || {},
+          // Shorter than 100 ms: a tap. Notes of other lanes starting within 100 ms: a multi press.
+          tap = b.end !== null && b.end - b.start < TEST_TAP,
+          multi = bars.some((o) => o !== b && o.lane !== b.lane && Math.abs(o.start - b.start) < TEST_TAP),
           hx = jx + ux * head,
           hy = jy + uy * head,
-          tx = jx + ux * tail,
-          ty = jy + uy * tail;
-        if (!skin?.drawHold?.(c, 'changtiao.png', hx, hy, tx, ty, size * 0.82)) {
-          c.save();
-          c.strokeStyle =
-            getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#c0a0ff';
-          c.globalAlpha = 0.8;
-          c.lineCap = 'round';
-          c.lineWidth = size * 0.5;
-          c.beginPath();
-          c.moveTo(hx, hy);
-          c.lineTo(tx, ty);
-          c.stroke();
-          c.restore();
+          tx = jx + ux * (tap ? head : tail),
+          ty = jy + uy * (tap ? head : tail);
+        if (!tap) {
+          if (!skin?.drawHold?.(c, cfg.tex2 || 'changtiao.png', hx, hy, tx, ty, size * 0.82)) {
+            c.save();
+            c.strokeStyle =
+              getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#c0a0ff';
+            c.globalAlpha = 0.8;
+            c.lineCap = 'round';
+            c.lineWidth = size * 0.5;
+            c.beginPath();
+            c.moveTo(hx, hy);
+            c.lineTo(tx, ty);
+            c.stroke();
+            c.restore();
+          }
+          // The end of a hold shows the head picture too.
+          root.DCPreview.drawHead(c, skin, cfg, tx, ty, size, size, { multi, hold: true });
         }
-        if (
-          !root.DCWebSettings?.drawCursor(c, hx, hy, size, size, { slot: 'tap', hold: true }) &&
-          !skin?.draw?.(c, 'guangbiaoa.png', hx, hy, size, size)
-        ) {
-          c.fillStyle = '#c39ef9';
-          c.beginPath();
-          c.arc(hx, hy, size * 0.35, 0, Math.PI * 2);
-          c.fill();
-        }
+        root.DCPreview.drawHead(c, skin, cfg, hx, hy, size, size, { multi, hold: !tap });
       }
       root.DCPlayStatus.draw(c, l, config, held());
       raf = requestAnimationFrame(frame);

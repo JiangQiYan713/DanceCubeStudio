@@ -604,9 +604,17 @@
       ['mobileShortcuts', '手机 / 平板启用电脑快捷键', 'checkbox'],
     ],
     screen: [
-      ['landscape', '横屏显示', 'checkbox'],
+      [
+        'screenMode',
+        '屏幕方向',
+        'select',
+        [
+          ['landscape', '锁定横屏'],
+          ['portrait', '锁定竖屏'],
+          ['free', '自由旋转'],
+        ],
+      ],
       ['landscapeFlip', '横屏时上下翻转 180°', 'checkbox'],
-      ['portraitLock', '不横屏时固定竖屏', 'checkbox'],
     ],
     ruler: [
       [
@@ -690,12 +698,13 @@
     ['cursor', '光标'],
     ['sound', '节拍音'],
     ['backup', '备份与恢复'],
+    ['update', '更新与版本'],
   ];
   // Two levels since 6.6.0: a few groups, each with its pages.
   const GROUPS = [
     ['appearance', '外观', ['look', 'wallpaper', 'cursor']],
     ['chart', '谱面与试玩', ['editor', 'preview', 'sound']],
-    ['system', '设备与数据', ['device', 'backup']],
+    ['system', '设备与数据', ['device', 'backup', 'update']],
   ];
   const groupOf = (key) => GROUPS.find((g) => g[2].includes(key));
   let openPage = 'look';
@@ -791,7 +800,7 @@
           '屏幕方向',
           grid(fields.screen) +
             hint(
-              '横屏显示由应用自己旋转画面：系统锁定旋转时也有效，并且不再跟随重力感应，倾斜设备画面不会乱转。安卓应用需要 6.5.0 或更新版本；浏览器中会进入全屏，iPhone / iPad 的浏览器不支持。',
+              '锁定横屏 / 锁定竖屏由应用自己旋转画面：系统锁定旋转时也有效，倾斜设备画面不会乱转。“上下翻转”只在锁定横屏时出现，用于把横屏转 180°。自由旋转交给系统和重力感应。安卓应用需要 6.5.0 或更新版本；浏览器中会进入全屏，iPhone / iPad 的浏览器不支持。',
             ),
         ) +
         hint('电脑、平板、手机各有独立布局。自动检测会按屏幕大小与触屏选择，手机横屏、竖屏均可使用。'),
@@ -880,6 +889,8 @@
           '恢复默认',
           `<button id="restoreWebDefaults" type="button">恢复网页默认设置…</button><div id="webResetConfirm" hidden><p class="modal-copy">确认恢复网页默认设置？歌曲、谱面、音乐和皮肤保留。</p><button id="confirmWebDefaults" type="button">确认恢复默认</button></div>`,
         ),
+      // 6.8.0: filled by update-center.js after the form is in place.
+      update: () => '<div id="updateCenter" class="update-center"></div>',
     };
     hooks.open(
       hooks.header('网页设置') +
@@ -1032,6 +1043,9 @@
     }
     function updateDependencies() {
       $('customThemeColors').hidden = form.querySelector('[data-pref="theme"]').value !== 'custom';
+      const flip = form.querySelector('[data-pref="landscapeFlip"]');
+      if (flip)
+        flip.closest('label').hidden = form.querySelector('[data-pref="screenMode"]').value !== 'landscape';
       const enabled = form.querySelector('[data-pref="background.enabled"]').checked,
         opacity = Number(form.querySelector('[data-pref="background.opacity"]').value),
         source = $('webBackgroundSource').value,
@@ -1057,6 +1071,7 @@
       form.querySelector('[data-pref="background.opacity"]'),
       form.querySelector('[data-pref="background.mode"]'),
       form.querySelector('[data-pref="beatSound.type"]'),
+      form.querySelector('[data-pref="screenMode"]'),
       $('webBackgroundSource'),
     ]) {
       el.addEventListener('input', updateDependencies);
@@ -1068,6 +1083,7 @@
       updateDependencies();
     };
     updateDependencies();
+    root.DCUpdateCenter?.render($('updateCenter'), { esc: e, toast: hooks.toast });
     function updateSoundTotal() {
       const type = form.querySelector('[data-pref="beatSound.type"]').value,
         a = type === 'custom' ? Number(form.querySelector('[data-pref="beatSound.delay1Ms"]').value) || 0 : 0,

@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -28,6 +29,8 @@ import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** One full-screen WebView showing the locally installed site. Its direction is the page's choice (ScreenBridge). */
 public class MainActivity extends Activity {
@@ -51,6 +54,8 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> chooser;
     private PermissionRequest camera;
     private boolean busy, checked;
+    /** The last answer of the update page's check; installing again is only offered from it (6.8.0). */
+    private volatile GitHubSource.Updates lastUpdates;
 
     @Override
     public void onCreate(Bundle state) {
@@ -85,6 +90,11 @@ public class MainActivity extends Activity {
     /* ---- Installing and updating the site ---- */
 
     private void start(final boolean update) {
+        start(update, null);
+    }
+
+    /** With a tag: installs that earlier version of the code instead of the newest one (6.8.0). */
+    private void start(final boolean update, final String tag) {
         if (busy) return;
         busy = true;
         if (web != null) {
@@ -98,14 +108,14 @@ public class MainActivity extends Activity {
                 File site = installer.installed();
                 // The old copy keeps being served until a complete new one is in place.
                 if (update || site == null)
-                    site = installer.update(screen);
+                    site = installer.update(screen, tag);
                 if (server != null) server.close();
                 server = new LocalServer(site, getAssets());
                 server.start();
                 runOnUiThread(() -> {
                     busy = false;
                     openWeb();
-                    if (!checked) check(false);
+                    if (!checked && autoCheck()) check(false);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
@@ -134,27 +144,28 @@ public class MainActivity extends Activity {
         checked = true;
         io.execute(() -> {
             String found = null, problem = null;
+            GitHubSource.AppRelease release = null;
+            boolean needsApp = false;
+            final String local = installer.installedVersion();
             try {
-                found = installer.available();
+                GitHubSource.Updates updates = source.updates();
+                lastUpdates = updates;
+                if (VersionPolicy.newer(updates.site, local)) found = updates.site;
+                release = updates.app != null && updates.app.code > appCode() ? updates.app : null;
+                needsApp = found != null && minApp(updates, found) > appCode();
             } catch (IOException e) {
                 problem = e.getMessage();
             }
-            GitHubSource.AppRelease release = null;
-            try {
-                release = source.appRelease();
-                if (release != null && release.code <= appCode()) release = null;
-            } catch (IOException e) {
-                if (problem == null && asked) problem = e.getMessage();
-            }
             final GitHubSource.AppRelease app = release;
-            final String version = found, error = problem, local = installer.installedVersion();
+            final String version = found, error = problem;
+            final boolean appFirst = needsApp;
             runOnUiThread(() -> {
                 if (isFinishing() || busy || customView != null) return;
-                // The app first: a new site may need it.
+                // The app first: a new site may need it. A site that needs a newer app waits for it.
                 if (app != null) offerApp(app, () -> {
-                    if (version != null) offer(local, version);
+                    if (version != null && !appFirst) offer(local, version);
                 });
-                else if (version != null) offer(local, version);
+                else if (version != null && !appFirst) offer(local, version);
                 else if (asked)
                     new AlertDialog.Builder(this)
                             .setMessage(error == null ? "已是最新版本。网站 " + local + "，应用 " + appVersion() : "检查更新失败：" + error)
@@ -172,6 +183,152 @@ public class MainActivity extends Activity {
                 .setPositiveButton("更新", (d, w) -> start(true))
                 .setNegativeButton("稍后", null)
                 .show();
+    }
+
+    /** The oldest app (versionCode) a version of the code runs on, from android/history.json; 0 if unknown. */
+    private static long minApp(GitHubSource.Updates updates, String version) {
+        JSONObject entry = entry(updates, version, null);
+        return entry == null ? 0 : entry.optLong("minApp");
+    }
+
+    private static JSONObject entry(GitHubSource.Updates updates, String version, String tag) {
+        if (updates == null) return null;
+        for (int i = 0; i < updates.history.length(); i++) {
+            JSONObject item = updates.history.optJSONObject(i);
+            if (item == null) continue;
+            if (version != null && version.equals(item.optString("version"))) return item;
+            if (tag != null && tag.equals(item.optString("ref"))) return item;
+        }
+        return null;
+    }
+
+    private static final String AUTO_CHECK = "auto-check";
+
+    private boolean autoCheck() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(AUTO_CHECK, true);
+    }
+
+    /** Asks the page to show a result; the page defines window.DCUpdateResult (update-center.js). */
+    private void tellPage(JSONObject result) {
+        if (web == null) return;
+        web.evaluateJavascript("window.DCUpdateResult&&window.DCUpdateResult(" + JSONObject.quote(result.toString()) + ")", null);
+    }
+
+    /** The update page of the web settings (6.8.0). Calls come on a binder thread. */
+    final class UpdateBridge {
+        @JavascriptInterface
+        public String info() {
+            JSONObject out = new JSONObject();
+            try {
+                out.put("bridge", 1);
+                out.put("app", appVersion());
+                out.put("appCode", appCode());
+                out.put("site", installer.installedVersion());
+                out.put("auto", autoCheck());
+            } catch (JSONException ignored) {
+                // Plain values only.
+            }
+            return out.toString();
+        }
+
+        @JavascriptInterface
+        public void setAuto(boolean on) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(AUTO_CHECK, on).apply();
+        }
+
+        @JavascriptInterface
+        public void check() {
+            io.execute(() -> {
+                JSONObject out = new JSONObject();
+                try {
+                    GitHubSource.Updates updates = source.updates();
+                    lastUpdates = updates;
+                    out.put("ok", true);
+                    out.put("site", updates.site);
+                    if (updates.app != null) {
+                        JSONObject app = new JSONObject();
+                        app.put("version", updates.app.version);
+                        app.put("code", updates.app.code);
+                        app.put("size", updates.app.size);
+                        out.put("app", app);
+                    }
+                    out.put("history", updates.history);
+                } catch (IOException | JSONException e) {
+                    try {
+                        out.put("ok", false);
+                        out.put("error", String.valueOf(e.getMessage()));
+                    } catch (JSONException ignored) {
+                        // Plain values only.
+                    }
+                }
+                runOnUiThread(() -> tellPage(out));
+            });
+        }
+
+        @JavascriptInterface
+        public void updateSite() {
+            runOnUiThread(() -> {
+                GitHubSource.Updates updates = lastUpdates;
+                if (updates == null) {
+                    message("请先检查更新。");
+                    return;
+                }
+                if (minApp(updates, updates.site) > appCode()) {
+                    message("网站 " + updates.site + " 需要更新的安卓应用，请先更新应用。");
+                    return;
+                }
+                start(true);
+            });
+        }
+
+        @JavascriptInterface
+        public void updateApp() {
+            runOnUiThread(() -> {
+                GitHubSource.Updates updates = lastUpdates;
+                if (updates == null || updates.app == null || updates.app.code <= appCode()) {
+                    message("安卓应用已是最新版本。");
+                    return;
+                }
+                MainActivity.this.updateApp(updates.app);
+            });
+        }
+
+        /** Rolls the code back to a version from the last check; the page has asked for confirmation. */
+        @JavascriptInterface
+        public void installSite(final String tag) {
+            runOnUiThread(() -> {
+                JSONObject item = entry(lastUpdates, null, tag);
+                if (item == null || !GitHubSource.TAG.matcher(String.valueOf(tag)).matches()) {
+                    message("找不到这个版本，请重新检查更新。");
+                    return;
+                }
+                if (item.optLong("minApp") > appCode()) {
+                    message("这个版本需要更新的安卓应用，不能在当前应用上安装。");
+                    return;
+                }
+                start(true, tag);
+            });
+        }
+
+        /** Opens the download of an earlier app in the browser; Android will not install an older one over this. */
+        @JavascriptInterface
+        public void openApp(final String tag) {
+            runOnUiThread(() -> {
+                JSONObject item = entry(lastUpdates, null, tag);
+                JSONObject app = item == null ? null : item.optJSONObject("app");
+                String file = app == null ? "" : app.optString("file");
+                if (!file.matches("[\\w.-]+/[\\w.-]+\\.apk")) {
+                    message("这个版本没有可下载的安装包。");
+                    return;
+                }
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse("https://github.com/" + GitHubSource.REPOSITORY + "/releases/download/" + file)));
+                } catch (Exception e) {
+                    message("无法打开浏览器：" + e.getMessage());
+                }
+            });
+        }
     }
 
     /* ---- Updating the app itself ---- */
@@ -342,6 +499,7 @@ public class MainActivity extends Activity {
         settings.setUserAgentString(settings.getUserAgentString() + " DanceCubeAndroid/" + appVersion());
         web.addJavascriptInterface(exports, "DCAndroid");
         web.addJavascriptInterface(direction, "DCScreen");
+        web.addJavascriptInterface(new UpdateBridge(), "DCUpdate");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {

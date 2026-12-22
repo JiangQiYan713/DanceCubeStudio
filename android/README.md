@@ -24,17 +24,23 @@
 
 网站文件的更新也会先用一个小文件测三个节点（延迟、是否丢包、速度），选最好的一个下载。第一次会打开系统设置询问是否允许本应用安装应用，每次安装还要在系统弹窗中确认。签名不同的安装包会被系统拒绝。
 
-发布新 APK：
+只有客户端本体（本目录）有变更时才发布新 APK；只改网站代码的版本不发 APK，已安装的应用直接从 GitHub 拉取代码。
 
-1. 构建并签名，文件名以版本号结尾，例如 `DanceCube-Studio-Android-6.7.0.apk`，上传到 GitHub release。
-2. `node tools/android-release.cjs <release 标签> <apk 文件>` 生成 `android/release.json`。
+发布新 APK（客户端有变更）：
+
+1. 构建并签名，文件名以版本号结尾，例如 `DanceCube-Studio-Android-6.8.0.apk`，上传到 GitHub release。
+2. `node tools/android-release.cjs <release 标签> <apk 文件>` 生成 `android/release.json`，并在 `android/history.json` 里记下这一版（minApp = 新应用）。
 3. 提交并推送到 `main`，已安装的应用随即能检测到。
+
+只更新代码的版本：推送 git 标签（例如 `v6.9.0`），运行 `node tools/android-release.cjs --code <标签>`，提交并推送 `android/history.json`。更新与版本页会显示这一版的发布时间，并允许只更新代码；以后也能回滚到这个标签。
+
+网页设置“更新与版本”通过 `DCUpdate`（`MainActivity.UpdateBridge`）读取客户端和代码版本、开关自动检查、更新、按标签回滚代码，或在浏览器中打开旧安装包。启动更新界面显示四个步骤、版本变化和进度条。
 
 6.4.0 起使用新的签名密钥（旧密钥已丢失）。1.1.0 及更早的应用不能直接覆盖，需要先导出歌曲，卸载后重新安装。新密钥务必备份，丢失后又会遇到同样的问题。
 
 ## 显示
 
-默认跟随系统的自动旋转。网页设置“布局与操作”中的“横屏显示”“横屏时上下翻转”“不横屏时固定竖屏”由 `ScreenBridge` 执行，固定后不受重力感应和系统旋转锁定影响，并在下次启动时沿用。手机、平板界面由网站自己选择。应用内默认 60 FPS、关闭预览频谱与在线壁纸，可在网页设置中修改，已保存的设置优先。
+默认跟随系统的自动旋转。网页设置“布局与操作”中的屏幕方向（锁定横屏 / 锁定竖屏 / 自由旋转，锁定横屏时可上下翻转）由 `ScreenBridge` 执行，固定后不受重力感应和系统旋转锁定影响，并在下次启动时沿用。手机、平板界面由网站自己选择。应用内默认 60 FPS、关闭预览频谱与在线壁纸，可在网页设置中修改，已保存的设置优先。
 
 ## 相机
 
@@ -49,7 +55,7 @@ gradle assembleDebug
 DC_KEYSTORE=/绝对路径/key.jks DC_KEY_PASSWORD_FILE=/绝对路径/password.txt gradle assembleRelease
 ```
 
-版本号取自根目录 `VERSION`（6.7.0 → versionCode 60700）。要让用户直接覆盖安装，必须使用与旧 APK 相同的签名密钥（别名 `dancecube`）。密钥与密码不要放进仓库。
+版本号取自根目录 `VERSION`（6.8.0 → versionCode 60800）。要让用户直接覆盖安装，必须使用与旧 APK 相同的签名密钥（别名 `dancecube`）。密钥与密码不要放进仓库。
 
 ## 测试
 
@@ -63,6 +69,6 @@ java -cp out:json.jar studio.dancecube.android.ServerTest          # 离线
 java -cp out:json.jar studio.dancecube.android.ServerTest online   # 真实下载，另测屏蔽 GitHub 的情况
 ```
 
-6.7.0 已构建并通过模拟环境（Robolectric）检查，但没有在真机上验证。安装器选择、成绩截图存入相册、节点测速、相机扫码、屏幕方向开关、应用内更新、逐层返回、文件导入导出、全屏、旋转和切后台需要真机确认。
+6.8.0 已构建并通过模拟环境（Robolectric）检查，但没有在真机上验证。安装器选择、成绩截图存入相册、节点测速、相机扫码、屏幕方向开关、应用内更新、逐层返回、文件导入导出、全屏、旋转和切后台需要真机确认。
 
 应用代码、下载更新与启动界面由 Claude（Anthropic）编写。

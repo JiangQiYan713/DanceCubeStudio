@@ -217,7 +217,11 @@ function drawEditor() {
     if (C.isFake(n)) c.globalAlpha *= DCPreview.FAKE_ALPHA;
     if (n.end !== null && !C.isFake(n)) {
       skin?.drawHold(c, skin.config('note-' + (n.lane + 1)).tex2 || 'changtiao.png', x, y, x, ey, sz * 0.82);
-      skin?.draw(c, skin.config('note-' + (n.lane + 1)).tex3 || 'guangbiaoc.png', x, ey, sz * 0.8, sz * 0.8);
+      // 6.8.0: the end of a hold shows the head picture (cursor or skin), not the grey tail cursor.
+      DCPreview.drawHead(c, skin, skin?.config('note-' + (n.lane + 1)), x, ey, sz, sz, {
+        multi: chordIds.has(n.id),
+        hold: true,
+      });
     }
     const cfg = skin?.config('note-' + (n.lane + 1)) || {},
       tex = chordIds.has(n.id) ? cfg.tex4 || 'guangbiaob.png' : cfg.tex || 'guangbiaoa.png',
