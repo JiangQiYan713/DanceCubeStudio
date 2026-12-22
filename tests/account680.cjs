@@ -153,7 +153,7 @@ const e = (s) =>
   same(calls.at(-1), ['/Music/GetMusicList', { getAdvanced: true, getNotDisplay: false, category: 1 }]);
   favBox.querySelector('[data-favorite-category="3"]').click();
   for (let i = 0; i < 3; i++) await tick();
-  assert(/没有粤语歌曲的版权/.test(favBox.textContent), 'empty Cantonese tab explains itself');
+  assert(/无数据返回/.test(favBox.textContent), 'an empty category says no data came back');
   favBox.querySelector('[data-favorite-category="5"]').click();
   for (let i = 0; i < 3; i++) await tick();
   assert.equal(favBox.querySelector('[data-favorite-toggle="407"]').getAttribute('aria-pressed'), 'true');
@@ -191,6 +191,51 @@ const e = (s) =>
   const account = fs.readFileSync(distFile('account'), 'utf8');
   assert(!account.includes('musicFavorite') && !account.includes('在官方页面查看 / 购买'));
   assert(account.indexOf('</ul></details><section id="musicBuy"') > 0);
+
+  // Keeping the login: the refresh token is saved (never listed), outlives the token, and goes with a refusal.
+  {
+    w.eval(fs.readFileSync(distFile('account-store'), 'utf8'));
+    let t = 1e12;
+    const box = new Map(),
+      storage = {
+        getItem: (k) => box.get(k) ?? null,
+        setItem: (k, v) => box.set(k, v),
+        removeItem: (k) => box.delete(k),
+      },
+      vault = new w.DCAccountStore.Accounts(storage, () => t);
+    vault.save({
+      access_token: 'test-only-a',
+      expires_in: 604799,
+      refresh_token: 'r'.repeat(32),
+      refreshTokenExpriesIn: '21600',
+      userId: '5',
+    });
+    assert(!JSON.stringify(vault.list()).includes('rrrr') && vault.list()[0].renewable);
+    t += 8 * 86400000; // the token has ended, the refresh token has not
+    assert(!vault.read() && vault.renewal().refresh === 'r'.repeat(32), 'renewable after the token ends');
+    const reloaded = new w.DCAccountStore.Accounts(storage, () => t);
+    assert(reloaded.renewal(), 'kept across reloads');
+    reloaded.save({
+      access_token: 'test-only-b',
+      expires_in: 2591999,
+      refresh_token: 's'.repeat(32),
+      refreshTokenExpriesIn: '21600',
+      userId: '5',
+    });
+    assert.equal(reloaded.list().length, 1, 'the renewal replaces the entry');
+    assert.equal(reloaded.read().expiresAt, t + 2591999000, '30 days');
+    reloaded.expire(reloaded.activeKey);
+    assert(!reloaded.renewal(), 'a refused login loses its refresh token too');
+    reloaded.save({
+      access_token: 'test-only-c',
+      expires_in: 600,
+      refresh_token: 'q'.repeat(32),
+      refreshTokenExpriesIn: '21600',
+      userId: '5',
+    });
+    t += 16 * 86400000;
+    assert(!reloaded.renewal(), 'an ended refresh token is dropped');
+  }
 
   // Screen direction: one of three, the old check boxes carried over.
   const S = w.DCSettings;

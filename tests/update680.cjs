@@ -125,7 +125,10 @@ assert(!yes().disabled);
 yes().click();
 assert.deepEqual(calls.at(-1), ['install', 'v6.6.0-android']);
 box.querySelector('[data-rollback-app="v6.6.0-android"]').click();
-assert(/不允许降级安装/.test(box.querySelector('.update-confirm').textContent));
+assert(
+  /root 后的手机可以直接降级覆盖/.test(box.querySelector('.update-confirm').textContent),
+  'a downgrade is a risk, not refused',
+);
 acks = [...box.querySelectorAll('[data-update-ack]')];
 acks.forEach((input) => {
   input.checked = true;
@@ -137,6 +140,58 @@ assert(
   !box.querySelector('[data-rollback-app="v6.8.0-android"]'),
   'the same client is not offered as a download',
 );
+
+// A prerelease: labelled, and said to be left out of the automatic checks.
+const pre = [{ ...history[1], prerelease: true }, ...history.slice(2)];
+w.DCUpdateResult(
+  JSON.stringify({ ok: true, site: '6.8.0', app: { version: '6.8.0', code: 60800 }, history: pre }),
+);
+assert(box.querySelector('.update-history .update-pre'), 'prerelease marked in the history');
+w.DCUpdate.info = () => JSON.stringify({ bridge: 1, app: '6.6.0', appCode: 60600, site: '6.7.0', auto });
+w.DCUpdateResult(
+  JSON.stringify({ ok: true, site: '6.8.0', app: { version: '6.8.0', code: 60800 }, history: pre }),
+);
+assert(
+  /预发布/.test(box.querySelector('.update-next').textContent) && /自动检查不会推送/.test(box.textContent),
+);
+assert(box.querySelector('#updateApp') && box.querySelector('#updateSite').disabled, 'the 6.8.0 app first');
+
+// The release tool with --pre: release.json untouched, the entry marked; again without --pre makes it stable.
+{
+  const os = require('node:os'),
+    { execFileSync } = require('node:child_process'),
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dc-release-'));
+  fs.mkdirSync(path.join(tmp, 'tools'));
+  fs.mkdirSync(path.join(tmp, 'android'));
+  fs.copyFileSync(
+    path.join(__dirname, '../tools/android-release.cjs'),
+    path.join(tmp, 'tools/android-release.cjs'),
+  );
+  fs.writeFileSync(path.join(tmp, 'VERSION'), '9.1.0\n');
+  fs.writeFileSync(path.join(tmp, 'android/release.json'), '{"version":"9.0.0"}\n');
+  fs.writeFileSync(
+    path.join(tmp, 'android/history.json'),
+    JSON.stringify({
+      format: 1,
+      releases: [
+        { version: '9.0.0', ref: 'v9.0.0-android', client: true, minApp: 90000, app: { code: 90000 } },
+      ],
+    }),
+  );
+  const apkFile = path.join(tmp, 'x-9.1.0.apk');
+  fs.writeFileSync(apkFile, 'not really an apk');
+  const run = (...a) =>
+    execFileSync(process.execPath, [path.join(tmp, 'tools/android-release.cjs'), ...a], { stdio: 'pipe' });
+  run('--pre', 'v9.1.0-android', apkFile);
+  let h = JSON.parse(fs.readFileSync(path.join(tmp, 'android/history.json'), 'utf8'));
+  assert(h.releases[0].prerelease === true && h.releases[0].minApp === 90100 && h.releases.length === 2);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'android/release.json'), 'utf8')).version, '9.0.0');
+  run('v9.1.0-android', apkFile);
+  h = JSON.parse(fs.readFileSync(path.join(tmp, 'android/history.json'), 'utf8'));
+  assert(!h.releases[0].prerelease && h.releases.length === 2);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'android/release.json'), 'utf8')).version, '9.1.0');
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
 
 // The release tool: history entries in the shape the app reads (version, ref tag, minApp, app).
 const file = JSON.parse(fs.readFileSync(path.join(__dirname, '../android/history.json'), 'utf8'));

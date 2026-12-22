@@ -12,6 +12,11 @@
    Push the tag first (git tag v6.9.0 && git push origin v6.9.0). The apps pull the code from GitHub; the
    version keeps the app and minApp of the version before it.
 
+   A prerelease: add --pre in front (node tools/android-release.cjs --pre <tag> <apk>, or --pre --code <tag>)
+   and create the GitHub release with --prerelease. release.json is left alone, and the entry is marked
+   "prerelease": the automatic checks of the apps skip it; checking by hand still offers its code and app.
+   Running the tool again without --pre for the same version makes it the stable release.
+
    Then commit android/release.json and android/history.json and push. history.json lists every version that
    the update page of the web settings can install again (6.8.0). */
 const fs = require('node:fs'),
@@ -19,14 +24,15 @@ const fs = require('node:fs'),
   { createHash } = require('node:crypto');
 const root = path.join(__dirname, '..'),
   file = (name) => path.join(root, name),
-  args = process.argv.slice(2),
+  pre = process.argv[2] === '--pre',
+  args = process.argv.slice(pre ? 3 : 2),
   code = args[0] === '--code',
   tag = code ? args[1] : args[0],
   apk = code ? null : args[1],
   version = fs.readFileSync(file('VERSION'), 'utf8').trim();
 const usage = () => {
   console.error(
-    'usage: node tools/android-release.cjs <release tag> <name-X.Y.Z.apk>\n       node tools/android-release.cjs --code <tag>',
+    'usage: node tools/android-release.cjs [--pre] <release tag> <name-X.Y.Z.apk>\n       node tools/android-release.cjs [--pre] --code <tag>',
   );
   process.exit(1);
 };
@@ -35,7 +41,7 @@ const historyFile = file('android/history.json'),
   history = fs.existsSync(historyFile)
     ? JSON.parse(fs.readFileSync(historyFile, 'utf8'))
     : { format: 1, releases: [] },
-  previous = history.releases[0];
+  previous = history.releases.find((r) => r.version !== version);
 let entry;
 if (code) {
   if (!previous) throw Error('history.json has no earlier version to take the app from');
@@ -60,7 +66,8 @@ if (code) {
       size: data.length,
       sha256: createHash('sha256').update(data).digest('hex'),
     };
-  fs.writeFileSync(file('android/release.json'), JSON.stringify(release, null, 2) + '\n');
+  // A prerelease app is only in the history: release.json is what the automatic checks offer.
+  if (!pre) fs.writeFileSync(file('android/release.json'), JSON.stringify(release, null, 2) + '\n');
   entry = {
     version,
     date: new Date().toISOString(),
@@ -76,6 +83,7 @@ if (code) {
     },
   };
 }
+if (pre) entry.prerelease = true;
 history.releases = [entry, ...history.releases.filter((r) => r.version !== version)];
 fs.writeFileSync(historyFile, JSON.stringify(history, null, 2) + '\n');
 console.log(entry);

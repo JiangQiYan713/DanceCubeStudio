@@ -1,12 +1,25 @@
 /* Logged-in accounts kept on this device. Several can be stored side by side; one is current.
-   Only the token, its expiry and the id / name / avatar needed for the account list are saved. */
+   Only the token, its expiry and the id / name / avatar needed for the account list are saved, and since
+   6.8.0 the refresh token that renews the login (the official answer to grant_type=refresh_token is a new
+   token valid for 30 days and a new refresh token valid for 15). */
 'use strict';
 (function (root) {
   const A = root.DCAccountCore,
     KEY = 'dc-studio-accounts-v2',
-    LIMIT = 20;
+    LIMIT = 20,
+    // The longest a token is kept: renewed tokens are valid for 30 days.
+    TOKEN_MAX = 31 * 86400000,
+    REFRESH_MAX = 16 * 86400000;
   const validToken = (token) =>
     typeof token === 'string' && !!token && token.length <= 16384 && !/[\r\n]/.test(token);
+  const validRefresh = (value) => typeof value === 'string' && /^[\w-]{8,200}$/.test(value);
+  /* The refresh token of a login answer, with the time it stops working; null without one. */
+  function refreshOf(response, now) {
+    if (!validRefresh(response?.refresh_token)) return null;
+    const minutes = Number(response.refreshTokenExpriesIn ?? response.refreshTokenExpiresIn),
+      until = Math.min(now + REFRESH_MAX, minutes > 0 ? now + minutes * 60000 : now + 15 * 86400000);
+    return { refresh: response.refresh_token, refreshExpiresAt: until };
+  }
   function cleanUser(user = {}) {
     return {
       id: String(user.id || '').slice(0, 100),
@@ -52,6 +65,15 @@
       if (!row || typeof row !== 'object' || !row.key || !row.user || typeof row.user !== 'object')
         return null;
       const item = { key: String(row.key).slice(0, 60), user: cleanUser(row.user), token: '' };
+      if (
+        validRefresh(row.refresh) &&
+        Number.isFinite(row.refreshExpiresAt) &&
+        row.refreshExpiresAt > this.now() &&
+        row.refreshExpiresAt <= this.now() + REFRESH_MAX
+      ) {
+        item.refresh = row.refresh;
+        item.refreshExpiresAt = row.refreshExpiresAt;
+      }
       if (!validToken(row.token)) return row.token ? null : item;
       if (
         !Number.isFinite(row.createdAt) ||
@@ -63,20 +85,41 @@
         ...item,
         token: row.token,
         createdAt: row.createdAt,
-        expiresAt: Math.min(row.expiresAt, row.createdAt + A.WEEK),
+        expiresAt: Math.min(row.expiresAt, row.createdAt + TOKEN_MAX),
       };
     }
-    /* An expired account loses its token but stays in the list, ready to log in again. */
+    /* An expired account loses its token but stays in the list, ready to log in again (or to be renewed
+       while its refresh token works). */
     dropExpired() {
       let changed = false;
-      for (const item of this.state.list)
+      for (const item of this.state.list) {
+        if (item.refresh && item.refreshExpiresAt <= this.now()) {
+          delete item.refresh;
+          delete item.refreshExpiresAt;
+          changed = true;
+        }
         if (item.token && item.expiresAt <= this.now()) {
           item.token = '';
           delete item.createdAt;
           delete item.expiresAt;
           changed = true;
         }
+      }
       if (changed) this.write();
+    }
+    /* The refresh token of an account, when it can still renew the login. */
+    renewal(key = this.state.active) {
+      this.dropExpired();
+      const item = this.find(key);
+      return item?.refresh ? { key: item.key, refresh: item.refresh, expiresAt: item.expiresAt || 0 } : null;
+    }
+    /* The official service refused the refresh token. */
+    dropRefresh(key) {
+      const item = this.find(key);
+      if (!item?.refresh) return;
+      delete item.refresh;
+      delete item.refreshExpiresAt;
+      this.write();
     }
     write() {
       try {
@@ -99,6 +142,7 @@
         user: { ...item.user },
         expiresAt: item.expiresAt || 0,
         expired: !item.token,
+        renewable: !!item.refresh,
         active: item.key === this.state.active,
       }));
     }
@@ -127,7 +171,7 @@
         seconds = Number(response.expires_in),
         absolute = A.dateValue(response['.expires']),
         expiresAt = Math.min(
-          now + A.WEEK,
+          now + TOKEN_MAX,
           seconds > 0 ? now + seconds * 1000 : Infinity,
           Number.isFinite(absolute) ? absolute : Infinity,
         );
@@ -142,6 +186,7 @@
         token: response.access_token,
         createdAt: now,
         expiresAt,
+        ...refreshOf(response, now),
       };
       if (known) this.state.list[this.state.list.indexOf(known)] = item;
       else this.state.list.push(item);
@@ -170,6 +215,8 @@
       item.token = '';
       delete item.createdAt;
       delete item.expiresAt;
+      delete item.refresh;
+      delete item.refreshExpiresAt;
       this.write();
     }
     remove(key = this.state.active) {

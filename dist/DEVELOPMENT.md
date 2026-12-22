@@ -38,6 +38,7 @@
 | `js/account/` | account-core.js / account-store.js | 固定官方来源与媒体白名单；本机多账号存储 |
 | | account.js | 账号切换与请求、商店、背包与入库 |
 | | account-page.js / account-login.js / account-scan.js / account-records.js / account-snapshots.js | 账号页框架与账号选择、登录流程、机台扫码、游玩记录 / 最佳成绩 / 订单 / 战队卡片、成绩截图 |
+| | account-player.js | 玩家主页弹窗（资料、分类成绩、私信 / 拉黑 / 举报） |
 | | account-buy.js / account-favorites.js | 商店购买（价格表、付款账户、确认）；收藏与官方分类选歌 |
 | | account-feedback.js | 歌曲详情中的评分与评论：过滤显示、格式编辑器、发表 / 点赞 / 删除 / 谱师回复 |
 | | account-profile.js / account-avatar.js / account-resources.js / account-people.js | 资料设置、头像、道具图、玩家只读入口 |
@@ -277,3 +278,7 @@ JiangQiYan 使用 OpenAI ChatGPT / GPT 完成 6.1.0 及以前的代码。6.2.0 �
 ## 更新与版本（6.8.0）
 
 `android/history.json` 列出可以重新安装的版本：`version`、`date`、`ref`（git 标签）、`client`（客户端是否有变更）、`minApp`（这一版代码需要的最低 versionCode）和 `app`（该版本的安装包）。只有客户端本体（android/）有变更时才发布新 APK：`node tools/android-release.cjs <tag> <apk>` 同时写 release.json 和 history.json，minApp 设为新应用；只改代码的版本用 `node tools/android-release.cjs --code <tag>`，先推送标签，不发 APK，沿用上一版的 app 和 minApp，已安装的应用直接从 GitHub 拉取代码。应用读取同一份文件清单里的 VERSION、release.json 和 history.json，逐个校验哈希；网页按 minApp 决定能否只更新代码。回滚时 `SiteInstaller.update(progress, tag)` 按标签取文件清单，标签必须出现在上次检查的 history 里。
+
+预发布：`node tools/android-release.cjs --pre <tag> <apk>`（或 `--pre --code <tag>`），GitHub release 用 `--prerelease`。不改 release.json，history 条目带 `"prerelease": true`。history 的第一条是预发布时，自动检查（`MainActivity.check(false)`）不拉 main 的代码，只把更旧的安装更新到最新正式版的标签，客户端也只看 release.json；手动检查（菜单或更新页）用 `Updates.newestApp()`，包含预发布。转正时去掉 `--pre` 对同一版本再运行一次。
+
+保持登录：`account-store.js` 保存 refresh token（不出现在 `list()` 里），`account.js` 的 `keepLogin()` 在到期前两天内、已过期或收到 401 时向 `/token` 发 `grant_type=refresh_token`，成功后替换同一账号的记录并重试原请求一次。

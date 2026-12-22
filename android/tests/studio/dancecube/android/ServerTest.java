@@ -347,6 +347,26 @@ public class ServerTest {
         }
     }
 
+    /** 6.8.0: automatic checks skip a prerelease; the newest app is found in the history too. */
+    private static void prereleases() throws Exception {
+        String sha = "ab".repeat(32);
+        org.json.JSONObject stableApp = new org.json.JSONObject().put("version", "6.6.0").put("versionCode", 60600)
+                .put("size", 1000).put("file", "v6.6.0-android/a-6.6.0.apk").put("sha256", sha);
+        org.json.JSONArray history = new org.json.JSONArray()
+                .put(new org.json.JSONObject().put("version", "6.8.0").put("ref", "v6.8.0-android").put("prerelease", true)
+                        .put("client", true).put("minApp", 60800).put("app", new org.json.JSONObject().put("version", "6.8.0")
+                                .put("code", 60800).put("size", 2000).put("file", "v6.8.0-android/a-6.8.0.apk").put("sha256", sha)))
+                .put(new org.json.JSONObject().put("version", "6.7.0").put("ref", "v6.7.0-android").put("client", false)
+                        .put("minApp", 60600));
+        GitHubSource.Updates u = new GitHubSource.Updates("6.8.0", new GitHubSource.AppRelease(stableApp), history);
+        check(u.prerelease(), "the newest entry is a prerelease");
+        check("6.7.0".equals(u.stable().optString("version")), "automatic checks fall back to the newest stable version");
+        check(u.app.code == 60600 && u.newestApp().code == 60800, "the prerelease app is only offered by hand");
+        history.getJSONObject(0).remove("prerelease");
+        check(!u.prerelease() && "6.8.0".equals(u.stable().optString("version")), "a stable release is offered again");
+        System.out.println("PASS prereleases are left out of automatic checks");
+    }
+
     public static void main(String[] args) throws Exception {
         if (args.length > 0 && args[0].equals("online")) {
             online();
@@ -354,6 +374,7 @@ public class ServerTest {
         }
         versions();
         updates();
+        prereleases();
         server();
     }
 }

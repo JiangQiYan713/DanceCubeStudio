@@ -32,6 +32,8 @@
 2. `node tools/android-release.cjs <release 标签> <apk 文件>` 生成 `android/release.json`，并在 `android/history.json` 里记下这一版（minApp = 新应用）。
 3. 提交并推送到 `main`，已安装的应用随即能检测到。
 
+预发布：在命令前加 `--pre`（`node tools/android-release.cjs --pre <标签> <apk>`），GitHub release 勾选 prerelease。release.json 不变，history.json 里标记为预发布：自动检查（即使开着）不会推送它，手动“检查更新”和网页的更新页仍可更新代码和客户端。转为正式版时去掉 `--pre` 再运行一次。
+
 只更新代码的版本：推送 git 标签（例如 `v6.9.0`），运行 `node tools/android-release.cjs --code <标签>`，提交并推送 `android/history.json`。更新与版本页会显示这一版的发布时间，并允许只更新代码；以后也能回滚到这个标签。
 
 网页设置“更新与版本”通过 `DCUpdate`（`MainActivity.UpdateBridge`）读取客户端和代码版本、开关自动检查、更新、按标签回滚代码，或在浏览器中打开旧安装包。启动更新界面显示四个步骤、版本变化和进度条。

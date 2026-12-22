@@ -108,7 +108,8 @@ assert.equal(vault.read().user.name, '旧账号');
 assert.equal(storage.has(A.KEY), false);
 vault.clear();
 let saved = login(vault, 7);
-assert.equal(saved.expiresAt, now + A.WEEK);
+// 6.8.0: renewed logins last 30 days, so a 30-day answer is kept as it is.
+assert.equal(saved.expiresAt, now + 30 * 86400000);
 // Several accounts: each keeps its own token, one is current, the list never shows a token.
 login(vault, 8, 60);
 assert.equal(vault.list().length, 2);

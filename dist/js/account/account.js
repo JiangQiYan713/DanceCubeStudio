@@ -127,7 +127,55 @@
     $('accountBtn').title = '舞立方账号：切换、登录与账号功能';
     $('accountBtn').classList.toggle('signed-in', !!value && !value.expired);
   }
-  async function request(path, { method = 'GET', params, body, auth = true, pending = false, signal } = {}) {
+  /* Keeping the login (6.8.0): a login that ends within two days, or has ended, is renewed with its refresh
+     token (grant_type=refresh_token at /token, as the official service answers it); a refused request is
+     renewed once and sent again. The official app never renews; without a refresh token nothing changes. */
+  const RENEW_BEFORE = 2 * 86400000;
+  let renewing = null;
+  function keepLogin(force = false) {
+    const key = vault?.activeKey,
+      renewal = key && vault.renewal(key);
+    if (!renewal) return Promise.resolve(false);
+    if (!force && vault.read() && renewal.expiresAt - Date.now() > RENEW_BEFORE)
+      return Promise.resolve(false);
+    renewing ||= (async () => {
+      try {
+        const data = await send('/token', {
+          method: 'POST',
+          auth: false,
+          pending: true,
+          body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: renewal.refresh }),
+        });
+        if (!data?.access_token) {
+          vault.dropRefresh(key);
+          return false;
+        }
+        if (vault.activeKey !== key) return false;
+        // The same account keeps its place (and its key) even if the answer leaves out the user id.
+        vault.save({ userId: vault.find(key)?.user.id, ...data });
+        updateButton();
+        return true;
+      } catch {
+        return false;
+      } finally {
+        renewing = null;
+      }
+    })();
+    return renewing;
+  }
+  async function request(path, options = {}) {
+    const auth = options.auth !== false;
+    if (auth) await keepLogin();
+    try {
+      return await send(path, options);
+    } catch (e) {
+      if (!e.renewable) throw e;
+      if (vault.activeKey === e.key && (await keepLogin(true))) return send(path, options);
+      expire(e.key);
+      throw Error('登录已失效，请重新登录');
+    }
+  }
+  async function send(path, { method = 'GET', params, body, auth = true, pending = false, signal } = {}) {
     // /Music/GetMusicList is the official song list the favourites are picked from (6.8.0).
     if (!/^\/(?:token$|api\/[A-Za-z0-9/_]+$|Music\/GetMusicList$)/.test(path)) throw Error('接口路径无效');
     const account = active();
@@ -172,8 +220,9 @@
         data = text ? JSON.parse(text) : null;
       } catch {}
       if ((response.status === 401 || data?.error === 'invalid_token') && !pending) {
-        if (auth) expire(account.key);
-        throw Error('登录已失效，请重新登录');
+        const refused = Error('登录已失效，请重新登录');
+        if (auth) Object.assign(refused, { renewable: true, key: account.key });
+        throw refused;
       }
       if (
         pending &&
@@ -238,10 +287,26 @@
     my.tab = section;
     render();
   }
-  /** A player's public page, by the number shown next to a comment. */
+  /** A player's page as a popup over the account page (6.8.0), from a comment or the player search. */
   function openPlayer(id) {
-    my.peopleStart = { type: 'player', id: Number(id) };
-    go('people');
+    if (!root.DCAccountPlayer) {
+      my.peopleStart = { type: 'player', id: Number(id) };
+      go('people');
+      return;
+    }
+    root.DCAccountPlayer.open(
+      {
+        request,
+        esc: hooks.esc,
+        toast: hooks.toast,
+        me: active()?.user?.id,
+        openTeam(teamId) {
+          my.peopleStart = { type: 'team', id: Number(teamId) };
+          go('people');
+        },
+      },
+      id,
+    );
   }
   function showScan() {
     if (!requireAccount()) return;
@@ -250,11 +315,12 @@
     status('');
     scan.show();
   }
-  function switchAccount(key) {
+  async function switchAccount(key) {
     if (key !== vault.activeKey) {
       vault.switchTo(key);
       enter();
     }
+    if (!active()) await keepLogin();
     if (active()) go(my.tab);
     else showLogin();
   }
@@ -330,6 +396,7 @@
         my.peopleStart = null;
         await root.DCAccountPeople.render({
           start,
+          openPlayer,
           request,
           esc: hooks.esc,
           body: content,
@@ -1374,6 +1441,8 @@
     login = root.DCAccountLogin.create({ esc, body: content, request, status, success: loginSuccess });
     scan = root.DCAccountScan.create({ esc, body: content, request, user: () => active()?.user || {} });
     enter();
+    // A login that is about to end, or has just ended, is renewed in the background.
+    keepLogin();
     $('accountBtn').onclick = open;
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {

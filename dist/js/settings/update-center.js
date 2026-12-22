@@ -1,7 +1,8 @@
 /* 更新与版本 in the web settings (6.8.0). In the Android app it talks to window.DCUpdate (MainActivity's
    UpdateBridge): automatic checks on or off, the versions of the app and of the downloaded code, the next
    version, and earlier versions to roll back to. A version whose client changed needs the app updated first;
-   others only download code. Rolling back asks for every warning to be ticked first. In a browser the page
+   others only download code. A prerelease is only offered here and by the app menu, never by the automatic
+   check. Rolling back asks for every warning to be ticked first. In a browser the page
    only shows the version of the code: a browser always loads the newest code. */
 'use strict';
 (function (root) {
@@ -58,8 +59,8 @@
         );
     } else {
       list.push(
-        '安卓系统正常情况下不允许降级安装：旧安装包不能直接覆盖当前应用，必须先卸载当前应用。',
-        '卸载会删除应用里保存的全部歌曲、谱面、设置和登录信息。我已经导出了需要保留的内容。',
+        '多数手机不允许降级安装，需要先卸载当前应用；部分 root 后的手机可以直接降级覆盖，但旧应用可能读不懂新版本留下的数据，出现闪退或数据损坏。',
+        '如果需要卸载，卸载会删除应用里保存的全部歌曲、谱面、设置和登录信息。我已经导出了需要保留的内容，或者接受这个风险。',
         '旧应用启动后可能会自动下载最新代码，或提示更新；旧应用也不支持之后新增的功能。',
       );
     }
@@ -97,13 +98,13 @@
             : `${
                 p.upToDate
                   ? `<p class="update-ok">已是最新版本（代码 ${e(result.site)}${result.app ? '，客户端 ' + e(result.app.version) : ''}）。</p>`
-                  : `<div class="update-next"><small>下一个版本</small><b>${e(p.siteNewer ? result.site : result.app?.version)}</b><span>${e(p.latest ? '发布于 ' + when(p.latest.date) : '')}</span>${p.needsApp ? '<p class="update-warn">这个版本更改了客户端本体，必须先更新安卓应用，之后再更新代码。</p>' : p.siteNewer && !p.appNewer ? '<p class="field-hint">客户端没有变更，只需要更新代码（从 GitHub 下载有变化的文件）。</p>' : ''}<div class="button-row">${p.appNewer ? `<button id="updateApp" type="button" class="primary">更新客户端 ${e(result.app.version)}</button>` : ''}${p.siteNewer ? `<button id="updateSite" type="button" ${p.canSite ? (p.appNewer ? '' : 'class="primary"') : 'disabled title="请先更新客户端"'}>只更新代码 ${e(result.site)}</button>` : ''}</div></div>`
+                  : `<div class="update-next"><small>下一个版本${p.latest?.prerelease ? ' · <span class="update-pre">预发布</span>' : ''}</small><b>${e(p.siteNewer ? result.site : result.app?.version)}</b><span>${e(p.latest ? '发布于 ' + when(p.latest.date) : '')}</span>${p.latest?.prerelease ? '<p class="field-hint">预发布版本仍在测试，自动检查不会推送它，只有手动检查时才会出现。</p>' : ''}${p.needsApp ? '<p class="update-warn">这个版本更改了客户端本体，必须先更新安卓应用，之后再更新代码。</p>' : p.siteNewer && !p.appNewer ? '<p class="field-hint">客户端没有变更，只需要更新代码（从 GitHub 下载有变化的文件）。</p>' : ''}<div class="button-row">${p.appNewer ? `<button id="updateApp" type="button" class="primary">更新客户端 ${e(result.app.version)}</button>` : ''}${p.siteNewer ? `<button id="updateSite" type="button" ${p.canSite ? (p.appNewer ? '' : 'class="primary"') : 'disabled title="请先更新客户端"'}>只更新代码 ${e(result.site)}</button>` : ''}</div></div>`
               }<details class="update-history" ${confirming ? 'open' : ''}><summary>历史版本 ${history.length}</summary><ol>${history
                 .map((r) => {
                   const current = r.version === info.site,
                     tooNew = Number(r.minApp || 0) > Number(info.appCode),
                     older = Number(r.app?.code) < Number(info.appCode);
-                  return `<li><div><b>${e(r.version)}</b><small>${e(when(r.date))} · ${r.client ? '客户端有变更' : '仅代码'}${current ? ' · 当前代码' : ''}</small></div><div class="button-row">${
+                  return `<li><div><b>${e(r.version)}</b><small>${r.prerelease ? '<span class="update-pre">预发布</span> ' : ''}${e(when(r.date))} · ${r.client ? '客户端有变更' : '仅代码'}${current ? ' · 当前代码' : ''}</small></div><div class="button-row">${
                     current
                       ? ''
                       : `<button type="button" data-rollback-site="${e(r.ref)}" ${tooNew ? 'disabled title="需要更新的客户端"' : ''}>${compare(r.version, info.site) < 0 ? '回滚代码' : '安装此代码'}</button>`

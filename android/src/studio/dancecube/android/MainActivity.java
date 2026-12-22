@@ -139,33 +139,48 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
-    /** Looks for a newer version in the background. Stays silent at start-up when there is none. */
+    /**
+     * Looks for a newer version in the background. Stays silent at start-up when there is none.
+     * Automatic checks skip prereleases (6.8.0): while the newest version is one, they only offer the newest
+     * stable version and the app of release.json. Asking by hand offers the prerelease code and app too.
+     */
     private void check(final boolean asked) {
         checked = true;
         io.execute(() -> {
-            String found = null, problem = null;
+            String found = null, foundTag = null, problem = null;
             GitHubSource.AppRelease release = null;
-            boolean needsApp = false;
+            boolean needsApp = false, preview = false;
             final String local = installer.installedVersion();
             try {
                 GitHubSource.Updates updates = source.updates();
                 lastUpdates = updates;
-                if (VersionPolicy.newer(updates.site, local)) found = updates.site;
-                release = updates.app != null && updates.app.code > appCode() ? updates.app : null;
+                if (asked || !updates.prerelease()) {
+                    if (VersionPolicy.newer(updates.site, local)) found = updates.site;
+                    JSONObject item = found == null ? null : entry(updates, found, null);
+                    preview = item != null && item.optBoolean("prerelease");
+                } else {
+                    JSONObject stable = updates.stable();
+                    if (stable != null && VersionPolicy.newer(stable.optString("version"), local)) {
+                        found = stable.optString("version");
+                        foundTag = stable.optString("ref");
+                    }
+                }
+                GitHubSource.AppRelease newest = asked ? updates.newestApp() : updates.app;
+                release = newest != null && newest.code > appCode() ? newest : null;
                 needsApp = found != null && minApp(updates, found) > appCode();
             } catch (IOException e) {
                 problem = e.getMessage();
             }
             final GitHubSource.AppRelease app = release;
-            final String version = found, error = problem;
-            final boolean appFirst = needsApp;
+            final String version = found, tag = foundTag, error = problem;
+            final boolean appFirst = needsApp, pre = preview;
             runOnUiThread(() -> {
                 if (isFinishing() || busy || customView != null) return;
                 // The app first: a new site may need it. A site that needs a newer app waits for it.
                 if (app != null) offerApp(app, () -> {
-                    if (version != null && !appFirst) offer(local, version);
+                    if (version != null && !appFirst) offer(local, version, tag, pre);
                 });
-                else if (version != null && !appFirst) offer(local, version);
+                else if (version != null && !appFirst) offer(local, version, tag, pre);
                 else if (asked)
                     new AlertDialog.Builder(this)
                             .setMessage(error == null ? "已是最新版本。网站 " + local + "，应用 " + appVersion() : "检查更新失败：" + error)
@@ -175,12 +190,13 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void offer(String local, String version) {
+    private void offer(String local, String version, final String tag, boolean prerelease) {
         new AlertDialog.Builder(this)
-                .setTitle("发现新版本 " + version)
+                .setTitle((prerelease ? "发现预发布版本 " : "发现新版本 ") + version)
                 .setMessage("当前版本 " + (local == null ? "未知" : local)
-                        + "。歌曲和设置会保留，更新后页面会重新加载；只下载有变化的文件。")
-                .setPositiveButton("更新", (d, w) -> start(true))
+                        + "。歌曲和设置会保留，更新后页面会重新加载；只下载有变化的文件。"
+                        + (prerelease ? "\n\n预发布版本仍在测试，可能有未发现的问题；自动检查不会推送它。" : ""))
+                .setPositiveButton("更新", (d, w) -> start(true, tag))
                 .setNegativeButton("稍后", null)
                 .show();
     }
@@ -245,11 +261,12 @@ public class MainActivity extends Activity {
                     lastUpdates = updates;
                     out.put("ok", true);
                     out.put("site", updates.site);
-                    if (updates.app != null) {
+                    GitHubSource.AppRelease newest = updates.newestApp();
+                    if (newest != null) {
                         JSONObject app = new JSONObject();
-                        app.put("version", updates.app.version);
-                        app.put("code", updates.app.code);
-                        app.put("size", updates.app.size);
+                        app.put("version", newest.version);
+                        app.put("code", newest.code);
+                        app.put("size", newest.size);
                         out.put("app", app);
                     }
                     out.put("history", updates.history);
@@ -285,11 +302,12 @@ public class MainActivity extends Activity {
         public void updateApp() {
             runOnUiThread(() -> {
                 GitHubSource.Updates updates = lastUpdates;
-                if (updates == null || updates.app == null || updates.app.code <= appCode()) {
+                GitHubSource.AppRelease newest = updates == null ? null : updates.newestApp();
+                if (newest == null || newest.code <= appCode()) {
                     message("安卓应用已是最新版本。");
                     return;
                 }
-                MainActivity.this.updateApp(updates.app);
+                MainActivity.this.updateApp(newest);
             });
         }
 

@@ -14,7 +14,8 @@
     [5, '欧美'],
     [6, '其他'],
   ];
-  const EMPTY = { 3: '官方目前没有粤语歌曲的版权，这一类暂时为空。歌曲返厂后会自动出现在这里。' };
+  // One wording for every empty category: the cause may be licences, the network or a silent official fix.
+  const EMPTY = '无数据返回';
 
   const songId = (x) => Number(x?.MusicID ?? x?.MusicId ?? x?.musicId);
   const songName = (x) => String(x?.Name ?? x?.MusicName ?? x?.ResourceName ?? '');
@@ -155,7 +156,7 @@
                 `<div class="favorite-pick"><b>${e(r.name)}</b><small>#${e(r.id)}</small><button type="button" class="favorite-star${ids.has(r.id) ? ' on' : ''}" data-favorite-toggle="${e(r.id)}" aria-pressed="${ids.has(r.id)}" aria-label="${ids.has(r.id) ? '取消收藏' : '收藏'} ${e(r.name)}">${ids.has(r.id) ? '★' : '☆'}</button></div>`,
             )
             .join('') || '<p class="empty-state">没有匹配的歌曲</p>'
-        : `<p class="empty-state">${e(EMPTY[category] || '官方没有返回这一类的歌曲')}</p>`;
+        : `<p class="empty-state">${e(EMPTY)}</p>`;
       box.querySelectorAll('[data-favorite-toggle]').forEach((button) => {
         button.onclick = () => {
           const id = Number(button.dataset.favoriteToggle),

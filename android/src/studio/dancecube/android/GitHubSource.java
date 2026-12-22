@@ -320,6 +320,49 @@ class GitHubSource {
             this.app = app;
             this.history = history;
         }
+
+        /**
+         * True while the newest entry of android/history.json is a prerelease: the code on main is then a
+         * preview. Automatic checks leave it alone (6.8.0); asking by hand still offers it.
+         */
+        boolean prerelease() {
+            JSONObject top = history.optJSONObject(0);
+            return top != null && top.optBoolean("prerelease");
+        }
+
+        /** The newest version that is not a prerelease, or null. */
+        JSONObject stable() {
+            for (int i = 0; i < history.length(); i++) {
+                JSONObject item = history.optJSONObject(i);
+                if (item != null && !item.optBoolean("prerelease")) return item;
+            }
+            return null;
+        }
+
+        /**
+         * The newest app anywhere: release.json holds the stable one; a prerelease app is only in the history.
+         * Offered when asked by hand.
+         */
+        AppRelease newestApp() {
+            AppRelease best = app;
+            for (int i = 0; i < history.length(); i++) {
+                JSONObject item = history.optJSONObject(i), json = item == null ? null : item.optJSONObject("app");
+                if (json == null || !item.optBoolean("client")) continue;
+                try {
+                    JSONObject shaped = new JSONObject()
+                            .put("version", json.optString("version"))
+                            .put("versionCode", json.optLong("code"))
+                            .put("size", json.optLong("size"))
+                            .put("file", json.optString("file"))
+                            .put("sha256", json.optString("sha256"));
+                    AppRelease found = new AppRelease(shaped);
+                    if (best == null || found.code > best.code) best = found;
+                } catch (IOException | JSONException ignored) {
+                    // An entry without a complete app is skipped.
+                }
+            }
+            return best;
+        }
     }
 
     /** One file list for all three answers; each file is checked against it like any other. */

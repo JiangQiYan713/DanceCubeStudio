@@ -212,7 +212,8 @@
         if (Number(info.UserID) !== Number(id)) throw Error('官方未返回该玩家的可见资料');
         const hidden = privateProfile(info);
         $('peopleProfile').innerHTML =
-          `<section class="public-profile"><div class="account-profile profile-expanded">${portrait(info, e)}<div><h4>${e(info.UserName || '玩家 ' + id)}</h4><p>ID ${id} · ${e(info.CityName || '地区未提供')}</p></div></div>${hidden ? '<p class="account-note">🔒 该玩家的隐私设置限制资料展示。仅显示本次官方明确返回的基本资料，不继续请求成绩。</p>' : `<div class="account-metrics">${statsHTML(publicValues(info))}</div>${Number(info.TeamID) > 0 ? '<button id="publicTeam">查看所属战队</button> ' : ''}<button id="publicScores">按需读取公开成绩</button><div id="publicScoreRows"></div>`}</section>`;
+          `<section class="public-profile"><div class="account-profile profile-expanded">${portrait(info, e)}<div><h4>${e(info.UserName || '玩家 ' + id)}</h4><p>ID ${id} · ${e(info.CityName || '地区未提供')}</p></div></div>${hidden ? '<p class="account-note">🔒 该玩家的隐私设置限制资料展示。仅显示本次官方明确返回的基本资料，不继续请求成绩。</p>' : `<div class="account-metrics">${statsHTML(publicValues(info))}</div>${Number(info.TeamID) > 0 ? '<button id="publicTeam">查看所属战队</button> ' : ''}<button id="publicScores">按需读取公开成绩</button><div id="publicScoreRows"></div>`}${h.openPlayer ? '<button id="publicOpen" class="primary">打开玩家主页</button>' : ''}</section>`;
+        if ($('publicOpen')) $('publicOpen').onclick = () => h.openPlayer(id);
         if ($('publicTeam')) $('publicTeam').onclick = () => preview(Number(info.TeamID), 'team');
         if ($('publicScores'))
           $('publicScores').onclick = async (event) => {
@@ -391,5 +392,5 @@
       await search(true);
     }
   }
-  root.DCAccountPeople = { render, searchPlan, searchPage, privateProfile, publicValues };
+  root.DCAccountPeople = { render, searchPlan, searchPage, privateProfile, publicValues, portrait };
 })(typeof window === 'undefined' ? globalThis : window);
