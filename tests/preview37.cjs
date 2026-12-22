@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   path = require('node:path'),
   vm = require('node:vm'),
@@ -45,7 +46,7 @@ for (const file of [
   'show',
   'show-preview',
 ])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + file + '.js'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(distFile(file), 'utf8'), ctx);
 const C = ctx.DCCore,
   P = ctx.DCPreview,
   V = ctx.DCShowPreview,

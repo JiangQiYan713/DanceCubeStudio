@@ -1,3 +1,4 @@
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   vm = require('node:vm'),
   assert = require('node:assert/strict'),
@@ -14,9 +15,8 @@ const sandbox = {
   DataView,
 };
 vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/core.js'), 'utf8'), sandbox);
-for (const name of ['rhythm', 'charting'])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + name + '.js'), 'utf8'), sandbox);
+vm.runInContext(fs.readFileSync(distFile('core'), 'utf8'), sandbox);
+for (const name of ['rhythm', 'charting']) vm.runInContext(fs.readFileSync(distFile(name), 'utf8'), sandbox);
 const C = sandbox.DCCore;
 const sources = JSON.parse(
     fs.readFileSync(path.join(__dirname, '../dist/assets/default-charts.json'), 'utf8'),

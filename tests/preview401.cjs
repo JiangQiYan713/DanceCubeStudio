@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   path = require('node:path'),
   vm = require('node:vm'),
@@ -50,7 +51,7 @@ for (const f of [
   'editor-skin',
   'show-preview',
 ])
-  vm.runInContext(fs.readFileSync(path.join(root, f + '.js'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(distFile(f), 'utf8'), ctx);
 const near = (a, b, t = 1e-6) => assert(Math.abs(a - b) < t, `${a} != ${b}`),
   plain = (x) => JSON.parse(JSON.stringify(x));
 (async () => {

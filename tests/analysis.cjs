@@ -1,3 +1,4 @@
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   vm = require('node:vm'),
   assert = require('node:assert/strict');
@@ -40,15 +41,8 @@ const done = new Promise((r, j) => {
     },
   };
 vm.createContext(context);
-context.importScripts = () =>
-  vm.runInContext(
-    fs.readFileSync(require('node:path').join(__dirname, '../dist/timing.js'), 'utf8'),
-    context,
-  );
-vm.runInContext(
-  fs.readFileSync(require('node:path').join(__dirname, '../dist/analysis-worker.js'), 'utf8'),
-  context,
-);
+context.importScripts = () => vm.runInContext(fs.readFileSync(distFile('timing'), 'utf8'), context);
+vm.runInContext(fs.readFileSync(distFile('analysis-worker'), 'utf8'), context);
 context.onmessage({ data: { type: 'analyze', samples: audio.buffer, sampleRate, bpm: 120 } });
 done
   .then((a) => {

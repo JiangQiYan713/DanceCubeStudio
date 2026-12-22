@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   path = require('node:path'),
   assert = require('node:assert/strict'),
@@ -10,7 +11,7 @@ const dom = new JSDOM('<div id="body"></div>', {
   w = dom.window,
   d = w.document;
 for (const name of ['core', 'account-core', 'account-people'])
-  w.eval(fs.readFileSync(path.join(__dirname, '../dist/' + name + '.js'), 'utf8'));
+  w.eval(fs.readFileSync(distFile(name), 'utf8'));
 const P = w.DCAccountPeople,
   plain = (x) => JSON.parse(JSON.stringify(x)),
   esc = (s) =>

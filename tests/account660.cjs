@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 /* 6.6.0 account features with an invented official service: best scores with free conditions and the
    满分 rule, official covers, score pictures, the avatar upload, and asking before an account is removed. */
 const fs = require('node:fs'),
@@ -136,7 +137,7 @@ for (const name of [
   'account-page',
   'account',
 ])
-  w.eval(fs.readFileSync(path.join(__dirname, '../dist/' + name + '.js'), 'utf8'));
+  w.eval(fs.readFileSync(distFile(name), 'utf8'));
 const e = (s) =>
   String(s).replace(
     /[&<>"']/g,

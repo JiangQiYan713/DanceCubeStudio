@@ -1,12 +1,12 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   vm = require('node:vm'),
   assert = require('node:assert/strict'),
   x = { console };
 x.window = x;
 vm.createContext(x);
-for (const f of ['core', 'rec-core', 'rec-overlay'])
-  vm.runInContext(fs.readFileSync(__dirname + '/../dist/' + f + '.js', 'utf8'), x);
+for (const f of ['core', 'rec-core', 'rec-overlay']) vm.runInContext(fs.readFileSync(distFile(f), 'utf8'), x);
 const R = x.DCRecCore,
   t = new R.Tracker({ fps: 30, flight: 0.5, sparse: true });
 const d = (lane, q) => ({ lane, q, x: 80 + q * 20, y: 90, size: 16, type: 0, score: 0.95, body: 0 });

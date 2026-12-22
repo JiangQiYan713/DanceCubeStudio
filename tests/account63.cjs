@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   path = require('node:path'),
   assert = require('node:assert/strict'),
@@ -11,14 +12,14 @@ function page() {
   const w = new JSDOM('<body></body>', { url: 'http://localhost:8965/', runScripts: 'outside-only' }).window;
   Object.assign(w, { Response, TextEncoder, TextDecoder });
   w.console = { ...console, info() {} };
-  for (const name of ['core', 'account-core']) w.eval(read(`dist/${name}.js`));
+  for (const name of ['core', 'account-core']) w.eval(fs.readFileSync(distFile(name), 'utf8'));
   return w;
 }
 
 (async () => {
   /* Machine login: the scanned text goes out as it is, once, as qrCode. */
   const w = page();
-  for (const name of ['account-scan', 'account-records']) w.eval(read(`dist/${name}.js`));
+  for (const name of ['account-scan', 'account-records']) w.eval(fs.readFileSync(distFile(name), 'utf8'));
   const plan = w.DCAccountScan.loginPlan('  http://a.invalid/?x=1&y=测试 ');
   assert.equal(plan.path, '/api/Machine/AppLogin');
   assert.equal(plan.params.qrCode, 'http://a.invalid/?x=1&y=测试');
@@ -76,7 +77,7 @@ function page() {
   assert(best.includes('传奇 16') && best.includes('专家 16') && best.includes('全国第 12'));
 
   /* Ratings and comments: numbers are bounded, markup of others becomes plain text. */
-  for (const name of ['account-feedback']) w.eval(read(`dist/${name}.js`));
+  for (const name of ['account-feedback']) w.eval(fs.readFileSync(distFile(name), 'utf8'));
   const F = w.DCAccountFeedback;
   assert.equal(
     F.plain('<p>好<script>x</script></p><p>谱<img src=x onerror="window.hit=1"><br>面</p>').replace(
@@ -109,10 +110,15 @@ function page() {
     for (const [, id] of read('dist/app/' + file).matchAll(/^\$\('([\w-]+)'\)/gm))
       assert(ids.has(id), `${file}: #${id} is missing in index.html`);
   for (const [, icon] of html.matchAll(/href="#(i-[\w-]+)"/g)) assert(ids.has(icon), icon);
-  for (const [, icon] of read('dist/account-page.js').matchAll(/'(i-[\w-]+)'/g)) assert(ids.has(icon), icon);
+  for (const [, icon] of fs.readFileSync(distFile('account-page'), 'utf8').matchAll(/'(i-[\w-]+)'/g))
+    assert(ids.has(icon), icon);
 
   /* The layout preview keeps the zones even when the game will hide them. */
-  assert(/function drawLayout[\s\S]*?drawPads\([^)]*showPads: true/.test(read('dist/play-lab.js')));
+  assert(
+    /function drawLayout[\s\S]*?drawPads\([^)]*showPads: true/.test(
+      fs.readFileSync(distFile('play-lab'), 'utf8'),
+    ),
+  );
 
   /* Fake accounts: development only, and nothing leaves the computer. */
   const shipped = fs
@@ -125,7 +131,7 @@ function page() {
     outside = [];
   fake.fetch = async (url) => (outside.push(String(url)), new Response(''));
   fake.eval(read('dev/fakeuser/fakeuser.js'));
-  fake.eval(read('dist/account-store.js'));
+  fake.eval(fs.readFileSync(distFile('account-store'), 'utf8'));
   const store = new fake.DCAccountStore.Accounts(fake.localStorage),
     get = (url, token) =>
       fake.fetch('https://dancedemo.shenghuayule.com/Dance' + url, {

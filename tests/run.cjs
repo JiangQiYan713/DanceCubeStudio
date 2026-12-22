@@ -18,7 +18,8 @@ const files = fs
   .readdirSync(__dirname)
   .filter(
     (name) =>
-      name.endsWith('.cjs') && !['run.cjs', 'setup.cjs', 'load-app.cjs', 'app-harness.cjs'].includes(name),
+      name.endsWith('.cjs') &&
+      !['run.cjs', 'setup.cjs', 'load-app.cjs', 'app-harness.cjs', 'dist-file.cjs'].includes(name),
   )
   .filter((name) => !words.length || words.some((word) => name.includes(word)));
 const env = {

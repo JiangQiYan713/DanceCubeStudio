@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   vm = require('node:vm'),
   path = require('node:path'),
@@ -19,7 +20,7 @@ const ctx = {
 };
 vm.createContext(ctx);
 for (const name of ['core', 'project', 'formats', 'recipes', 'docs', 'account-core', 'account-store'])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + name + '.js'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(distFile(name), 'utf8'), ctx);
 const C = ctx.DCCore,
   R = ctx.DCRecipes,
   D = ctx.DCDocs,

@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   path = require('node:path'),
   vm = require('node:vm'),
@@ -16,7 +17,7 @@ const x = {
 x.window = x;
 vm.createContext(x);
 for (const f of ['core', 'preview-assets', 'preview-shared', 'hold-effects'])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + f + '.js'), 'utf8'), x);
+  vm.runInContext(fs.readFileSync(distFile(f), 'utf8'), x);
 (async () => {
   const P = x.DCPreview,
     H = x.DCHoldEffects,

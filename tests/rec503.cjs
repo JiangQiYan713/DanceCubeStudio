@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   vm = require('node:vm'),
   assert = require('node:assert/strict'),
@@ -6,7 +7,7 @@ const fs = require('node:fs'),
 x.window = x;
 vm.createContext(x);
 for (const f of ['core', 'rec-core', 'rec-robust', 'rec-continuity'])
-  vm.runInContext(fs.readFileSync(__dirname + '/../dist/' + f + '.js', 'utf8'), x);
+  vm.runInContext(fs.readFileSync(distFile(f), 'utf8'), x);
 const R = x.DCRecCore;
 const e = (time, id, extra = {}) => ({
   time,

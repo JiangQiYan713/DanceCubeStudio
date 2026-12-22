@@ -1,11 +1,12 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   vm = require('node:vm'),
   assert = require('node:assert/strict'),
   x = { URL, TextEncoder, TextDecoder, console };
 x.window = x;
 vm.createContext(x);
-vm.runInContext(fs.readFileSync(__dirname + '/../dist/account-core.js', 'utf8'), x);
+vm.runInContext(fs.readFileSync(distFile('account-core'), 'utf8'), x);
 const A = x.DCAccountCore,
   id = 18023,
   record = {

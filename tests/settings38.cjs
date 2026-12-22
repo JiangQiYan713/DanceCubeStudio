@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   path = require('node:path'),
   vm = require('node:vm'),
@@ -15,7 +16,7 @@ for (const file of [
   'account-core',
   'account-profile',
 ])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + file + '.js'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(distFile(file), 'utf8'), ctx);
 const S = ctx.DCSettings,
   P = ctx.DCPreview,
   A = ctx.DCAccountCore,
@@ -158,11 +159,7 @@ assert(!A.expiry({ ExpireTime: null }, now).soon);
 const stored = JSON.parse(fs.readFileSync(path.join(__dirname, '../dist/assets/web-defaults.json'), 'utf8'));
 assert.deepEqual(plain(S.unpack(stored)), plain(S.pack(defaults).settings));
 assert(!fs.existsSync(path.join(__dirname, '../dist/assets/web-background/index.html')));
-assert(
-  !fs
-    .readFileSync(path.join(__dirname, '../dist/web-settings.js'), 'utf8')
-    .includes('assets/web-background/index.html'),
-);
+assert(!fs.readFileSync(distFile('web-settings'), 'utf8').includes('assets/web-background/index.html'));
 console.log(
   'PASS v3.8 preferences: theme/line settings, rational line classes, portable JSON without credentials, legacy migration, finite bounds, reference-pixel geometry at 3 sizes, center-aligned hexes, 7-day expiry and external wallpaper without bundled snapshot.',
 );

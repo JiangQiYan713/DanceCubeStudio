@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   vm = require('node:vm'),
   assert = require('node:assert/strict'),
@@ -6,8 +7,7 @@ const fs = require('node:fs'),
 const x = { console, URL, Blob, Response, TextEncoder, TextDecoder };
 x.window = x;
 vm.createContext(x);
-for (const f of ['core', 'rec-core'])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + f + '.js'), 'utf8'), x);
+for (const f of ['core', 'rec-core']) vm.runInContext(fs.readFileSync(distFile(f), 'utf8'), x);
 const C = x.DCCore,
   R = x.DCRecCore,
   plain = (v) => JSON.parse(JSON.stringify(v)),

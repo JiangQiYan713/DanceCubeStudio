@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   path = require('node:path'),
   assert = require('node:assert/strict'),
@@ -51,8 +52,7 @@ w.HTMLCanvasElement.prototype.getContext = function () {
     },
   });
 };
-for (const f of ['core', 'mui', 'skin-format', 'skin'])
-  w.eval(fs.readFileSync(path.join(root, f + '.js'), 'utf8'));
+for (const f of ['core', 'mui', 'skin-format', 'skin']) w.eval(fs.readFileSync(distFile(f), 'utf8'));
 const $ = (id) => d.getElementById(id),
   sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, msg) {

@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   path = require('node:path'),
   assert = require('node:assert/strict'),
@@ -68,7 +69,7 @@ w.Image = class {
   }
 };
 for (const file of ['core', 'settings-core', 'project', 'cursors', 'web-settings'])
-  w.eval(fs.readFileSync(path.join(__dirname, '../dist/' + file + '.js'), 'utf8'));
+  w.eval(fs.readFileSync(distFile(file), 'utf8'));
 p = w.DCSettings.normalize({ ...w.DCProject.DEFAULT_SETTINGS });
 const esc = (s) =>
     String(s).replace(/[&<>"]/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[x]),

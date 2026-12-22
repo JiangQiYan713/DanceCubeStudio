@@ -1,11 +1,12 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   vm = require('node:vm'),
   assert = require('node:assert/strict');
 const context = { console, TextEncoder, TextDecoder, Blob, crypto: require('node:crypto').webcrypto };
 vm.createContext(context);
 for (const f of ['core', 'units', 'play-core'])
-  vm.runInContext(fs.readFileSync(__dirname + '/../dist/' + f + '.js', 'utf8'), context);
+  vm.runInContext(fs.readFileSync(distFile(f), 'utf8'), context);
 const C = context.DCCore,
   P = context.DCPlayCore,
   chart = (notes) => C.validateChart({ bpm: 120, timings: [], effects: [], offset: 0, audioBeat: 0, notes }),

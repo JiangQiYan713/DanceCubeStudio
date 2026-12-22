@@ -1,10 +1,10 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 /* 对线: a chart written at one fixed tempo over a song that slows down and speeds up again. */
 const fs = require('node:fs'),
   path = require('node:path'),
   assert = require('node:assert/strict');
-for (const name of ['core', 'realign'])
-  (0, eval)(fs.readFileSync(path.join(__dirname, '../dist', name + '.js'), 'utf8'));
+for (const name of ['core', 'realign']) (0, eval)(fs.readFileSync(distFile(name), 'utf8'));
 const C = globalThis.DCCore,
   { realign } = globalThis.DCRealign,
   timings = [];

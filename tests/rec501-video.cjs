@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   vm = require('node:vm'),
   assert = require('node:assert/strict'),
@@ -7,7 +8,7 @@ x.window = x;
 x.DCRecCore = {};
 x.DCCore = {};
 vm.createContext(x);
-vm.runInContext(fs.readFileSync(__dirname + '/../dist/rec-lab.js', 'utf8'), x);
+vm.runInContext(fs.readFileSync(distFile('rec-lab'), 'utf8'), x);
 function fixture(total = 40) {
   let time = -1,
     decoded = -1,

@@ -16,6 +16,8 @@ npm test -- play app60   # 只运行名称包含这些词的测试
 
 安卓部分在 JVM 上单独测试，命令见 android/README.md。
 
+站点脚本按模块放在 `dist/js/<模块>/`。测试里用 `require('./dist-file.cjs')('play-core')` 按文件名取路径，不要写死目录；`dist-file.cjs` 是辅助文件，不作为测试运行。
+
 ## 6.7.0 新增
 
 - `comments670.cjs`：评论格式的过滤与发送、官方规则（玩过、非本人谱面、每人一次、必须评分、仅谱师回复）、点赞、删除、点 ID 打开主页。

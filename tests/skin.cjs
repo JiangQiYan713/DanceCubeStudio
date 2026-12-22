@@ -1,3 +1,4 @@
+const distFile = require('./dist-file.cjs');
 const vm = require('node:vm'),
   fs = require('node:fs'),
   path = require('node:path'),
@@ -13,8 +14,7 @@ const ctx = {
 };
 ctx.window = ctx;
 vm.createContext(ctx);
-for (const name of ['core', 'mui', 'skin'])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + name + '.js'), 'utf8'), ctx);
+for (const name of ['core', 'mui', 'skin']) vm.runInContext(fs.readFileSync(distFile(name), 'utf8'), ctx);
 const mui = fs.readFileSync(path.join(__dirname, '../dist/assets/skin/script-key-6K.mui'));
 const textures = [
   'guangbiaoa.png',

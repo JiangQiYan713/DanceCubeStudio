@@ -41,7 +41,7 @@ async function docsModal(file, title) {
 $('settingsBtn').onclick = settingsModal;
 $('userGuideBtn').onclick = () => docsModal('README.md', '用户指南');
 $('devGuideBtn').onclick = () => docsModal('DEVELOPMENT.md', '开发文档');
-$('planBtn').onclick = () => docsModal('plan.MD', '计划');
+$('planBtn').onclick = () => docsModal('plan.md', '计划');
 $('legalBtn').onclick = () => docsModal('LEGAL.md', '法律声明与数据说明');
 $('onsetListBtn').onclick = onsetListModal;
 $('newSongBtn').onclick = newSongModal;

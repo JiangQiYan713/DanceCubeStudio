@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   path = require('node:path'),
   assert = require('node:assert/strict'),
@@ -193,7 +194,7 @@ for (const name of [
   'account-page',
   'account',
 ])
-  w.eval(fs.readFileSync(path.join(__dirname, '../dist/' + name + '.js'), 'utf8'));
+  w.eval(fs.readFileSync(distFile(name), 'utf8'));
 const e = (s) =>
   String(s).replace(
     /[&<>"']/g,

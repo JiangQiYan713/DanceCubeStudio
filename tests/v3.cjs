@@ -1,3 +1,4 @@
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   path = require('node:path'),
   vm = require('node:vm'),
@@ -16,7 +17,7 @@ const ctx = {
 };
 vm.createContext(ctx);
 for (const name of ['core', 'project', 'formats', 'rhythm', 'charting'])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + name + '.js'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(distFile(name), 'utf8'), ctx);
 const C = ctx.DCCore,
   F = ctx.DCFormats,
   P = ctx.DCProject,

@@ -1,11 +1,11 @@
+const distFile = require('./dist-file.cjs');
 const vm = require('node:vm'),
   fs = require('node:fs'),
   assert = require('node:assert/strict'),
   path = require('node:path');
 const ctx = { console, Float32Array, Float64Array, crypto: require('node:crypto').webcrypto };
 vm.createContext(ctx);
-for (const name of ['timing', 'core', 'mui'])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + name + '.js'), 'utf8'), ctx);
+for (const name of ['timing', 'core', 'mui']) vm.runInContext(fs.readFileSync(distFile(name), 'utf8'), ctx);
 function make(segments, offset = 0.237) {
   const sr = 22050,
     duration = segments.at(-1).end,

@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 /* 6.7.0 ratings and comments with an invented official service: what is shown of others' HTML, what is
    sent, the official rules (played, not one's own chart, one comment each, stars required, replies only
    by the author), likes, deleting, and the commenter's number opening their page. */
@@ -12,8 +13,7 @@ const dom = new JSDOM('<div id="box"></div>', {
   }),
   w = dom.window,
   doc = w.document;
-for (const name of ['account-core', 'account-feedback'])
-  w.eval(fs.readFileSync(path.join(__dirname, '../dist/' + name + '.js'), 'utf8'));
+for (const name of ['account-core', 'account-feedback']) w.eval(fs.readFileSync(distFile(name), 'utf8'));
 const F = w.DCAccountFeedback,
   e = (s) =>
     String(s).replace(

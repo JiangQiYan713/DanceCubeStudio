@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 /* 6.7.0 playtest rules and pieces without a page: how a finger takes, keeps and lets go of a lane, the
    key status trapezoids, local best records, and the built-in recipe templates. */
 const fs = require('node:fs'),
@@ -7,7 +8,7 @@ const fs = require('node:fs'),
   v = { console, TextEncoder, TextDecoder, Blob };
 vm.createContext(v);
 for (const f of ['core', 'units', 'play-core', 'play-results', 'preview-shared', 'play-status', 'recipes'])
-  vm.runInContext(fs.readFileSync(__dirname + '/../dist/' + f + '.js', 'utf8'), v);
+  vm.runInContext(fs.readFileSync(distFile(f), 'utf8'), v);
 const C = v.DCCore,
   P = v.DCPlayCore,
   R = v.DCPlayResults,

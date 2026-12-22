@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 /* The automatic charting engine on synthetic music with a known answer. */
 const fs = require('node:fs'),
   vm = require('node:vm'),
@@ -8,7 +9,7 @@ const x = { console, crypto: require('node:crypto').webcrypto, TextEncoder, Text
 x.window = x;
 vm.createContext(x);
 for (const name of ['core', 'rhythm', 'charting'])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + name + '.js'), 'utf8'), x);
+  vm.runInContext(fs.readFileSync(distFile(name), 'utf8'), x);
 const C = x.DCCore,
   weights = { 双押海: 40, 交互: 45, 纵连: 25, 滑键: 35, 散点: 50, 锁手: 20, 跳拍: 25, 复合: 35, 协调: 30 };
 

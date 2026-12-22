@@ -32,7 +32,8 @@ const scripts = (folder) =>
     'package.json': (text) => text.replace(/("version": ")[^"]+/, `$1${version}`),
     'dist/index.html': (text) => tags(text).replace(/(<span class="version"[^>]*>)[^<]*/g, `$1${version}`),
   };
-for (const name of [...scripts('dist'), ...scripts('dist/app')]) changes[name] = tags;
+const modules = fs.readdirSync(file('dist/js')).map((name) => scripts('dist/js/' + name));
+for (const name of [...scripts('dist'), ...scripts('dist/app'), ...modules.flat()]) changes[name] = tags;
 
 let stale = 0;
 for (const [name, change] of Object.entries(changes)) {

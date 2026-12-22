@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 /* Regression tests for the problems fixed in 6.2.0. */
 const fs = require('node:fs'),
   vm = require('node:vm'),
@@ -13,7 +14,7 @@ function sandbox(names, extra = {}) {
   }; // prettier-ignore
   x.window = x;
   vm.createContext(x);
-  for (const name of names) vm.runInContext(read(name + '.js'), x);
+  for (const name of names) vm.runInContext(fs.readFileSync(distFile(name), 'utf8'), x);
   return x;
 }
 const names = [

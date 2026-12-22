@@ -35,7 +35,7 @@ http
       const page = fs
         .readFileSync(file, 'utf8')
         .replace(
-          /(<script src="account-core\.js[^>]*><\/script>)/,
+          /(<script src="js\/account\/account-core\.js[^>]*><\/script>)/,
           '$1<script src="__fakeuser.js"></script>',
         );
       return response

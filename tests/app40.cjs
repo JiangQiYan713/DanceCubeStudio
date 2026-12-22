@@ -183,10 +183,10 @@ async function until(test, message) {
       doc.querySelector('.version').textContent,
       fs.readFileSync(path.join(__dirname, '../VERSION'), 'utf8').trim(),
     );
-    assert(!requests.some((x) => /plan\.MD/.test(x)));
+    assert(!requests.some((x) => /plan\.md/.test(x)));
     $('planBtn').click();
     await until(() => $('docsBody')?.textContent.includes('扫码登录机台'), 'lazy plan');
-    assert.equal(requests.filter((x) => /plan\.MD/.test(x)).length, 1);
+    assert.equal(requests.filter((x) => /plan\.md/.test(x)).length, 1);
     assert($('docsBody').textContent.includes('网站热键自定义'));
     $('modal').close();
     const choose = (t) => doc.querySelector('[data-tool="' + t + '"]').click(),

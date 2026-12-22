@@ -27,7 +27,9 @@ node tools/serve.cjs --fakeuser # 假账号调试模式，见 dev/fakeuser/READM
 | 路径 | 内容 |
 | --- | --- |
 | `dist/` | 完整网站，也是客户端更新时下载的内容 |
+| `dist/js/` | 站点模块，按目录分组：core、chart、preview、settings、show、account、rec、play |
 | `dist/app/`、`dist/css/` | 工作台脚本（按功能拆分）与样式（桌面 / 平板 / 手机分开） |
+| `dist/assets/` | 默认谱面、皮肤、表情、光标等静态资源 |
 | `android/`、`installer/` | 安卓应用与 Windows 安装器源码 |
 | `dev/fakeuser/` | **仅供开发**：编造的账号数据，用于调试账号页。不在 `dist/` 内，不会下发到客户端 |
 | `tests/`、`tools/` | 自动测试；版本同步与本地服务器 |
@@ -35,7 +37,7 @@ node tools/serve.cjs --fakeuser # 假账号调试模式，见 dev/fakeuser/READM
 
 ## 文档
 
-- [用户指南](dist/README.md)、[开发文档](dist/DEVELOPMENT.md)、[计划](dist/plan.MD)、[法律声明与致谢](dist/LEGAL.md)：网页顶部也能打开。
+- [用户指南](dist/README.md)、[开发文档](dist/DEVELOPMENT.md)、[计划](dist/plan.md)、[法律声明与致谢](dist/LEGAL.md)：网页顶部也能打开。
 - [自动写谱算法](docs/AUTO-CHARTING.md)、[测试说明](docs/testing.md)、[源码与资源说明](SOURCE-NOTICE.md)。
 
 ## 开发与发布

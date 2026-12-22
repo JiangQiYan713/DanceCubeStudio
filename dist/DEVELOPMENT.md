@@ -4,40 +4,51 @@
 
 应用为纯静态 HTML / CSS / JavaScript，发布目录 `dist/`，无需构建或第三方脚本 CDN。Web Audio 解码音乐并作为播放时钟，FFT / BPM 候选在本地 Worker 运行。账号模块按需直连官方服务，无后台代理、账号同步或外部 AI。HTTP 服务用于 Worker、fetch 与浏览器持久存储，不能依赖 file:// 打开。
 
-功能改变时同步修改对应的 Markdown。文档描述当前完整行为，避免逐版本流水账；旧版本记录放在 docs/history/。`plan.MD` 只作计划展示，其内容不自动成为开发范围。
+功能改变时同步修改对应的 Markdown。文档描述当前完整行为，避免逐版本流水账；旧版本记录放在 docs/history/。`plan.md` 只作计划展示，其内容不自动成为开发范围。
 
 维护核心约束：先验证再修改 live chart；非法操作不能留下一半数据；假键不计物量；BPM 与 Effect 分开；未知原始字段尽量保留；不在源码、日志、测试或导出物中保存账号 token 和个人接口响应。
 
 ## 模块职责
 
-| 模块 | 职责 |
-| --- | --- |
-| core.js | MC 与拍数组、BPM 积分、校验、镜像、ZIP 读写 |
-| project.js / local-library.js | 多歌曲别名、迁移、资源隔离、删除事务与缓存回收 |
-| show.js / show-editor.js | 秀谱规范、TXT / ZIP、12 / 18 轨编辑、滑条堆叠与降级备份 |
-| play-core.js / play-lab.js / play-results.js | 经典 6K 试玩判定、点击区与滑动区、理论最高完成度、全屏加载、结果图与明细 |
-| units.js | 固定 0.2 秒物量索引，实时 Combo、总物量及大整数 |
-| beat-sound.js | 14 种本地音效、上传起音分析、Web Audio 定时与取消 |
-| analysis-worker.js / timing.js | FFT、RMS、频带、频谱通量、BPM / 相位及分段估计 |
-| rhythm.js | 网格采音、预览索引与预加载桶 |
-| charting.js / realign.js | 自动写谱引擎；对线（换 BPMList 后按发声时刻吸附拍线）。作者 Claude，设计见 docs/AUTO-CHARTING.md |
-| formats.js | MC2TXT 折算、合并同类、TXT / SV 反向映射与回读清单 |
-| skin.js / mui.js | 图集、UIS 支持子集、MUI 类型表单、末尾注释 |
-| preview-shared.js / preview-assets.js / preview-calibration.js | 内外圈共用几何、运动、特效、贴图与前缘对齐 |
-| show-preview.js | 内圈、滑条、外框旋转与经典皮肤的联合渲染 |
-| settings-core.js / web-settings.js | 设置规范、主题表、条件校验、独立媒体与配置迁移 |
-| cursors.js | 本地光标库：裁边、按类别派生、绘制、导入导出与设置页 |
-| account-core.js / account-store.js | 固定官方来源与媒体白名单；本机多账号存储 |
-| account.js | 账号切换与请求、商店、背包与入库 |
-| account-page.js / account-login.js / account-scan.js / account-records.js | 账号页框架与账号选择、登录流程、机台扫码、游玩记录 / 最佳成绩 / 订单 / 战队卡片 |
-| account-feedback.js | 歌曲详情中的官方评分与评论，只读；HTML 先转成纯文字再显示 |
-| vendor/jsQR.js | 第三方二维码识别（Apache-2.0），打开扫码时才加载 |
-| account-profile.js / account-resources.js / account-people.js | 资料设置、道具图、玩家只读入口 |
-| recipes.js / recipes-ui.js | 配方格式、原子插入与本机模板库 |
-| docs.js | 转义 Markdown、允许的链接、表格与默认收起的作者条目 |
-| app/*.js | 工作台，按功能拆分，见下节 |
-| app.js | 主绘制循环、启动、全部重置、`window.DC`；最后加载 |
-| css/*.css | base 主题与控件，shell 共用骨架，desktop / tablet / phone 三套布局，其余按功能命名 |
+站点脚本按模块放在 `dist/js/<模块>/`，`index.html` 按依赖顺序逐个加载；`dist/app/` 是工作台，`dist/app.js` 最后加载。安卓应用和安装器只要求根目录有 `index.html` 与 `app.js`，其余按目录整体下载。新增脚本放进对应模块目录，在 `index.html` 里登记，`node tools/version.cjs` 会自动给它加版本号。测试用 `tests/dist-file.cjs` 按文件名找到脚本，不写死目录。
+
+| 目录 | 文件 | 职责 |
+| --- | --- | --- |
+| `js/core/` | core.js | MC 与拍数组、BPM 积分、校验、镜像、ZIP 读写 |
+| | units.js | 固定 0.2 秒物量索引，实时 Combo、总物量及大整数 |
+| | timing.js | FFT、RMS、频带、频谱通量、BPM / 相位及分段估计（Worker 与页面共用） |
+| | settings-core.js | 设置规范、主题表、条件校验 |
+| | project.js / local-library.js | 多歌曲别名、迁移、资源隔离、删除事务与缓存回收、歌曲排序 |
+| | formats.js | MC2TXT 折算、合并同类、TXT / SV 反向映射与回读清单 |
+| | mui.js | UIS 支持子集、MUI 类型表单、末尾注释 |
+| | docs.js | 转义 Markdown、允许的链接、表格与默认收起的作者条目 |
+| `js/chart/` | rhythm.js | 网格采音、预览索引与预加载桶 |
+| | charting.js / realign.js | 自动写谱引擎；对线（换 BPMList 后按发声时刻吸附拍线）。作者 Claude，设计见 docs/AUTO-CHARTING.md |
+| | analysis-worker.js | 音频分析 Worker，载入 `../core/timing.js` |
+| | recipes.js / recipes-ui.js | 配方格式、14 个内置模板、原子插入与本机模板库 |
+| `js/preview/` | skin-format.js / skin.js | 皮肤格式与图集 |
+| | preview-shared.js / preview-assets.js / preview-calibration.js | 内外圈共用几何、运动、特效、贴图与前缘对齐 |
+| | hold-effects.js / editor-skin.js | 长条光效缓存；秀谱编辑区沿用预览皮肤 |
+| | beat-sound.js | 14 种本地音效、上传起音分析、Web Audio 定时与取消 |
+| `js/settings/` | web-settings.js | 设置页、独立媒体与配置迁移 |
+| | cursors.js | 本地光标库：裁边、按类别派生、绘制、导入导出与设置页 |
+| `js/show/` | show.js / show-editor.js | 秀谱规范、TXT / ZIP、12 / 18 轨编辑、滑条堆叠与降级备份 |
+| | show-preview.js | 内圈、滑条、外框旋转与经典皮肤的联合渲染 |
+| `js/account/` | account-core.js / account-store.js | 固定官方来源与媒体白名单；本机多账号存储 |
+| | account.js | 账号切换与请求、商店、背包与入库 |
+| | account-page.js / account-login.js / account-scan.js / account-records.js / account-snapshots.js | 账号页框架与账号选择、登录流程、机台扫码、游玩记录 / 最佳成绩 / 订单 / 战队卡片、成绩截图 |
+| | account-feedback.js | 歌曲详情中的评分与评论：过滤显示、格式编辑器、发表 / 点赞 / 删除 / 谱师回复 |
+| | account-profile.js / account-avatar.js / account-resources.js / account-people.js | 资料设置、头像、道具图、玩家只读入口 |
+| | online-package.js | 商店谱面打包成原生压缩包 |
+| `js/rec/` | rec-*.js | 手谱转换：视频元数据、识别、跟踪、叠加层与 Worker（rec-worker.js） |
+| `js/play/` | play-core.js / play-lab.js / play-results.js | 经典 6K 试玩判定、点击区与滑动区、理论最高完成度、全屏加载、键位测试、结果图、明细与本地纪录 |
+| | play-calibration.js / play-status.js | 校准提示；键位状态提示区 |
+| `vendor/` | jsQR.js | 第三方二维码识别（Apache-2.0），打开扫码时才加载 |
+| `app/` | *.js | 工作台，按功能拆分，见下节 |
+| 根目录 | app.js | 主绘制循环、启动、全部重置、`window.DC`；最后加载 |
+| `css/` | *.css | base 主题与控件，shell 共用骨架，desktop / tablet / phone 三套布局，其余按功能命名 |
+| 根目录 | README.md / DEVELOPMENT.md / plan.md / LEGAL.md | 网页内可打开的文档，保持在根目录，便于相对链接 |
+| `assets/` | | 默认谱面、皮肤、表情、光标与其他静态资源 |
 
 ## 工作台脚本与三套布局
 
@@ -192,7 +203,7 @@ DCSettings.normalize 只接受有限数值与白名单枚举，颜色支持 #RGB
 
 资料与设置只呈现官方字段；战力曲线预载后绘制时间轴，双荣誉分区。机台参数按 ParamType 选择请求语义，数值允许有限实数，不擅自限范围或为缺失项合成全快照。保存按钮才执行账号写入。道具按官方分类原图展示 / 下载，网页光标预览与真实装备分开。
 
-收藏列表与战队设置有已知限制，见 plan.MD。
+收藏列表与战队设置有已知限制，见 plan.md。
 
 ## 存储、配方和文档
 
@@ -200,7 +211,7 @@ IndexedDB 库 `dancecube-studio-v2` 的 store 保存 session、assets、skin、a
 
 dc-recipe-1 为相对拍音符，dc-recipe-library-1 为集合。模板只保留六键音符 / 起止数组及描述，不保存音频、BPMList、Effect、未知原始字段或凭据。上限 500 份 / 8 MB / 每份 20000 音符；插入支持缩放、镜像、重复，先验证碰撞再建一次撤销记录。负拍目标直接拒绝，不夹到 0。
 
-README.md、DEVELOPMENT.md、plan.MD、LEGAL.md 只在对应按钮点击后 fetch，data-file 隔离竞态。docs.js 转义输入，支持受限 Markdown、表格、独行 details / summary；不允许任意 HTML、脚本、open 属性或非白名单 URL。致谢条目默认隐藏，点击外部链接才打开第三方网页。
+README.md、DEVELOPMENT.md、plan.md、LEGAL.md 只在对应按钮点击后 fetch，data-file 隔离竞态。docs.js 转义输入，支持受限 Markdown、表格、独行 details / summary；不允许任意 HTML、脚本、open 属性或非白名单 URL。致谢条目默认隐藏，点击外部链接才打开第三方网页。
 
 ## 验证与发布
 

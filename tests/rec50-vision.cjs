@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 // Render test frames from the actual built-in skin. No network, screenshots or video assets.
 const fs = require('node:fs'),
   vm = require('node:vm'),
@@ -13,8 +14,7 @@ const { createCanvas, loadImage } = require(
 const x = { console, TextEncoder, TextDecoder, URL };
 x.window = x;
 vm.createContext(x);
-for (const f of ['core', 'rec-core'])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + f + '.js'), 'utf8'), x);
+for (const f of ['core', 'rec-core']) vm.runInContext(fs.readFileSync(distFile(f), 'utf8'), x);
 (async () => {
   const root = path.join(__dirname, '../dist/assets/skin'),
     atlas = JSON.parse(fs.readFileSync(path.join(root, 'atlas.json'))),

@@ -1,4 +1,5 @@
 'use strict';
+const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   vm = require('node:vm'),
   assert = require('node:assert/strict'),
@@ -32,7 +33,7 @@ for (const name of [
   'show-preview',
   'account-people',
 ])
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../dist/' + name + '.js'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(distFile(name), 'utf8'), ctx);
 const C = ctx.DCCore,
   A = ctx.DCAccountCore,
   S = ctx.DCShow,
