@@ -6,6 +6,11 @@
  * cursor is one 256 px picture with some empty margin, while the preview's own are four 60 px pictures
  * filled to the edge. So a picture is trimmed first, and the kinds without a picture of their own are
  * derived from the single tap: with a ring in the kind's colour, or recoloured.
+ *
+ * 6.6.0 adds 40 built-in cursors, cut from the game's cursor sheet and sharpened. Cold pictures are used for
+ * single taps and warm ones for doubles, the way the game tells them apart. Where the sheet has only one
+ * colour, the other was made here by turning the hues (marked in the list). Inner-ring taps of show charts
+ * keep the skin. Names come from the official items; cursors without one are numbered.
  */
 'use strict';
 (function (root) {
@@ -23,8 +28,73 @@
       ['same', '四种同图'],
       ['skin', '沿用皮肤'],
     ],
+    // [name, sides made by a hue mask: 'c' cold / single, 'w' warm / double]
+    BUILTIN = [
+      ['舞小依光标', ''],
+      ['舞者之傲光标', ''],
+      ['麻将光标', 'w'],
+      ['虎年专属光标', ''],
+      ['兔年春节光标', ''],
+      ['万圣节光标', ''],
+      ['福气光标', 'c'],
+      ['绝地求舞光标', 'c'],
+      ['show+光标', 'w'],
+      ['十周年限定光标', ''],
+      ['Robot光标', ''],
+      ['未命名光标1', ''],
+      ['未命名光标2', ''],
+      ['未命名光标3', ''],
+      ['未命名光标4', ''],
+      ['未命名光标5', 'w'],
+      ['未命名光标6', 'w'],
+      ['未命名光标7', 'c'],
+      ['未命名光标8', ''],
+      ['未命名光标9', 'c'],
+      ['未命名光标10', ''],
+      ['未命名光标11', 'c'],
+      ['未命名光标12', 'c'],
+      ['未命名光标13', 'w'],
+      ['未命名光标14', 'w'],
+      ['未命名光标15', ''],
+      ['未命名光标16', ''],
+      ['未命名光标17', 'c'],
+      ['未命名光标18', ''],
+      ['未命名光标19', ''],
+      ['未命名光标20', ''],
+      ['未命名光标21', ''],
+      ['未命名光标22', ''],
+      ['未命名光标23', ''],
+      ['未命名光标24', ''],
+      ['未命名光标25', ''],
+      ['未命名光标26', ''],
+      ['未命名光标27', ''],
+      ['未命名光标28', ''],
+      ['未命名光标29', ''],
+    ].map(([name, made], i) => {
+      const n = String(i + 1).padStart(2, '0');
+      return {
+        id: 'b' + n,
+        name,
+        builtin: true,
+        made,
+        size: 100,
+        derive: 'skin',
+        holds: true,
+        urls: { tap: 'assets/cursors/' + n + '-c.webp', multi: 'assets/cursors/' + n + '-w.webp' },
+      };
+    }),
+    madeText = (set) =>
+      set.made === 'cw'
+        ? '单点、双押均为蒙版换色'
+        : set.made === 'c'
+          ? '单点（冷色）由客户端蒙版换色'
+          : set.made === 'w'
+            ? '双押（暖色）由客户端蒙版换色'
+            : '',
+    find = (id) => BUILTIN.find((x) => x.id === id) || list.find((x) => x.id === id),
     $ = (id) => document.getElementById(id),
     settings = () => hooks?.settings();
+  const builtinPictures = new Map();
   let hooks,
     list = [],
     active = null; // { id, pictures: { slot: canvas } }
@@ -33,7 +103,8 @@
   /* ---- Pictures ---- */
 
   function decode(record) {
-    const url = URL.createObjectURL(new Blob([record.data], { type: record.mime }));
+    const own = typeof record !== 'string',
+      url = own ? URL.createObjectURL(new Blob([record.data], { type: record.mime })) : record;
     return new Promise((resolve, reject) => {
       const image = new Image(),
         timer = setTimeout(() => reject(Error('图片读取超时')), 6000);
@@ -46,7 +117,7 @@
         reject(Error('图片无法解码'));
       };
       image.src = url;
-    }).finally(() => URL.revokeObjectURL(url));
+    }).finally(() => own && URL.revokeObjectURL(url));
   }
   function surface() {
     const canvas = document.createElement('canvas');
@@ -158,6 +229,20 @@
   /** { slot id: canvas } for one saved cursor. Slots that use the skin are left out. */
   async function pictures(set) {
     const out = {};
+    if (set.builtin) {
+      if (!builtinPictures.has(set.id))
+        builtinPictures.set(
+          set.id,
+          (async () => {
+            for (const [id, url] of Object.entries(set.urls)) out[id] = trimmed(await decode(url));
+            return out;
+          })().catch((e) => {
+            builtinPictures.delete(set.id);
+            throw e;
+          }),
+        );
+      return builtinPictures.get(set.id);
+    }
     for (const { id } of SLOTS) if (set.slots[id]) out[id] = trimmed(await decode(set.slots[id]));
     if (out.tap)
       for (const { id, color, hue } of SLOTS) {
@@ -196,7 +281,7 @@
   const store = () => hooks.put([[KEY, list]]);
   async function refresh() {
     const id = settings()?.cursorOverride ? settings().cursorSet : '',
-      set = list.find((x) => x.id === id);
+      set = find(id);
     if (!set) {
       active = null;
       return;
@@ -218,7 +303,7 @@
     await refresh();
   }
   async function use(id) {
-    const set = list.find((x) => x.id === id);
+    const set = find(id);
     if (id && !set) throw Error('光标不存在');
     Object.assign(settings(), {
       cursorOverride: !!set,
@@ -321,7 +406,7 @@
   const builtin = SLOTS.map((_, i) => 'assets/show/cursor' + (i + 1) + '.png');
   async function sample(canvas, set, only) {
     const c = canvas.getContext('2d'),
-      slots = only ? SLOTS.filter((s) => s.id === only) : SLOTS,
+      slots = only ? SLOTS.filter((s) => s.id === only) : set?.builtin ? SLOTS.slice(0, 2) : SLOTS,
       cell = canvas.width / slots.length,
       made = set ? await pictures(set).catch(() => ({})) : {};
     c.clearRect(0, 0, canvas.width, canvas.height);
@@ -350,19 +435,20 @@
       };
     function show() {
       const current = settings().cursorOverride ? settings().cursorSet : '';
-      box.innerHTML = `<p class="field-hint">点一张卡片立即使用，预览与试玩同时生效。只改变本机显示，不会修改账号或机台上的装备。</p><div class="cursor-cards"><article class="cursor-card ${settings().cursorOverride ? '' : 'active'}"><button type="button" class="cursor-pick" id="clearWebCursor" aria-pressed="${!settings().cursorOverride}"><canvas width="336" height="84" data-cursor-sample=""></canvas><b>当前皮肤</b></button></article>${list
+      const builtinCards = BUILTIN.map(
+        (x) =>
+          `<article class="cursor-card builtin ${x.id === current ? 'active' : ''}"><button type="button" class="cursor-pick" data-cursor-use="${x.id}" aria-pressed="${x.id === current}" title="${e(x.name + (x.made ? ' · ' + madeText(x) : ''))}"><canvas width="168" height="84" data-cursor-sample="${x.id}"></canvas><b>${e(x.name)}</b>${x.made ? `<small class="cursor-made">${madeText(x)}</small>` : ''}</button></article>`,
+      ).join('');
+      box.innerHTML = `<p class="field-hint">点一张卡片立即使用，谱面编辑区、预览与试玩同时生效。只改变本机显示，不会修改账号或机台上的装备。</p><h5 class="cursor-heading">内置光标 <span>${BUILTIN.length}</span></h5><p class="field-hint">左为单点（冷色），右为双押（暖色）；内圈音符继续使用皮肤。标注“蒙版换色”的一侧原图只有一种色调，由客户端换色生成。</p><div class="cursor-cards builtin-cards"><article class="cursor-card ${settings().cursorOverride ? '' : 'active'}"><button type="button" class="cursor-pick" id="clearWebCursor" aria-pressed="${!settings().cursorOverride}"><canvas width="168" height="84" data-cursor-sample=""></canvas><b>当前皮肤</b></button></article>${builtinCards}</div><h5 class="cursor-heading">本地光标 <span>${list.length}</span></h5><div class="cursor-cards">${list
         .map(
           (x) =>
             `<article class="cursor-card ${x.id === current ? 'active' : ''}"><button type="button" class="cursor-pick" data-cursor-use="${e(x.id)}" aria-pressed="${x.id === current}"><canvas width="336" height="84" data-cursor-sample="${e(x.id)}"></canvas><b>${e(x.name)}</b></button><div class="cursor-actions"><button type="button" data-cursor-edit="${e(x.id)}">编辑</button><button type="button" data-cursor-export="${e(x.id)}">导出</button><button type="button" class="danger-text" data-cursor-remove="${e(x.id)}">删除</button></div></article>`,
         )
         .join(
           '',
-        )}<label class="cursor-card cursor-add"><span>＋</span><b>添加光标</b><small>图片，或导出的光标文件</small><input id="cursorFile" type="file" accept="image/*,.json" multiple hidden></label></div><p class="field-hint">官方装备里的光标可在账号中心 → 道具与装扮 → 光标中点“存为本地光标”。</p>`;
+        )}<label class="cursor-card cursor-add"><span>＋</span><b>添加光标</b><small>图片，或导出的光标文件</small><input id="cursorFile" type="file" accept="image/*,.json" multiple hidden></label></div>`;
       for (const canvas of box.querySelectorAll('[data-cursor-sample]'))
-        sample(
-          canvas,
-          list.find((x) => x.id === canvas.dataset.cursorSample),
-        );
+        sample(canvas, find(canvas.dataset.cursorSample));
       $('clearWebCursor').onclick = act(async () => {
         await use('');
         show();
@@ -458,6 +544,7 @@
   }
   root.DCCursors = {
     SLOTS,
+    BUILTIN,
     init,
     refresh,
     use,

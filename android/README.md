@@ -20,11 +20,13 @@
 
 ## 应用自身的更新
 
-启动时与“检查更新”都会读取仓库的 `android/release.json`，其中写明最新 APK 的版本、大小与 SHA-256。版本更高时询问是否更新，然后按 `GitHubSource.APP_NODES` 的顺序从 GitHub release 或代理节点下载，校验一致后交给系统覆盖安装，歌曲与设置保留。第一次会打开系统设置询问是否允许本应用安装应用，每次安装还要在系统弹窗中确认。签名不同的安装包会被系统拒绝。
+启动时与“检查更新”都会读取仓库的 `android/release.json`，其中写明最新 APK 的版本、大小与 SHA-256。版本更高时询问是否更新，先测前三个节点的延迟，再按快慢从 GitHub release 或代理节点下载，进度显示总大小、已下载和实时速度；某个节点持续低于约 24 KB/s 会换下一个。校验一致后交给系统覆盖安装，歌曲与设置保留。手机装有多个安装器时，可在更新弹窗里勾选“选择安装器”，自己挑一个（6.6.0 起）。
+
+网站文件的更新也会先用一个小文件测三个节点（延迟、是否丢包、速度），选最好的一个下载。第一次会打开系统设置询问是否允许本应用安装应用，每次安装还要在系统弹窗中确认。签名不同的安装包会被系统拒绝。
 
 发布新 APK：
 
-1. 构建并签名，文件名以版本号结尾，例如 `DanceCube-Studio-Android-6.5.0.apk`，上传到 GitHub release。
+1. 构建并签名，文件名以版本号结尾，例如 `DanceCube-Studio-Android-6.6.0.apk`，上传到 GitHub release。
 2. `node tools/android-release.cjs <release 标签> <apk 文件>` 生成 `android/release.json`。
 3. 提交并推送到 `main`，已安装的应用随即能检测到。
 
@@ -47,7 +49,7 @@ gradle assembleDebug
 DC_KEYSTORE=/绝对路径/key.jks DC_KEY_PASSWORD_FILE=/绝对路径/password.txt gradle assembleRelease
 ```
 
-版本号取自根目录 `VERSION`（6.5.0 → versionCode 60500）。要让用户直接覆盖安装，必须使用与旧 APK 相同的签名密钥（别名 `dancecube`）。密钥与密码不要放进仓库。
+版本号取自根目录 `VERSION`（6.6.0 → versionCode 60600）。要让用户直接覆盖安装，必须使用与旧 APK 相同的签名密钥（别名 `dancecube`）。密钥与密码不要放进仓库。
 
 ## 测试
 
@@ -61,6 +63,6 @@ java -cp out:json.jar studio.dancecube.android.ServerTest          # 离线
 java -cp out:json.jar studio.dancecube.android.ServerTest online   # 真实下载，另测屏蔽 GitHub 的情况
 ```
 
-6.5.0 已构建并通过模拟环境（Robolectric）检查，但没有在真机上验证。相机扫码、屏幕方向开关、应用内更新、逐层返回、文件导入导出、全屏、旋转和切后台需要真机确认。
+6.6.0 已构建并通过模拟环境（Robolectric）检查，但没有在真机上验证。安装器选择、成绩截图存入相册、节点测速、相机扫码、屏幕方向开关、应用内更新、逐层返回、文件导入导出、全屏、旋转和切后台需要真机确认。
 
 应用代码、下载更新与启动界面由 Claude（Anthropic）编写。

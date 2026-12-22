@@ -19,10 +19,26 @@ import java.io.OutputStream;
  * signed with another key. Also receives the result; not exported, so only the system can report it.
  */
 public class AppInstaller extends BroadcastReceiver {
-    static void install(Context context, File apk) throws IOException {
+    static void check(Context context, File apk) throws IOException {
         PackageInfo info = context.getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
         if (info == null || !context.getPackageName().equals(info.packageName))
             throw new IOException("下载的文件不是本应用的安装包");
+    }
+
+    /**
+     * Lets the user pick one of the installers on the phone (6.6.0). The file stays in the cache until the
+     * next update or start, because the installer reads it after this returns.
+     */
+    static void choose(android.app.Activity activity, File apk) throws IOException {
+        check(activity, apk);
+        Intent view = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(ApkProvider.URI, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        activity.startActivity(Intent.createChooser(view, "选择安装器").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+    }
+
+    static void install(Context context, File apk) throws IOException {
+        check(context, apk);
         PackageInstaller installer = context.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);

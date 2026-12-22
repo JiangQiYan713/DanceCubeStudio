@@ -187,7 +187,8 @@
         !records.background
       )
         throw Error('默认设置缺少本地背景媒体');
-      if (settings.cursorOverride && !records.cursor) throw Error('默认设置缺少光标媒体');
+      if (settings.cursorOverride && !/^b\d\d$/.test(settings.cursorSet) && !records.cursor)
+        throw Error('默认设置缺少光标媒体');
       staged = await stageMedia(records);
       Object.assign(root.DCProject.DEFAULT_SETTINGS, settings);
       defaultRecords = records;
@@ -430,6 +431,7 @@
       staged = await stageMedia(records);
       if (
         value.cursorOverride &&
+        !/^b\d\d$/.test(value.cursorSet) &&
         !staged &&
         (!cursorImage ||
           !matchesRef(cursorRecord, refs.cursor) ||
@@ -689,6 +691,13 @@
     ['sound', '节拍音'],
     ['backup', '备份与恢复'],
   ];
+  // Two levels since 6.6.0: a few groups, each with its pages.
+  const GROUPS = [
+    ['appearance', '外观', ['look', 'wallpaper', 'cursor']],
+    ['chart', '谱面与试玩', ['editor', 'preview', 'sound']],
+    ['system', '设备与数据', ['device', 'backup']],
+  ];
+  const groupOf = (key) => GROUPS.find((g) => g[2].includes(key));
   let openPage = 'look';
   function open() {
     const p = clone(hooks.settings()),
@@ -874,13 +883,20 @@
     };
     hooks.open(
       hooks.header('网页设置') +
-        `<div class="web-settings"><form id="webSettingsForm" novalidate><nav class="settings-tabs" role="tablist" aria-label="设置分类">${PAGES.map(([key, label]) => `<button type="button" role="tab" id="settingsTab-${key}" data-settings-tab="${key}" aria-controls="settingsPage-${key}">${label}</button>`).join('')}</nav><div class="settings-pages">${PAGES.map(([key, label]) => `<section class="web-setting-group" role="tabpanel" id="settingsPage-${key}" data-settings-page="${key}" aria-labelledby="settingsTab-${key}"><h4>${label}</h4>${pages[key]()}</section>`).join('')}</div><footer class="settings-footer"><p id="webSettingsStatus" role="status">仅影响本站，自动保存在此浏览器。</p><button type="submit" class="primary">应用设置</button></footer></form></div>`,
+        `<div class="web-settings"><form id="webSettingsForm" novalidate><div class="settings-nav"><nav class="settings-groups" aria-label="设置大类">${GROUPS.map(([key, label]) => `<button type="button" data-settings-group="${key}">${label}</button>`).join('')}</nav><nav class="settings-tabs" role="tablist" aria-label="设置分类">${PAGES.map(([key, label]) => `<button type="button" role="tab" id="settingsTab-${key}" data-settings-tab="${key}" data-group="${groupOf(key)[0]}" aria-controls="settingsPage-${key}">${label}</button>`).join('')}</nav></div><div class="settings-pages">${PAGES.map(([key, label]) => `<section class="web-setting-group" role="tabpanel" id="settingsPage-${key}" data-settings-page="${key}" aria-labelledby="settingsTab-${key}"><h4>${label}</h4>${pages[key]()}</section>`).join('')}</div><footer class="settings-footer"><p id="webSettingsStatus" role="status">仅影响本站，自动保存在此浏览器。</p><button type="submit" class="primary">应用设置</button></footer></form></div>`,
       true,
     );
     function showPage(key) {
       openPage = key;
+      const group = groupOf(key)[0];
+      for (const b of form.querySelectorAll('[data-settings-group]')) {
+        const on = b.dataset.settingsGroup === group;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', String(on));
+      }
       for (const tab of form.querySelectorAll('[data-settings-tab]')) {
         const on = tab.dataset.settingsTab === key;
+        tab.hidden = tab.dataset.group !== group;
         tab.classList.toggle('active', on);
         tab.setAttribute('aria-selected', String(on));
         if (on) tab.scrollIntoView?.({ block: 'nearest', inline: 'center' });
@@ -892,6 +908,11 @@
     const form = $('webSettingsForm');
     for (const tab of form.querySelectorAll('[data-settings-tab]'))
       tab.onclick = () => showPage(tab.dataset.settingsTab);
+    for (const b of form.querySelectorAll('[data-settings-group]'))
+      b.onclick = () => {
+        const pages = GROUPS.find((g) => g[0] === b.dataset.settingsGroup)[2];
+        showPage(pages.includes(openPage) ? openPage : pages[0]);
+      };
     showPage(openPage);
     function markChoices() {
       for (const box of form.querySelectorAll('[data-choice-cards]')) {

@@ -29,8 +29,25 @@
       ].filter(([, value]) => value !== null),
       rank: count(first(item, 'MusicRanking', 'Rank')),
       time: String(first(item, 'RecordTime', 'PlayTime', 'AddTime') || ''),
+      miss: count(first(item, 'PlayerMiss', 'MissCount')),
     };
   }
+  /** 全连: no miss. */
+  const fullCombo = (s) => s.miss === 0;
+  /**
+   * 满分, a special full combo: every note perfect, so the score is exactly 100 per note of the combo.
+   * Not "100.00%": the percentage is rounded, and one great in a long chart still shows 100.00%.
+   */
+  const allPerfect = (s) => fullCombo(s) && s.combo > 0 && s.score === s.combo * 100;
+  /** The old difficulty label of a classic chart: 0 初级, 1 中级, 2 高级; anything else has none. */
+  const OLD_TAGS = [
+    ['0', '初级', '#27cb36'],
+    ['1', '中级', '#728cf9'],
+    ['2', '高级', '#de3739'],
+  ];
+  const oldTag = (item) => OLD_TAGS.find(([v]) => v === String(item.MusicLevOld)) || null;
+  const resultTag = (s) =>
+    allPerfect(s) ? '<em class="all-perfect">满分</em>' : fullCombo(s) ? '<em>全连</em>' : '';
   /** The difficulty of a record: slot 11–15 classic, 101–105 show. */
   function tier(item) {
     const slot = Number(item.MusicLev),
@@ -52,20 +69,71 @@
   }
   /* A hexagon in the colour of the difficulty: the cover when there is one, else the level itself. */
   function badge(item, h, text, color) {
-    const cover = Number(item.OwnerType) === 1 || item.__source === 'conflict' ? '' : A.mediaInfo(item).cover;
+    // Official songs: the cover from the official ranking list, found by the song number (6.6.0).
+    const cover =
+      item.__cover ||
+      (Number(item.OwnerType) === 1 || item.__source === 'conflict' ? '' : A.mediaInfo(item).cover);
     return `<span class="record-hex" style="--tier:${color}"><span>${cover ? `<img class="song-cover" src="${h.esc(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<b>${h.esc(text)}</b>`}</span></span>`;
   }
   const chip = (t) =>
       `<b class="tier-chip" style="--tier:${t.color}">${t.name}${t.level && ' ' + t.level}</b>`,
     accuracy = (s) => (s.percent === null ? '—' : s.percent.toFixed(2) + '%'),
-    noMiss = (s) => s.judge.some(([name, value]) => name === 'Miss' && value === 0);
+    noMiss = fullCombo,
+    oldChip = (item) => {
+      const tag = oldTag(item);
+      return tag ? `<b class="tier-chip old" style="--tier:${tag[2]}">${tag[1]}</b>` : '';
+    };
   /* h: { esc } */
   function playRow(row, index, h) {
     const e = h.esc,
       s = score(row),
       t = tier(row),
       total = s.judge.reduce((sum, [, v]) => sum + v, 0);
-    return `<article class="play-row" data-card-index="${index}">${badge(row, h, t.level || '♫', t.color)}<div class="play-main"><h5>${e(s.title)}</h5><p>${chip(t)}<small>${e([s.time.slice(5, 16), sourceText(row)].filter(Boolean).join(' · '))}</small></p>${total ? `<div class="judge-bar">${s.judge.map(([name, v]) => (v ? `<i class="${name.toLowerCase()}" style="flex:${v}"></i>` : '')).join('')}</div><dl class="score-judge">${s.judge.map(([name, v]) => `<div class="${name.toLowerCase()}"><dt>${name}</dt><dd>${shown(v)}</dd></div>`).join('')}</dl>` : ''}</div><div class="score-result"><b>${accuracy(s)}</b><span>${shown(s.score)} 分</span><span>${shown(s.combo)} 连击</span>${noMiss(s) ? '<em>全连</em>' : ''}</div></article>`;
+    return `<article class="play-row" data-card-index="${index}">${badge(row, h, t.level || '♫', t.color)}<div class="play-main"><h5>${e(s.title)}</h5><p>${chip(t)}<small>${e([s.time.slice(5, 16), sourceText(row)].filter(Boolean).join(' · '))}</small></p>${total ? `<div class="judge-bar">${s.judge.map(([name, v]) => (v ? `<i class="${name.toLowerCase()}" style="flex:${v}"></i>` : '')).join('')}</div><dl class="score-judge">${s.judge.map(([name, v]) => `<div class="${name.toLowerCase()}"><dt>${name}</dt><dd>${shown(v)}</dd></div>`).join('')}</dl>` : ''}</div><div class="score-result"><b>${accuracy(s)}</b><span>${shown(s.score)} 分</span><span>${shown(s.combo)} 连击</span>${resultTag(s)}</div></article>`;
+  }
+  /* One best score: a song at one difficulty. The official list gives combo and miss, no judgements. */
+  function bestRow(row, index, h) {
+    const e = h.esc,
+      s = score(row),
+      t = tier(row),
+      when = s.time ? '达成 ' + s.time.slice(0, 16) : '';
+    return `<article class="play-row best-row" data-card-index="${index}">${badge(row, h, t.level || '♫', t.color)}<div class="play-main"><h5>${e(s.title)}</h5><p>${chip(t)}${oldChip(row)}<small>${e([when, sourceText(row)].filter(Boolean).join(' · '))}</small></p>${s.combo !== null && s.miss !== null && s.combo + s.miss > 0 ? `<div class="judge-bar" title="最大连击与 Miss 的比例">${s.combo ? `<i class="perfect" style="flex:${s.combo}"></i>` : ''}${s.miss ? `<i class="miss" style="flex:${s.miss}"></i>` : ''}</div><dl class="score-judge"><div class="perfect"><dt>最大连击</dt><dd>${shown(s.combo)}</dd></div><div class="miss"><dt>Miss</dt><dd>${shown(s.miss)}</dd></div>${s.rank > 0 ? `<div><dt>全国</dt><dd>第 ${shown(s.rank)}</dd></div>` : ''}</dl>` : ''}</div><div class="score-result"><b>${accuracy(s)}</b><span>${shown(s.score)} 分</span>${resultTag(s)}</div></article>`;
+  }
+  /** Every record of GetMyRankNew answers as one row each, with its song; the same song and slot once. */
+  function bestRecords(groups) {
+    const seen = new Map();
+    for (const rows of groups)
+      for (const song of songs(rows))
+        for (const record of song.records) {
+          const key = song.MusicID + ':' + record.MusicLev,
+            old = seen.get(key);
+          const row = {
+            ...record,
+            MusicID: song.MusicID,
+            Name: song.Name,
+            MusicName: song.Name,
+            OwnerType: song.OwnerType,
+            MusicLevel: record.MusicLevel ?? record.MusicRank,
+          };
+          if (!old || String(row.RecordTime) > String(old.RecordTime)) seen.set(key, row);
+        }
+    return [...seen.values()];
+  }
+  /** Figures the official service does not give, from the best scores. */
+  function bestStats(rows) {
+    const all = rows.map(score),
+      full = all.filter(fullCombo).length,
+      perfect = all.filter(allPerfect).length,
+      percents = all.map((s) => s.percent).filter((p) => p !== null);
+    return {
+      charts: rows.length,
+      songs: new Set(rows.map((r) => r.MusicID)).size,
+      full,
+      perfect,
+      fullRate: rows.length ? full / rows.length : null,
+      perfectRate: rows.length ? perfect / rows.length : null,
+      average: percents.length ? percents.reduce((a, b) => a + b, 0) / percents.length : null,
+    };
   }
   function recentSummary(rows) {
     if (!rows.length) return '';
@@ -73,7 +141,7 @@
       percents = all.map((s) => s.percent).filter((p) => p !== null),
       levels = rows.map((r) => Number(tier(r).level)).filter((n) => n > 0),
       metric = (label, value) => `<div><small>${label}</small><b>${value}</b></div>`;
-    return `<div class="account-metrics">${metric('平均准确率', percents.length ? (percents.reduce((a, b) => a + b, 0) / percents.length).toFixed(2) + '%' : '—')}${metric('全连', all.filter(noMiss).length + ' 次')}${metric('最高等级', levels.length ? Math.max(...levels) : '—')}${metric('平均等级', levels.length ? (levels.reduce((a, b) => a + b, 0) / levels.length).toFixed(1) : '—')}</div>`;
+    return `<div class="account-metrics">${metric('平均准确率', percents.length ? (percents.reduce((a, b) => a + b, 0) / percents.length).toFixed(2) + '%' : '—')}${metric('全连', all.filter(noMiss).length + ' 次')}${metric('满分', all.filter(allPerfect).length + ' 次')}${metric('最高等级', levels.length ? Math.max(...levels) : '—')}${metric('平均等级', levels.length ? (levels.reduce((a, b) => a + b, 0) / levels.length).toFixed(1) : '—')}</div>`;
   }
   /** The answer of GetMyRankNew as songs, each with its difficulties from hard to easy. */
   function songs(rows) {
@@ -93,7 +161,7 @@
     return `<article class="best-card" data-card-index="${index}"><header>${badge(song, h, '♫', top.color)}<div><h5>${e(song.Name)}</h5><small>${e(['#' + song.MusicID, sourceText(song)].filter(Boolean).join(' · '))}</small></div></header><div class="best-rows">${song.records
       .map((record) => {
         const s = score(record);
-        return `<div>${chip(tier(record))}<b>${accuracy(s)}</b><span>${shown(s.score)} 分</span><span>${shown(s.combo)} 连击${noMiss(s) ? ' <em>全连</em>' : ''}</span><small>${s.rank > 0 ? '全国第 ' + shown(s.rank) : ''}</small></div>`;
+        return `<div>${chip(tier(record))}<b>${accuracy(s)}</b><span>${shown(s.score)} 分</span><span>${shown(s.combo)} 连击${resultTag(s) ? ' ' + resultTag(s) : ''}</span><small>${s.rank > 0 ? '全国第 ' + shown(s.rank) : ''}</small></div>`;
       })
       .join('')}</div></article>`;
   }
@@ -127,6 +195,13 @@
   }
   root.DCAccountRecords = {
     SONG_GROUPS,
+    OLD_TAGS,
+    oldTag,
+    fullCombo,
+    allPerfect,
+    bestRow,
+    bestRecords,
+    bestStats,
     score,
     tier,
     sourceText,

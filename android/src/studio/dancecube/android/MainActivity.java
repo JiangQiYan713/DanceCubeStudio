@@ -19,6 +19,10 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.CheckBox;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 import java.io.File;
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
@@ -58,6 +62,8 @@ public class MainActivity extends Activity {
         screen = new StartScreen(this, appVersion());
         setContentView(screen);
         installer = new SiteInstaller(getFilesDir(), source);
+        // An update handed to another installer on an earlier start.
+        ApkProvider.file(this).delete();
         start(false);
     }
 
@@ -178,14 +184,78 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static final String PREFS = "app-update", ASK_INSTALLER = "ask-installer";
+
+    private boolean askInstaller() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(ASK_INSTALLER, false);
+    }
+
     private void offerApp(final GitHubSource.AppRelease app, final Runnable later) {
+        float dp = getResources().getDisplayMetrics().density;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Math.round(22 * dp), Math.round(4 * dp), Math.round(22 * dp), 0);
+        TextView text = new TextView(this);
+        text.setText("当前应用 " + appVersion() + "。下载 " + Math.max(1, app.size >> 10)
+                + " KB 后覆盖安装，歌曲和设置会保留。\n\n第一次更新时，系统会询问是否允许本应用安装应用。");
+        text.setTextSize(15);
+        final CheckBox ask = new CheckBox(this);
+        ask.setText("选择安装器（手机装有多个安装器时）");
+        ask.setChecked(askInstaller());
+        box.addView(text);
+        box.addView(ask);
         new AlertDialog.Builder(this)
                 .setTitle("安卓应用有新版本 " + app.version)
-                .setMessage("当前应用 " + appVersion() + "。下载 " + Math.max(1, app.size >> 10)
-                        + " KB 后覆盖安装，歌曲和设置会保留。\n\n第一次更新时，系统会询问是否允许本应用安装应用。")
-                .setPositiveButton("更新应用", (d, w) -> updateApp(app))
+                .setView(box)
+                .setPositiveButton("更新应用", (d, w) -> {
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(ASK_INSTALLER, ask.isChecked()).apply();
+                    updateApp(app);
+                })
                 .setNegativeButton("稍后", (d, w) -> later.run())
                 .show();
+    }
+
+    /** The update dialog: what is happening, a bar, and size and speed of the download. */
+    private final class AppProgress implements SiteInstaller.Progress {
+        final TextView step, detail;
+        final ProgressBar bar;
+        final LinearLayout view;
+
+        AppProgress() {
+            float dp = getResources().getDisplayMetrics().density;
+            view = new LinearLayout(MainActivity.this);
+            view.setOrientation(LinearLayout.VERTICAL);
+            view.setPadding(Math.round(22 * dp), Math.round(8 * dp), Math.round(22 * dp), 0);
+            step = new TextView(MainActivity.this);
+            step.setText("正在准备下载…");
+            bar = new ProgressBar(MainActivity.this, null, android.R.attr.progressBarStyleHorizontal);
+            bar.setIndeterminate(true);
+            bar.setMax(100);
+            detail = new TextView(MainActivity.this);
+            detail.setTextSize(13);
+            view.addView(step);
+            view.addView(bar);
+            view.addView(detail);
+        }
+
+        @Override
+        public void show(String message) {
+            runOnUiThread(() -> step.setText(message));
+        }
+
+        @Override
+        public void node(int position, int total, String host) {
+            runOnUiThread(() -> step.setText("节点 " + position + " / " + total + " · " + host));
+        }
+
+        @Override
+        public void percent(int value, String text) {
+            runOnUiThread(() -> {
+                bar.setIndeterminate(false);
+                bar.setProgress(value);
+                detail.setText(text);
+            });
+        }
     }
 
     private boolean mayInstall() {
@@ -205,24 +275,42 @@ public class MainActivity extends Activity {
             return;
         }
         final Future<?>[] job = new Future<?>[1];
+        final AppProgress shown = new AppProgress();
+        final boolean choose = askInstaller();
         final AlertDialog progress = new AlertDialog.Builder(this)
                 .setTitle("更新应用")
-                .setMessage("正在准备下载…")
+                .setView(shown.view)
                 .setCancelable(false)
                 .setNegativeButton("取消", (d, w) -> job[0].cancel(true))
                 .create();
         progress.show();
         job[0] = io.submit(() -> {
-            File apk = new File(getCacheDir(), "update.apk");
+            File apk = ApkProvider.file(this);
             String problem = null;
+            boolean lent = false;
             try {
-                source.fetchApp(app, apk, text -> runOnUiThread(() -> progress.setMessage(text)));
+                source.fetchApp(app, apk, shown);
                 if (Thread.interrupted()) return;
-                AppInstaller.install(this, apk);
+                if (choose) {
+                    final File ready = apk;
+                    final Exception[] failed = new Exception[1];
+                    final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+                    runOnUiThread(() -> {
+                        try {
+                            AppInstaller.choose(this, ready);
+                        } catch (Exception e) {
+                            failed[0] = e;
+                        }
+                        done.countDown();
+                    });
+                    done.await();
+                    if (failed[0] != null) throw failed[0];
+                    lent = true;
+                } else AppInstaller.install(this, apk);
             } catch (Exception e) {
                 problem = Thread.interrupted() ? null : e.getMessage();
             } finally {
-                apk.delete();
+                if (!lent) apk.delete();
             }
             final String error = problem;
             runOnUiThread(() -> {

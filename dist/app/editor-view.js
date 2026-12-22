@@ -220,8 +220,13 @@ function drawEditor() {
       skin?.draw(c, skin.config('note-' + (n.lane + 1)).tex3 || 'guangbiaoc.png', x, ey, sz * 0.8, sz * 0.8);
     }
     const cfg = skin?.config('note-' + (n.lane + 1)) || {},
-      tex = chordIds.has(n.id) ? cfg.tex4 || 'guangbiaob.png' : cfg.tex || 'guangbiaoa.png';
-    if (!skin?.draw(c, tex, x, y, sz, sz)) {
+      tex = chordIds.has(n.id) ? cfg.tex4 || 'guangbiaob.png' : cfg.tex || 'guangbiaoa.png',
+      // The cursor chosen in the web settings, as in the preview and the playtest.
+      cursor = window.DCWebSettings?.drawCursor(c, x, y, sz, sz, {
+        slot: chordIds.has(n.id) ? 'multi' : 'tap',
+        hold: n.end !== null && !C.isFake(n),
+      });
+    if (!cursor && !skin?.draw(c, tex, x, y, sz, sz)) {
       c.fillStyle = palette.note;
       c.beginPath();
       c.arc(x, y, sz * 0.35, 0, Math.PI * 2);

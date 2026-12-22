@@ -29,12 +29,14 @@ $('modal').addEventListener('click', (e) => {
       $('modal').close();
   }
 });
-function download(data, name, type) {
+/* gallery: the Android app puts the file in the photo gallery instead of asking where to save it. */
+function download(data, name, type, { gallery = false } = {}) {
   const blob = data instanceof Blob ? data : new Blob([data], { type: type || 'application/octet-stream' }),
     url = URL.createObjectURL(blob),
     a = document.createElement('a');
   a.href = url;
   a.download = name;
+  if (gallery) a.dataset.gallery = '1';
   a.className = 'download-ready';
   a.textContent = '↧ ' + name + ' · 点击下载';
   const previous = $('downloadReady');

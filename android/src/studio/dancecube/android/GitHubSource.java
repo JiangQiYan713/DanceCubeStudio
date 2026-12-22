@@ -120,6 +120,44 @@ class GitHubSource {
         }
     }
 
+    /**
+     * A transfer slower than this, after {@link #SLOW_AFTER_MS}, is given up and the next node is asked.
+     * Some nodes answer at once and then trickle; without a floor a 3 MB update could take many minutes.
+     */
+    static final long SLOW_BYTES_PER_SECOND = 24 << 10;
+    static final long SLOW_AFTER_MS = 6000;
+
+    /** Receives every piece that arrives, from any download thread: for the transfer speed. */
+    interface Meter {
+        void add(long bytes);
+    }
+
+    /** One node measured before a download: three small requests, then one real file. */
+    static final class Probe {
+        final String node;
+        int lost;
+        long latency = Long.MAX_VALUE, speed;
+
+        Probe(String node) {
+            this.node = node;
+        }
+
+        /** Higher is better. A node that dropped a request comes after every one that did not. */
+        double value() {
+            if (latency == Long.MAX_VALUE) return -1e18;
+            double rate = Math.max(1, speed) / 1024.0;
+            return (lost > 0 ? -1e9 : 0) + rate / (1 + latency / 400.0);
+        }
+
+        String describe() {
+            return host(node.isEmpty() ? "https://github.com/" : node) + " · "
+                    + (latency == Long.MAX_VALUE ? "无响应" : "延迟 " + latency + " ms") + " · 丢包 " + lost + "/3"
+                    + (speed > 0 ? " · " + (speed >> 10) + " KB/s" : "");
+        }
+    }
+
+    volatile Meter meter;
+
     /** Lower is better: milliseconds of the last success, plus a penalty for every failure. */
     private final Map<String, Long> score = new ConcurrentHashMap<>();
 
@@ -278,20 +316,61 @@ class GitHubSource {
     void fetchApp(AppRelease app, File target, SiteInstaller.Progress progress) throws IOException {
         Entry entry = new Entry(app.file, app.size, "sha256-hex", app.sha256);
         IOException last = null;
-        for (int i = 0; i < APP_NODES.length; i++) {
+        final String path = "https://github.com/" + REPOSITORY + "/releases/download/" + app.file;
+        List<String> order = appOrder(path, progress);
+        for (int i = 0; i < order.size(); i++) {
             if (Thread.currentThread().isInterrupted()) throw new IOException("已取消");
-            String url = APP_NODES[i] + "https://github.com/" + REPOSITORY + "/releases/download/" + app.file;
-            progress.node(i + 1, APP_NODES.length, host(url));
+            final String url = order.get(i) + path;
+            progress.node(i + 1, order.size(), host(url));
+            final long started = System.currentTimeMillis();
+            final long[] got = {0, 0};
+            meter = n -> {
+                got[0] += n;
+                long now = System.currentTimeMillis();
+                if (now - got[1] < 200 && got[0] < app.size) return;
+                got[1] = now;
+                progress.percent((int) (got[0] * 100 / app.size), "已下载 " + SiteInstaller.size(got[0]) + " / "
+                        + SiteInstaller.size(app.size) + "\n速度 "
+                        + SiteInstaller.rate(got[0] * 1000.0 / Math.max(1, now - started)) + " · " + host(url));
+            };
             try {
-                save(open(url, null), target, app.size);
+                save(open(url, null), target, app.size, host(url));
                 if (matches(target, entry)) return;
                 throw new IOException("校验不一致 · " + host(url));
             } catch (IOException e) {
                 target.delete();
                 last = e;
+            } finally {
+                meter = null;
             }
         }
         throw new IOException("安装包下载失败：" + last.getMessage(), last);
+    }
+
+    /** The three first nodes for the APK, measured at the same time; the others follow in their order. */
+    private List<String> appOrder(final String path, SiteInstaller.Progress progress) {
+        final List<Probe> probes = new ArrayList<>();
+        for (int i = 0; i < Math.min(3, APP_NODES.length); i++) probes.add(new Probe(APP_NODES[i]));
+        progress.show("正在测速：" + probes.size() + " 个节点同时测试延迟与丢包");
+        List<Thread> threads = new ArrayList<>();
+        for (final Probe probe : probes) {
+            Thread thread = new Thread(() -> latency(probe, probe.node + path));
+            threads.add(thread);
+            thread.start();
+        }
+        try {
+            for (Thread thread : threads) thread.join(30000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        Collections.sort(probes, (a, b) -> Double.compare(b.value(), a.value()));
+        List<String> order = new ArrayList<>();
+        for (Probe probe : probes) order.add(probe.node);
+        for (String node : APP_NODES) if (!order.contains(node)) order.add(node);
+        StringBuilder text = new StringBuilder();
+        for (Probe probe : probes) text.append(text.length() > 0 ? "\n" : "").append(probe.describe());
+        progress.show(text.toString());
+        return order;
     }
 
     private List<Entry> official(String ref) throws Exception {
@@ -340,7 +419,7 @@ class GitHubSource {
                 long started = System.currentTimeMillis();
                 try {
                     String path = entry.path.startsWith("/") ? entry.path.substring(1) : "dist/" + entry.path;
-                    save(open(address(node, ref, path), null), target, entry.size);
+                    save(open(address(node, ref, path), null), target, entry.size, host(node));
                     if (!matches(target, entry)) throw new IOException("校验不一致 · " + host(node));
                     score.put(node, System.currentTimeMillis() - started);
                     return;
@@ -354,7 +433,8 @@ class GitHubSource {
         throw new IOException(entry.path + " 下载失败：" + (last == null ? "" : last.getMessage()), last);
     }
 
-    private static void save(InputStream in, File target, long size) throws IOException {
+    private void save(InputStream in, File target, long size, String host) throws IOException {
+        long started = System.currentTimeMillis();
         try (InputStream source = in; OutputStream out = new FileOutputStream(target)) {
             byte[] buffer = new byte[65536];
             long total = 0;
@@ -362,9 +442,90 @@ class GitHubSource {
                 total += n;
                 if (total > size) throw new IOException("文件大小不符");
                 out.write(buffer, 0, n);
+                Meter shown = meter;
+                if (shown != null) shown.add(n);
+                long spent = System.currentTimeMillis() - started;
+                if (spent > SLOW_AFTER_MS && total * 1000 / spent < SLOW_BYTES_PER_SECOND)
+                    throw new IOException("传输过慢（" + (total * 1000 / spent >> 10) + " KB/s）· " + host);
             }
             if (total != size) throw new IOException("文件不完整");
         }
+    }
+
+    /** Time to the first byte of a small request, or -1. */
+    private long ping(String url) {
+        long started = System.currentTimeMillis();
+        try (InputStream in = open(url, null)) {
+            in.read();
+            return System.currentTimeMillis() - started;
+        } catch (IOException e) {
+            return -1;
+        }
+    }
+
+    /** Three requests in a row; the average of those that answered, and how many did not. */
+    private void latency(Probe probe, String url) {
+        long sum = 0;
+        int answered = 0;
+        for (int i = 0; i < 3; i++) {
+            long time = ping(url);
+            if (time < 0) probe.lost++;
+            else {
+                sum += time;
+                answered++;
+            }
+        }
+        if (answered > 0) probe.latency = sum / answered;
+    }
+
+    /**
+     * Measures the three nodes that would be asked first, at the same time, and puts the best one in front:
+     * no lost request, then the highest speed for the least delay. The speed comes from downloading
+     * `sample`, a real file of this update, so the test is not wasted.
+     */
+    List<Probe> choose(final String ref, final Entry sample, final File sampleTarget, SiteInstaller.Progress progress)
+            throws InterruptedException {
+        List<String> order = ranked();
+        final List<Probe> probes = new ArrayList<>();
+        for (String node : order.subList(0, Math.min(3, order.size()))) probes.add(new Probe(node));
+        progress.show("正在测速：" + probes.size() + " 个节点同时测试延迟、丢包与速度");
+        List<Thread> threads = new ArrayList<>();
+        final boolean[] kept = new boolean[1];
+        for (final Probe probe : probes) {
+            Thread thread = new Thread(() -> {
+                try {
+                    latency(probe, address(probe.node, ref, "VERSION"));
+                    if (probe.lost == 3 || sample == null) return;
+                    File file = new File(sampleTarget.getPath() + "." + probes.indexOf(probe));
+                    long started = System.currentTimeMillis();
+                    try {
+                        String path = sample.path.startsWith("/") ? sample.path.substring(1) : "dist/" + sample.path;
+                        save(open(address(probe.node, ref, path), null), file, sample.size, host(probe.node));
+                        if (!matches(file, sample)) throw new IOException("校验不一致");
+                        probe.speed = sample.size * 1000 / Math.max(1, System.currentTimeMillis() - started);
+                        synchronized (kept) {
+                            if (!kept[0] && file.renameTo(sampleTarget)) kept[0] = true;
+                        }
+                    } catch (IOException e) {
+                        probe.lost++;
+                    } finally {
+                        file.delete();
+                    }
+                } catch (IOException ignored) {
+                    probe.lost = 3;
+                }
+            });
+            threads.add(thread);
+            thread.start();
+        }
+        for (Thread thread : threads) thread.join(40000);
+        Collections.sort(probes, (a, b) -> Double.compare(b.value(), a.value()));
+        for (int i = 0; i < probes.size(); i++) {
+            Probe probe = probes.get(i);
+            score.put(probe.node, probe.value() < 0 ? 30000L : (long) i);
+            progress.show((i == 0 && probe.value() >= 0 ? "选用  " : "      ") + probe.describe());
+        }
+        return probes;
     }
 
     static boolean matches(File file, Entry entry) {

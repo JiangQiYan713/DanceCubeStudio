@@ -292,6 +292,69 @@
     value === null || value === undefined || !Number.isFinite(Number(value))
       ? '—'
       : Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 4 });
+  /** The home figures in groups (6.6.0). `stats` comes from the best scores, worked out here. */
+  function profileGroups(info, balance, ladder, stats) {
+    const rate = (v) => (v === null || v === undefined ? '—' : (v * 100).toFixed(2) + '%'),
+      mine = stats === undefined ? '统计中…' : stats === null ? '—' : null;
+    return [
+      {
+        title: '战力与成就',
+        items: [
+          {
+            icon: '⚔️',
+            label: '战力值',
+            value: number(info.LvRatio),
+            action: 'power',
+            hint: '点击查看战力变化',
+          },
+          {
+            icon: '🎯',
+            label: '全连率',
+            value:
+              info.ComboPercent === null || info.ComboPercent === undefined
+                ? '—'
+                : number(Number(info.ComboPercent) / 100) + '%',
+            hint: '官方数据',
+          },
+          { icon: '💯', label: '满分成绩', value: mine || number(stats.perfect), own: true },
+          { icon: '✨', label: '满分率', value: mine || rate(stats.perfectRate), own: true },
+          { icon: '🔗', label: '全连成绩', value: mine || number(stats.full), own: true },
+          {
+            icon: '📊',
+            label: '平均完成度',
+            value: mine || (stats.average === null ? '—' : stats.average.toFixed(2) + '%'),
+            own: true,
+          },
+        ],
+      },
+      {
+        title: '积分',
+        items: [
+          {
+            icon: '🌏',
+            label: '全国总积分排名',
+            value: info.RankNation === 0 ? '未上榜' : number(info.RankNation),
+          },
+          { icon: '💠', label: '个人总积分', value: number(info.MusicScore) },
+        ],
+      },
+      {
+        title: '金币与星券',
+        items: [
+          { icon: '🪙', label: '金币', value: number(balance.Gold) },
+          { icon: '🎟️', label: '星券', value: number(balance.StarCoin) },
+        ],
+      },
+      {
+        title: '战绩与天梯',
+        items: [
+          { icon: '🏅', label: '我的战绩', value: number(info.WinTimes) },
+          { icon: '🪜', label: '天梯分', value: number(ladder?.QuanMinLevels?.Current?.LevelPoint) },
+        ],
+      },
+    ];
+  }
+  /** Flat list, as before 6.6.0; kept for the tests and for other callers. */
   function profileValues(info, balance, ladder) {
     return [
       {
@@ -299,25 +362,9 @@
         label: '所属战队',
         value: Number(info.TeamID) > 0 ? info.TeamName || '战队 ' + info.TeamID : '未加入战队',
       },
-      { icon: '⚔️', label: '战力值', value: number(info.LvRatio) },
-      { icon: '🏅', label: '我的战绩', value: number(info.WinTimes) },
-      {
-        icon: '🌏',
-        label: '全国总积分排名',
-        value: info.RankNation === 0 ? '未上榜' : number(info.RankNation),
-      },
-      { icon: '💠', label: '个人总积分', value: number(info.MusicScore) },
-      {
-        icon: '🎯',
-        label: '全连率',
-        value:
-          info.ComboPercent === null || info.ComboPercent === undefined
-            ? '—'
-            : number(Number(info.ComboPercent) / 100) + '%',
-      },
-      { icon: '🪙', label: '金币', value: number(balance.Gold) },
-      { icon: '🪜', label: '天梯分', value: number(ladder?.QuanMinLevels?.Current?.LevelPoint) },
-      { icon: '🎟️', label: '星券', value: number(balance.StarCoin) },
+      ...profileGroups(info, balance, ladder, null)
+        .flatMap((g) => g.items)
+        .filter((x) => !x.own),
     ];
   }
   function badgeIndex(value, ladder) {
@@ -432,33 +479,35 @@
   async function overview(h, info, userId) {
     const { request, cache, body, status, esc: e, isCurrent } = h;
     let balance = cache.balance || {},
-      ladder = cache.ladder || null;
-    const metrics = () =>
-      profileValues(info, balance, ladder)
-        .map((x) => `<div><small>${x.icon} ${e(x.label)}</small><b>${e(x.value)}</b></div>`)
+      ladder = cache.ladder || null,
+      stats = cache.bestStats;
+    const groups = () =>
+      profileGroups(info, balance, ladder, stats)
+        .map(
+          (g) =>
+            `<section class="metric-group"><h4>${e(g.title)}</h4><div class="account-metrics">${g.items
+              .map((x) =>
+                x.action
+                  ? `<button type="button" class="metric-button" data-metric="${x.action}" title="${e(x.hint)}"><small>${x.icon} ${e(x.label)}</small><b>${e(x.value)}</b><i>${e(x.hint)} ›</i></button>`
+                  : `<div ${x.own ? 'class="own-metric" title="客户端根据最佳成绩计算，官方不提供"' : ''}><small>${x.icon} ${e(x.label)}</small><b>${e(x.value)}</b>${x.own ? '<i>客户端统计</i>' : ''}</div>`,
+              )
+              .join('')}</div></section>`,
+        )
         .join('');
-    body().innerHTML = `<div class="profile-overview"><div id="officialMetrics" class="account-metrics">${metrics()}</div><div id="honourGroups" class="honour-groups">${honours(ladder, true, e)}${honours(info, false, e)}</div></div><section class="account-group"><div class="account-list-heading"><h4>📈 战力变化</h4><button id="powerReload">重新加载</button></div><div id="powerHistory"><progress></progress><p class="field-hint">正在读取官方战力历史…</p></div></section><button id="accountRefresh">刷新资料</button>`;
-    $('accountRefresh').onclick = () => {
-      delete cache.profile;
-      delete cache.balance;
-      delete cache.ladder;
-      delete cache.power;
-      h.refresh();
+    const team = Number(info.TeamID) > 0 ? info.TeamName || '战队 ' + info.TeamID : '未加入战队';
+    body().innerHTML = `<div class="profile-overview"><p class="profile-team">👥 ${e(team)}</p><div id="officialMetrics" class="metric-groups">${groups()}</div><p class="field-hint">满分：每个音符都是 Perfect，得分恰好等于连击数 × 100。完成度显示的 100.00% 是四舍五入，不一定是满分。</p><div id="honourGroups" class="honour-groups">${honours(ladder, true, e)}${honours(info, false, e)}</div></div><button id="accountRefresh">刷新资料</button>`;
+    const bind = () => {
+      $('officialMetrics').querySelector('[data-metric="power"]').onclick = () => powerDialog(h, userId);
     };
-    async function loadHistory() {
+    const redraw = () => {
       if (!isCurrent()) return;
-      try {
-        const data = cache.power || (await request('/api/User/GetLvRatioHistory', { params: { userId } }));
-        if (!isCurrent()) return;
-        cache.power = data;
-        $('powerHistory').innerHTML = drawHistory(historyPoints(data));
-      } catch (err) {
-        if (isCurrent()) $('powerHistory').textContent = '战力曲线暂未载入：' + err.message;
-      }
-    }
-    $('powerReload').onclick = () => {
-      delete cache.power;
-      loadHistory();
+      $('officialMetrics').innerHTML = groups();
+      bind();
+    };
+    bind();
+    $('accountRefresh').onclick = () => {
+      for (const key of ['profile', 'balance', 'ladder', 'power', 'bestAll', 'bestStats']) delete cache[key];
+      h.refresh();
     };
     try {
       balance = cache.balance || (await request('/api/User/GetAccountInfo', { params: { userId } }));
@@ -466,8 +515,8 @@
     } catch (err) {
       if (isCurrent()) status('余额暂不可用：' + err.message);
     }
+    redraw();
     if (!isCurrent()) return;
-    $('officialMetrics').innerHTML = metrics();
     try {
       ladder =
         cache.ladder ||
@@ -479,14 +528,54 @@
       if (isCurrent()) status('天梯荣誉暂不可用：' + err.message);
     }
     if (!isCurrent()) return;
-    $('officialMetrics').innerHTML = metrics();
+    redraw();
     $('honourGroups').innerHTML = honours(ladder, true, e) + honours(info, false, e);
-    await loadHistory();
+    if (stats === undefined && h.bestAll)
+      try {
+        stats = cache.bestStats = root.DCAccountRecords.bestStats(await h.bestAll());
+      } catch (err) {
+        stats = null;
+        if (isCurrent()) status('成绩统计暂不可用：' + err.message);
+      }
+    redraw();
+  }
+  /* 战力变化: only read when asked for, in a window of its own. */
+  async function powerDialog(h, userId) {
+    const { request, cache } = h;
+    document.getElementById('powerDialog')?.remove();
+    const layer = document.createElement('div');
+    layer.id = 'powerDialog';
+    layer.className = 'account-picker account-confirm power-dialog';
+    layer.innerHTML = `<div class="account-picker-panel" role="dialog" aria-modal="true" aria-labelledby="powerTitle"><div class="account-list-heading"><h3 id="powerTitle">📈 战力变化</h3><button type="button" id="powerClose" aria-label="关闭">×</button></div><div id="powerHistory"><progress></progress><p class="field-hint">正在读取官方战力历史…</p></div><div class="modal-actions"><button type="button" id="powerReload">重新加载</button></div></div>`;
+    document.body.append(layer);
+    const close = () => layer.remove();
+    layer.onclick = (event) => {
+      if (event.target === layer) close();
+    };
+    $('powerClose').onclick = close;
+    const load = async () => {
+      $('powerHistory').innerHTML = '<progress></progress><p class="field-hint">正在读取官方战力历史…</p>';
+      try {
+        const data = cache.power || (await request('/api/User/GetLvRatioHistory', { params: { userId } }));
+        cache.power = data;
+        if (layer.isConnected) $('powerHistory').innerHTML = drawHistory(historyPoints(data));
+      } catch (err) {
+        if (layer.isConnected) $('powerHistory').textContent = '战力曲线暂未载入：' + err.message;
+      }
+    };
+    $('powerReload').onclick = () => {
+      delete cache.power;
+      load();
+    };
+    $('powerClose').focus();
+    await load();
   }
   function personalInfo(h, info, userId) {
     const { request, cache, body, status, esc: e, isCurrent } = h;
-    body().innerHTML = `<section class="account-group"><form id="personalInfoForm" class="personal-fields"><label class="field">昵称<input id="profileName" maxlength="40" value="${e(info.UserName || '')}" required></label><label class="field">地区（自定义文字）<input id="profileCity" maxlength="80" value="${e(info.CityName || '')}" placeholder="例如 广东 广州"></label><label class="field">性别<select id="profileSex"><option value="0">未设置</option><option value="1">男</option><option value="2">女</option></select></label><label class="field">绑定手机<input readonly value="${e(info.Phone ? String(info.Phone).slice(0, 3) + '****' + String(info.Phone).slice(-4) : info.Mobile ? '已绑定（官方保留）' : '官方未返回号码')}" aria-label="绑定手机状态"></label><div class="personal-links"><a class="button-link" href="https://dancewebdemo.shenghuayule.com/dance/#/pages/userCenter/editInfo" target="_blank" rel="noopener noreferrer">头像 / 手机官方管理 ↗</a><button type="submit" class="primary">保存个人信息</button></div></form><p class="field-hint">仅点击保存才提交昵称、性别与地区；地区按文字发送，是否接受由官方校验。头像框与称号自动同步佩戴状态，动图按原文件播放。</p></section>`;
+    const face = A.mediaURL(info.HeadimgURL || info.HeadImgUrl);
+    body().innerHTML = `${root.DCAccountAvatar ? root.DCAccountAvatar.section(face, e) : ''}<section class="account-group"><form id="personalInfoForm" class="personal-fields"><label class="field">昵称<input id="profileName" maxlength="40" value="${e(info.UserName || '')}" required></label><label class="field">地区（自定义文字）<input id="profileCity" maxlength="80" value="${e(info.CityName || '')}" placeholder="例如 广东 广州"></label><label class="field">性别<select id="profileSex"><option value="0">未设置</option><option value="1">男</option><option value="2">女</option></select></label><label class="field">绑定手机<input readonly value="${e(info.Phone ? String(info.Phone).slice(0, 3) + '****' + String(info.Phone).slice(-4) : info.Mobile ? '已绑定（官方保留）' : '官方未返回号码')}" aria-label="绑定手机状态"></label><div class="personal-links"><button type="submit" class="primary">保存个人信息</button></div></form><p class="field-hint">仅点击保存才提交昵称、性别与地区；地区按文字发送，是否接受由官方校验。头像框与称号自动同步佩戴状态，动图按原文件播放。</p></section>`;
     $('profileSex').value = String(info.Sex ?? 0);
+    root.DCAccountAvatar?.bind({ ...h, refresh: h.refresh }, info, userId);
     $('personalInfoForm').onsubmit = async (event) => {
       event.preventDefault();
       const button = event.submitter || $('personalInfoForm').querySelector('button[type=submit]');
@@ -579,6 +668,7 @@
     render,
     avatar,
     profileValues,
+    profileGroups,
     badgeIndex,
     historyPoints,
     settingValue,

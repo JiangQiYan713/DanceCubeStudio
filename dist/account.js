@@ -119,7 +119,7 @@
       name = value
         ? value.expired
           ? '重新登录'
-          : value.user.name
+          : '官方账号管理'
         : vault.list().length
           ? '选择账号'
           : '登录';
@@ -303,6 +303,18 @@
         await recentPlays(run);
         return;
       }
+      if (my.tab === 'snapshots') {
+        await root.DCAccountSnapshots.render({
+          request,
+          esc: hooks.esc,
+          body: content,
+          status,
+          cache: my.cache,
+          save: hooks.saveImage,
+          isCurrent: () => run === viewRun && !!content(),
+        });
+        return;
+      }
       if (my.tab === 'resources') {
         await resources(run);
         return;
@@ -354,6 +366,7 @@
       body: content,
       status,
       esc: hooks.esc,
+      bestAll: allBest,
       isCurrent: () => run === viewRun && !!content(),
       updateUser: (info) => {
         vault.updateUser(info);
@@ -924,69 +937,238 @@
       '<p class="empty-state">还没有游玩记录</p>';
     fillCovers(rows, (row, i) => R.playRow(row, i, { esc: hooks.esc }));
   }
-  /* 最佳成绩: one card per song with a line for every difficulty played. */
+  /* 最佳成绩 (6.6.0): one row per song and difficulty. Every condition is free; 不限 leaves it out. */
+  const BEST_SORTS = [
+    ['time', '达成时间'],
+    ['percent', '完成度'],
+    ['level', '等级'],
+    ['tier', '难度'],
+    ['score', '得分'],
+    ['rank', '全国排名'],
+  ];
+  /** Best scores of all six song groups, merged; kept for this account until 刷新. */
+  async function allBest(progress = () => {}) {
+    if (my.cache.bestAll) return my.cache.bestAll;
+    const groups = [];
+    for (let i = 1; i <= R.SONG_GROUPS.length; i++) {
+      progress('正在读取最佳成绩 · ' + R.SONG_GROUPS[i - 1] + '（' + i + ' / ' + R.SONG_GROUPS.length + '）');
+      groups.push(
+        A.list(await request('/api/User/GetMyRankNew', { params: { musicIndex: i, machineType: 0 } })),
+      );
+    }
+    return (my.cache.bestAll = R.bestRecords(groups));
+  }
   async function bestScores() {
-    content().innerHTML = `<form id="scoreForm" class="score-tools"><select id="scoreIndex" aria-label="曲库分类">${R.SONG_GROUPS.map((name, i) => `<option value="${i + 1}" ${my.scoreIndex === i + 1 ? 'selected' : ''}>${name}</option>`).join('')}</select><select id="scoreOwner" aria-label="谱面来源"><option value="0">官谱与自制谱</option><option value="1">只看官谱</option><option value="2">只看自制谱</option></select><input id="scoreQuery" placeholder="曲名，或歌曲 ID" aria-label="搜索曲名或歌曲 ID"><button type="submit">按 ID 查询</button></form><div id="scoreBody"></div>`;
-    let songs = [],
+    const f = (my.bestFilter ||= {
+        group: 'all',
+        owner: '',
+        tier: '',
+        old: '',
+        kind: '',
+        result: '',
+        min: '',
+        max: '',
+        sort: 'time',
+        desc: true,
+        query: '',
+      }),
+      opt = (list, value) =>
+        list
+          .map(
+            ([v, name]) =>
+              `<option value="${v}" ${String(v) === String(value) ? 'selected' : ''}>${name}</option>`,
+          )
+          .join(''),
+      any = [['', '不限']];
+    content().innerHTML = `<form id="scoreForm" class="score-tools best-tools"><div class="best-filters"><label>曲库<select id="scoreGroup">${opt([['all', '全部'], ...R.SONG_GROUPS.map((n, i) => [String(i + 1), n])], f.group)}</select></label><label>来源<select id="scoreOwner">${opt([...any, ['1', '官谱'], ['2', '自制谱']], f.owner)}</select></label><label>难度<select id="scoreTier">${opt([...any, ...root.DCCore.LEVELS.map((l, i) => [String(i + 1), l.name])], f.tier)}</select></label><label>初 / 中 / 高<select id="scoreOld">${opt([...any, ...R.OLD_TAGS.map(([v, n]) => [v, n]), ['none', '无此标签']], f.old)}</select></label><label>谱面<select id="scoreKind">${opt([...any, ['classic', '经典'], ['show', '秀谱']], f.kind)}</select></label><label>成绩<select id="scoreResult">${opt([...any, ['perfect', '满分'], ['full', '全连（含满分）'], ['fullOnly', '全连（不含满分）'], ['missed', '未全连']], f.result)}</select></label><label class="best-range">等级<span><input id="scoreMin" type="number" min="1" max="30" step="1" inputmode="numeric" placeholder="不限" value="${f.min}" aria-label="最低等级">—<input id="scoreMax" type="number" min="1" max="30" step="1" inputmode="numeric" placeholder="不限" value="${f.max}" aria-label="最高等级"></span></label><label>排序<span class="best-sort"><select id="scoreSort">${opt(BEST_SORTS, f.sort)}</select><button type="button" id="scoreDir" aria-label="切换升序 / 降序"></button></span></label></div><div class="best-search"><input id="scoreQuery" placeholder="曲名，或歌曲 ID" aria-label="搜索曲名或歌曲 ID" value="${hooks.esc(f.query)}"><button type="button" id="scoreReset">清除条件</button><button type="button" id="scoreReload">刷新</button></div></form><div id="scoreBody"></div>`;
+    let rows = [],
       at = 1;
+    const PAGE = 20,
+      read = () => {
+        f.group = $('scoreGroup').value;
+        f.owner = $('scoreOwner').value;
+        f.tier = $('scoreTier').value;
+        f.old = $('scoreOld').value;
+        f.kind = $('scoreKind').value;
+        f.result = $('scoreResult').value;
+        f.min = $('scoreMin').value;
+        f.max = $('scoreMax').value;
+        f.sort = $('scoreSort').value;
+        f.query = $('scoreQuery').value;
+      },
+      dir = () => {
+        $('scoreDir').textContent = f.desc ? '↓ 高→低' : '↑ 低→高';
+        if (f.sort === 'time') $('scoreDir').textContent = f.desc ? '↓ 新→旧' : '↑ 旧→新';
+        if (f.sort === 'rank') $('scoreDir').textContent = f.desc ? '↓ 靠前在上' : '↑ 靠后在上';
+      };
+    const value = {
+      time: (r) => String(r.RecordTime || ''),
+      percent: (r) => Number(r.PlayerPercent) || 0,
+      level: (r) => Number(r.MusicLevel) || 0,
+      tier: (r) => (Number(r.MusicLev) % 100) * 100 + (Number(r.MusicLevel) || 0),
+      score: (r) => Number(r.PlayerScore) || 0,
+      rank: (r) => (Number(r.MusicRanking) > 0 ? -Number(r.MusicRanking) : -Infinity),
+    };
     const draw = () => {
       if (!$('scoreBody')) return;
-      const query = $('scoreQuery').value.trim().toLowerCase(),
-        owner = Number($('scoreOwner').value),
-        all = songs.filter(
-          (s) =>
-            (!owner || Number(s.OwnerType) === owner) &&
-            (!query || String(s.Name).toLowerCase().includes(query) || String(s.MusicID) === query),
+      read();
+      dir();
+      const query = f.query.trim().toLowerCase(),
+        min = f.min === '' ? -Infinity : Number(f.min),
+        max = f.max === '' ? Infinity : Number(f.max),
+        list = rows.filter((r) => {
+          const s = R.score(r),
+            slot = Number(r.MusicLev),
+            level = Number(r.MusicLevel);
+          if (f.owner && Number(r.OwnerType) !== Number(f.owner)) return false;
+          if (f.tier && slot % 100 !== Number(f.tier) + (slot > 100 ? 0 : 10)) return false;
+          if (f.old === 'none' ? R.oldTag(r) : f.old && String(r.MusicLevOld) !== f.old) return false;
+          if (f.kind && slot > 100 !== (f.kind === 'show')) return false;
+          if (f.result === 'perfect' && !R.allPerfect(s)) return false;
+          if (f.result === 'full' && !R.fullCombo(s)) return false;
+          if (f.result === 'fullOnly' && (!R.fullCombo(s) || R.allPerfect(s))) return false;
+          if (f.result === 'missed' && R.fullCombo(s)) return false;
+          if ((min > -Infinity || max < Infinity) && !(level >= min && level <= max)) return false;
+          if (query && !String(r.Name).toLowerCase().includes(query) && String(r.MusicID) !== query)
+            return false;
+          return true;
+        }),
+        key = value[f.sort] || value.time,
+        sign = f.desc ? -1 : 1;
+      list.sort((a, b) => {
+        const x = key(a),
+          y = key(b);
+        return (
+          (x < y ? -1 : x > y ? 1 : 0) * sign || String(b.RecordTime).localeCompare(String(a.RecordTime))
         );
-      at = Math.max(1, Math.min(at, Math.ceil(all.length / 12)));
-      const page = all.slice((at - 1) * 12, at * 12);
+      });
+      const stats = R.bestStats(list),
+        pages = Math.max(1, Math.ceil(list.length / PAGE));
+      at = Math.max(1, Math.min(at, pages));
+      const shown = list.slice((at - 1) * PAGE, at * PAGE),
+        percent = (v) => (v === null ? '—' : (v * 100).toFixed(1) + '%');
       $('scoreBody').innerHTML =
-        `<div id="recordRows" class="best-list">${page.map((song, i) => R.songCard(song, i, { esc: hooks.esc })).join('') || '<p class="empty-state">没有符合条件的成绩</p>'}</div>${pager('record', at, all.length)}`;
+        `<p class="best-summary">${list.length} 条成绩 · ${stats.songs} 首 · 全连 ${stats.full}（${percent(stats.fullRate)}）· 满分 ${stats.perfect}（${percent(stats.perfectRate)}）</p><div id="recordRows" class="play-list">${shown.map((r, i) => R.bestRow(r, i, { esc: hooks.esc })).join('') || '<p class="empty-state">没有符合条件的成绩。可以把某个条件改回“不限”。</p>'}</div><div class="shop-pagination"><button id="recordPrev" ${at === 1 ? 'disabled' : ''}>← 上页</button><span>第 ${at} / ${pages} 页</span><button id="recordNext" ${at >= pages ? 'disabled' : ''}>下页 →</button></div>`;
       $('recordPrev').onclick = () => {
         at--;
         draw();
+        $('scoreBody').scrollIntoView?.({ block: 'start' });
       };
       $('recordNext').onclick = () => {
         at++;
         draw();
+        $('scoreBody').scrollIntoView?.({ block: 'start' });
       };
-      fillCovers(page, (song, i) => R.songCard(song, i, { esc: hooks.esc }));
+      fillCovers(shown, (r, i) => R.bestRow(r, i, { esc: hooks.esc }));
     };
-    const load = async (id = '') => {
+    const load = async () => {
       const current = ++pendingRequest;
       stopEnrichment();
       $('scoreBody').innerHTML = '<p class="empty-state">读取中…</p>';
       try {
-        const data = await request('/api/User/GetMyRankNew', {
-          params: {
-            musicIndex: $('scoreIndex').value,
-            machineType: 0,
-            ...(id ? { musicIDList: String(A.positiveId(id, '歌曲 ID')) } : {}),
-          },
-        });
+        let data;
+        if (f.group === 'all')
+          data = await allBest(
+            (text) =>
+              current === pendingRequest &&
+              $('scoreBody') &&
+              ($('scoreBody').innerHTML = `<p class="empty-state">${text}</p>`),
+          );
+        else
+          data = R.bestRecords([
+            A.list(
+              await request('/api/User/GetMyRankNew', { params: { musicIndex: f.group, machineType: 0 } }),
+            ),
+          ]);
         if (current !== pendingRequest || !$('scoreBody')) return;
-        songs = R.songs(A.list(data));
+        rows = data;
         at = 1;
         draw();
       } catch (err) {
         if (current === pendingRequest && $('scoreBody')) $('scoreBody').textContent = err.message;
       }
     };
-    $('scoreIndex').onchange = () => {
-      my.scoreIndex = Number($('scoreIndex').value);
+    $('scoreGroup').onchange = () => {
+      read();
       load();
     };
-    $('scoreOwner').onchange = $('scoreQuery').oninput = () => {
+    for (const id of ['scoreOwner', 'scoreTier', 'scoreOld', 'scoreKind', 'scoreResult', 'scoreSort'])
+      $(id).onchange = () => {
+        if (id === 'scoreSort') f.desc = true;
+        at = 1;
+        draw();
+      };
+    for (const id of ['scoreMin', 'scoreMax', 'scoreQuery'])
+      $(id).oninput = () => {
+        at = 1;
+        draw();
+      };
+    $('scoreDir').onclick = () => {
+      f.desc = !f.desc;
+      draw();
+    };
+    $('scoreReset').onclick = () => {
+      for (const [id, v] of [
+        ['scoreOwner', ''],
+        ['scoreTier', ''],
+        ['scoreOld', ''],
+        ['scoreKind', ''],
+        ['scoreResult', ''],
+        ['scoreMin', ''],
+        ['scoreMax', ''],
+        ['scoreQuery', ''],
+      ])
+        $(id).value = v;
       at = 1;
       draw();
     };
-    $('scoreForm').onsubmit = (event) => {
-      event.preventDefault();
-      const id = $('scoreQuery').value.trim();
-      if (/^\d+$/.test(id)) load(id);
-      else draw();
+    $('scoreReload').onclick = () => {
+      delete my.cache.bestAll;
+      load();
     };
+    $('scoreForm').onsubmit = (event) => event.preventDefault();
+    dir();
     await load();
+  }
+  /* Covers: official songs through the official ranking list, which answers a song number with its cover
+     (6.6.0); custom charts through their shop page. One song after the other. Covers found are kept. */
+  const COVER_KEY = 'dc-official-covers';
+  let coverMemo = null;
+  function coverMemory() {
+    if (coverMemo) return coverMemo;
+    try {
+      coverMemo = JSON.parse(localStorage.getItem(COVER_KEY) || '{}') || {};
+    } catch (e) {
+      coverMemo = {};
+    }
+    return coverMemo;
+  }
+  async function officialCover(id, signal) {
+    const memo = coverMemory(),
+      known = memo[id];
+    if (known && Date.now() - known[1] < (known[0] ? 30 : 3) * 864e5) return known[0];
+    const data = await request('/api/User/GetMusicRankingNew', {
+        params: {
+          musicIndex: 0,
+          page: 1,
+          pagesize: 20,
+          machineRank: false,
+          keyword: String(id),
+          isStrict: false,
+        },
+        signal,
+      }),
+      hit = A.list(data).find((x) => Number(x.MusicID) === id),
+      url = (hit && A.mediaURL(hit.Cover)) || '';
+    memo[id] = [url, Date.now()];
+    try {
+      const keys = Object.keys(memo);
+      if (keys.length > 3000) for (const k of keys.slice(0, keys.length - 3000)) delete memo[k];
+      localStorage.setItem(COVER_KEY, JSON.stringify(memo));
+    } catch (e) {
+      // Only a cache.
+    }
+    return url;
   }
   /* Covers of custom charts, one song after the other. Official songs have none, so they are not asked for. */
   async function fillCovers(rows, view) {
@@ -996,14 +1178,22 @@
       box = $('recordRows');
     for (const [index, row] of rows.entries()) {
       const id = A.musicId(row);
-      if (!id || Number(row.OwnerType) === 1 || officialIds.has(id)) continue;
+      if (!id || row.__cover) continue;
       try {
-        const info = await detailQueue.get(id, { signal });
-        if (signal.aborted || !box.isConnected) return;
-        if (!A.isGoods(info)) {
-          officialIds.add(id);
-          row.OwnerType ??= 1;
-        } else Object.assign(row, A.recordMetadata(row, info).item);
+        if (Number(row.OwnerType) !== 1 && !officialIds.has(id)) {
+          const info = await detailQueue.get(id, { signal });
+          if (signal.aborted || !box.isConnected) return;
+          if (!A.isGoods(info)) {
+            officialIds.add(id);
+            row.OwnerType ??= 1;
+          } else Object.assign(row, A.recordMetadata(row, info).item);
+        }
+        if (Number(row.OwnerType) === 1 || officialIds.has(id)) {
+          const url = await officialCover(id, signal);
+          if (signal.aborted || !box.isConnected) return;
+          if (!url) continue;
+          row.__cover = url;
+        }
       } catch (err) {
         if (signal.aborted) return;
         continue;

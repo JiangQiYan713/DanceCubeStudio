@@ -6,19 +6,19 @@
     <meta name="description" content="DanceCube Studio，经典六键与秀谱同屏制谱、实时演出、采音分析与皮肤工作室。" />
     <meta name="theme-color" content="#111016" />
     <title>DanceCube Studio</title>
-    <link rel="stylesheet" href="css/base.css?v=6.5.0" />
-    <link rel="stylesheet" href="css/library.css?v=6.5.0" />
-    <link rel="stylesheet" href="css/account.css?v=6.5.0" />
-    <link rel="stylesheet" href="css/skin.css?v=6.5.0" />
-    <link rel="stylesheet" href="css/recipes.css?v=6.5.0" />
-    <link rel="stylesheet" href="css/rec.css?v=6.5.0" />
-    <link rel="stylesheet" href="css/settings.css?v=6.5.0" />
-    <link rel="stylesheet" href="css/play.css?v=6.5.0" />
-    <link rel="stylesheet" href="css/shell.css?v=6.5.0" />
-    <link rel="stylesheet" href="css/desktop.css?v=6.5.0" />
-    <link rel="stylesheet" href="css/tablet.css?v=6.5.0" />
-    <link rel="stylesheet" href="css/phone.css?v=6.5.0" />
-    <link rel="stylesheet" href="css/motion.css?v=6.5.0" />
+    <link rel="stylesheet" href="css/base.css?v=6.6.0" />
+    <link rel="stylesheet" href="css/library.css?v=6.6.0" />
+    <link rel="stylesheet" href="css/account.css?v=6.6.0" />
+    <link rel="stylesheet" href="css/skin.css?v=6.6.0" />
+    <link rel="stylesheet" href="css/recipes.css?v=6.6.0" />
+    <link rel="stylesheet" href="css/rec.css?v=6.6.0" />
+    <link rel="stylesheet" href="css/settings.css?v=6.6.0" />
+    <link rel="stylesheet" href="css/play.css?v=6.6.0" />
+    <link rel="stylesheet" href="css/shell.css?v=6.6.0" />
+    <link rel="stylesheet" href="css/desktop.css?v=6.6.0" />
+    <link rel="stylesheet" href="css/tablet.css?v=6.6.0" />
+    <link rel="stylesheet" href="css/phone.css?v=6.6.0" />
+    <link rel="stylesheet" href="css/motion.css?v=6.6.0" />
   </head>
   <body>
     <svg hidden>
@@ -80,6 +80,11 @@
       <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /></symbol>
       <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16" /></symbol>
       <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24">
+        <rect x="3.5" y="5" width="17" height="14" rx="2" />
+        <circle cx="9" cy="10" r="1.6" />
+        <path d="M4 17l5-5 4 4 2.5-2.5L20 17" />
+      </symbol>
       <symbol id="i-clock" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="8.5" />
         <path d="M12 7v5l3.5 2" />
@@ -99,7 +104,7 @@
       </button>
       <a class="brand" href="./"
         ><svg class="icon" aria-hidden="true"><use href="#i-logo"></use></svg><span>DanceCube <b>Studio</b></span></a
-      ><span class="version">6.5.0</span>
+      ><span class="version">6.6.0</span>
       <div class="slot" data-slot="crumb-top"></div>
       <div class="header-fill"></div>
       <span id="saveState" class="save-state">正在恢复项目…</span>
@@ -573,74 +578,76 @@
       accept=".zip,.msz"
       hidden
     /><input id="skinReplaceFile" type="file" hidden />
-    <script src="core.js?v=6.5.0"></script>
-    <script src="units.js?v=6.5.0"></script>
-    <script src="settings-core.js?v=6.5.0"></script>
-    <script src="beat-sound.js?v=6.5.0"></script>
-    <script src="cursors.js?v=6.5.0"></script>
-    <script src="web-settings.js?v=6.5.0"></script>
-    <script src="project.js?v=6.5.0"></script>
-    <script src="formats.js?v=6.5.0"></script>
-    <script src="rhythm.js?v=6.5.0"></script>
-    <script src="charting.js?v=6.5.0"></script>
-    <script src="realign.js?v=6.5.0"></script>
-    <script src="mui.js?v=6.5.0"></script>
-    <script src="skin-format.js?v=6.5.0"></script>
-    <script src="skin.js?v=6.5.0"></script>
-    <script src="preview-assets.js?v=6.5.0"></script>
-    <script src="hold-effects.js?v=6.5.0"></script>
-    <script src="preview-shared.js?v=6.5.0"></script>
-    <script src="preview-calibration.js?v=6.5.0"></script>
-    <script src="docs.js?v=6.5.0"></script>
-    <script src="recipes.js?v=6.5.0"></script>
-    <script src="recipes-ui.js?v=6.5.0"></script>
-    <script src="account-core.js?v=6.5.0"></script>
-    <script src="account-store.js?v=6.5.0"></script>
-    <script src="show.js?v=6.5.0"></script>
-    <script src="editor-skin.js?v=6.5.0"></script>
-    <script src="show-editor.js?v=6.5.0"></script>
-    <script src="account-profile.js?v=6.5.0"></script>
-    <script src="account-resources.js?v=6.5.0"></script>
-    <script src="show-preview.js?v=6.5.0"></script>
-    <script src="account-people.js?v=6.5.0"></script>
-    <script src="online-package.js?v=6.5.0"></script>
-    <script src="account-records.js?v=6.5.0"></script>
-    <script src="account-feedback.js?v=6.5.0"></script>
-    <script src="account-login.js?v=6.5.0"></script>
-    <script src="account-scan.js?v=6.5.0"></script>
-    <script src="account-page.js?v=6.5.0"></script>
-    <script src="account.js?v=6.5.0"></script>
-    <script src="local-library.js?v=6.5.0"></script>
-    <script src="rec-core.js?v=6.5.0"></script>
-    <script src="rec-robust.js?v=6.5.0"></script>
-    <script src="rec-continuity.js?v=6.5.0"></script>
-    <script src="rec-video-meta.js?v=6.5.0"></script>
-    <script src="rec-overlay.js?v=6.5.0"></script>
-    <script src="rec-lab.js?v=6.5.0"></script>
-    <script src="play-core.js?v=6.5.0"></script>
-    <script src="play-calibration.js?v=6.5.0"></script>
-    <script src="play-results.js?v=6.5.0"></script>
-    <script src="play-lab.js?v=6.5.0"></script>
-    <script src="app/state.js?v=6.5.0"></script>
-    <script src="app/ui.js?v=6.5.0"></script>
-    <script src="app/storage.js?v=6.5.0"></script>
-    <script src="app/history.js?v=6.5.0"></script>
-    <script src="app/transport.js?v=6.5.0"></script>
-    <script src="app/device.js?v=6.5.0"></script>
-    <script src="app/editor-view.js?v=6.5.0"></script>
-    <script src="app/preview.js?v=6.5.0"></script>
-    <script src="app/display.js?v=6.5.0"></script>
-    <script src="app/analysis.js?v=6.5.0"></script>
-    <script src="app/library.js?v=6.5.0"></script>
-    <script src="app/song-groups.js?v=6.5.0"></script>
-    <script src="app/editor-input.js?v=6.5.0"></script>
-    <script src="app/tempo.js?v=6.5.0"></script>
-    <script src="app/generator.js?v=6.5.0"></script>
-    <script src="app/controls.js?v=6.5.0"></script>
-    <script src="app/chart-actions.js?v=6.5.0"></script>
-    <script src="app/transfer.js?v=6.5.0"></script>
-    <script src="app/documents.js?v=6.5.0"></script>
-    <script src="app/labs.js?v=6.5.0"></script>
-    <script src="app.js?v=6.5.0"></script>
+    <script src="core.js?v=6.6.0"></script>
+    <script src="units.js?v=6.6.0"></script>
+    <script src="settings-core.js?v=6.6.0"></script>
+    <script src="beat-sound.js?v=6.6.0"></script>
+    <script src="cursors.js?v=6.6.0"></script>
+    <script src="web-settings.js?v=6.6.0"></script>
+    <script src="project.js?v=6.6.0"></script>
+    <script src="formats.js?v=6.6.0"></script>
+    <script src="rhythm.js?v=6.6.0"></script>
+    <script src="charting.js?v=6.6.0"></script>
+    <script src="realign.js?v=6.6.0"></script>
+    <script src="mui.js?v=6.6.0"></script>
+    <script src="skin-format.js?v=6.6.0"></script>
+    <script src="skin.js?v=6.6.0"></script>
+    <script src="preview-assets.js?v=6.6.0"></script>
+    <script src="hold-effects.js?v=6.6.0"></script>
+    <script src="preview-shared.js?v=6.6.0"></script>
+    <script src="preview-calibration.js?v=6.6.0"></script>
+    <script src="docs.js?v=6.6.0"></script>
+    <script src="recipes.js?v=6.6.0"></script>
+    <script src="recipes-ui.js?v=6.6.0"></script>
+    <script src="account-core.js?v=6.6.0"></script>
+    <script src="account-store.js?v=6.6.0"></script>
+    <script src="show.js?v=6.6.0"></script>
+    <script src="editor-skin.js?v=6.6.0"></script>
+    <script src="show-editor.js?v=6.6.0"></script>
+    <script src="account-avatar.js?v=6.6.0"></script>
+    <script src="account-profile.js?v=6.6.0"></script>
+    <script src="account-resources.js?v=6.6.0"></script>
+    <script src="show-preview.js?v=6.6.0"></script>
+    <script src="account-people.js?v=6.6.0"></script>
+    <script src="online-package.js?v=6.6.0"></script>
+    <script src="account-records.js?v=6.6.0"></script>
+    <script src="account-snapshots.js?v=6.6.0"></script>
+    <script src="account-feedback.js?v=6.6.0"></script>
+    <script src="account-login.js?v=6.6.0"></script>
+    <script src="account-scan.js?v=6.6.0"></script>
+    <script src="account-page.js?v=6.6.0"></script>
+    <script src="account.js?v=6.6.0"></script>
+    <script src="local-library.js?v=6.6.0"></script>
+    <script src="rec-core.js?v=6.6.0"></script>
+    <script src="rec-robust.js?v=6.6.0"></script>
+    <script src="rec-continuity.js?v=6.6.0"></script>
+    <script src="rec-video-meta.js?v=6.6.0"></script>
+    <script src="rec-overlay.js?v=6.6.0"></script>
+    <script src="rec-lab.js?v=6.6.0"></script>
+    <script src="play-core.js?v=6.6.0"></script>
+    <script src="play-calibration.js?v=6.6.0"></script>
+    <script src="play-results.js?v=6.6.0"></script>
+    <script src="play-lab.js?v=6.6.0"></script>
+    <script src="app/state.js?v=6.6.0"></script>
+    <script src="app/ui.js?v=6.6.0"></script>
+    <script src="app/storage.js?v=6.6.0"></script>
+    <script src="app/history.js?v=6.6.0"></script>
+    <script src="app/transport.js?v=6.6.0"></script>
+    <script src="app/device.js?v=6.6.0"></script>
+    <script src="app/editor-view.js?v=6.6.0"></script>
+    <script src="app/preview.js?v=6.6.0"></script>
+    <script src="app/display.js?v=6.6.0"></script>
+    <script src="app/analysis.js?v=6.6.0"></script>
+    <script src="app/library.js?v=6.6.0"></script>
+    <script src="app/song-groups.js?v=6.6.0"></script>
+    <script src="app/editor-input.js?v=6.6.0"></script>
+    <script src="app/tempo.js?v=6.6.0"></script>
+    <script src="app/generator.js?v=6.6.0"></script>
+    <script src="app/controls.js?v=6.6.0"></script>
+    <script src="app/chart-actions.js?v=6.6.0"></script>
+    <script src="app/transfer.js?v=6.6.0"></script>
+    <script src="app/documents.js?v=6.6.0"></script>
+    <script src="app/labs.js?v=6.6.0"></script>
+    <script src="app.js?v=6.6.0"></script>
   </body>
 </html>

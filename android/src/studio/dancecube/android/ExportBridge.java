@@ -1,6 +1,10 @@
 package studio.dancecube.android;
 
 import android.app.Activity;
+import android.content.ContentValues;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.content.Intent;
 import android.net.Uri;
 import android.util.Base64;
@@ -75,6 +79,54 @@ final class ExportBridge {
                 toast("无法打开保存对话框");
             }
         });
+    }
+
+    /**
+     * Ends an export of a picture by putting it in the gallery, in Pictures/DanceCube (6.6.0, score pictures).
+     * Android 9 and older would need a storage permission for that, so they get the save dialog instead.
+     */
+    @JavascriptInterface
+    public synchronized void finishImage() {
+        if (Build.VERSION.SDK_INT < 29 || file == null) {
+            finish();
+            return;
+        }
+        try {
+            stream.close();
+            stream = null;
+        } catch (Exception e) {
+            cancel();
+            return;
+        }
+        final File picture = file;
+        final String title = name;
+        file = null;
+        new Thread(() -> {
+            Uri uri = null;
+            try {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, title);
+                values.put(MediaStore.Images.Media.MIME_TYPE, title.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg");
+                values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/DanceCube");
+                values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                uri = activity.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) throw new IOException("相册不可用");
+                try (InputStream in = new FileInputStream(picture);
+                        OutputStream out = activity.getContentResolver().openOutputStream(uri)) {
+                    byte[] buffer = new byte[65536];
+                    for (int n; (n = in.read(buffer)) != -1; ) out.write(buffer, 0, n);
+                }
+                values.clear();
+                values.put(MediaStore.Images.Media.IS_PENDING, 0);
+                activity.getContentResolver().update(uri, values, null, null);
+                toast("已保存到相册：Pictures/DanceCube");
+            } catch (Exception e) {
+                if (uri != null) activity.getContentResolver().delete(uri, null, null);
+                toast("保存到相册失败：" + e.getMessage());
+            } finally {
+                picture.delete();
+            }
+        }).start();
     }
 
     @JavascriptInterface

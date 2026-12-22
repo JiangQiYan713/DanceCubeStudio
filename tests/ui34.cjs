@@ -247,7 +247,13 @@ const openPage = () => {
     assert(doc.getElementById('accountAdd'));
     assert(!calls.length, 'listing the accounts reads nothing');
     doc.querySelector('.account-picker-row.active [data-account-open]').click();
-    await until(() => doc.querySelector('.power-chart'), 'profile and history');
+    // Since 6.6.0 the power history is read only when 战力值 is tapped, in a window of its own.
+    await until(() => doc.querySelector('[data-metric="power"]'), 'profile');
+    assert(!calls.some((c) => c.url.pathname.endsWith('/GetLvRatioHistory')), 'history waits for a tap');
+    doc.querySelector('[data-metric="power"]').click();
+    await until(() => doc.querySelector('#powerDialog .power-chart'), 'history');
+    doc.getElementById('powerClose').click();
+    assert(!doc.getElementById('powerDialog'));
     assert(!doc.querySelector('[data-account-tab="preferences"]'));
     assert.equal(doc.querySelector('[data-account-tab="overview"]').textContent.trim(), '概览');
     assert(doc.querySelector('.portrait-frame').src.endsWith('frame.gif'));

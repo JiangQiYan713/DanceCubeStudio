@@ -12,6 +12,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -112,9 +113,38 @@ final class SiteInstaller {
             }
         }
         final long total = Math.max(1, missing);
-        final AtomicLong done = new AtomicLong();
+        final AtomicLong done = new AtomicLong(), received = new AtomicLong();
         final AtomicInteger files = new AtomicInteger();
-        progress.show("网站 " + listing.version + "：需要下载 " + wanted.size() + " / " + listing.files.size() + " 个文件");
+        final int count = wanted.size();
+        progress.show("网站 " + listing.version + "：需要下载 " + count + " / " + listing.files.size() + " 个文件，共 "
+                + size(total));
+        // Measure first, then download from the node that did best (6.6.0).
+        GitHubSource.Entry sample = sample(wanted);
+        if (sample != null) {
+            File target = inside(stage, sample.path);
+            source.choose(listing.ref, sample, target, progress);
+            if (GitHubSource.matches(target, sample)) {
+                wanted.remove(sample);
+                done.addAndGet(sample.size);
+                received.addAndGet(sample.size);
+                files.incrementAndGet();
+            }
+        }
+        source.meter = received::addAndGet;
+        final long begun = System.currentTimeMillis();
+        final long[] last = {begun, received.get()};
+        final double[] speed = {0};
+        ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor();
+        ticker.scheduleAtFixedRate(() -> {
+            long now = System.currentTimeMillis(), got = received.get();
+            double recent = (got - last[1]) * 1000.0 / Math.max(1, now - last[0]);
+            speed[0] = speed[0] == 0 ? recent : speed[0] * 0.6 + recent * 0.4;
+            last[0] = now;
+            last[1] = got;
+            long shown = Math.min(total, Math.max(done.get(), got));
+            progress.percent((int) (shown * 100 / total), "已下载 " + size(shown) + " / " + size(total) + " · "
+                    + files.get() + " / " + count + " 个文件\n速度 " + rate(speed[0]));
+        }, 500, 500, TimeUnit.MILLISECONDS);
         ExecutorService pool = Executors.newFixedThreadPool(4);
         long deadline = System.currentTimeMillis() + LIMIT_MS;
         try {
@@ -122,13 +152,15 @@ final class SiteInstaller {
             for (final GitHubSource.Entry entry : wanted)
                 jobs.add(pool.submit(() -> {
                     source.fetch(listing.ref, entry, inside(stage, entry.path));
-                    long ready = done.addAndGet(entry.size);
-                    progress.percent((int) (ready * 100 / total), files.incrementAndGet() + " / " + wanted.size()
-                            + " 个文件 · " + (ready >> 10) + " / " + (total >> 10) + " KB");
+                    done.addAndGet(entry.size);
+                    files.incrementAndGet();
                     return null;
                 }));
             for (Future<?> job : jobs)
                 job.get(Math.max(1, deadline - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
+            long spent = Math.max(1, System.currentTimeMillis() - begun);
+            progress.percent(100, "已下载 " + size(total) + " · " + count + " 个文件 · 平均 "
+                    + rate(Math.max(0, received.get() - (sample == null ? 0 : sample.size)) * 1000.0 / spent));
         } catch (ExecutionException e) {
             remove(stage);
             throw e.getCause() instanceof Exception ? (Exception) e.getCause() : e;
@@ -137,6 +169,8 @@ final class SiteInstaller {
             throw new IOException("下载超时，请检查网络后重试");
         } finally {
             pool.shutdownNow();
+            ticker.shutdownNow();
+            source.meter = null;
         }
         try (OutputStream out = new FileOutputStream(new File(stage, VERSION_FILE))) {
             out.write(listing.version.getBytes("UTF-8"));
@@ -150,6 +184,25 @@ final class SiteInstaller {
         }
         remove(old);
         return live;
+    }
+
+    /** A file of about 200 KB for the speed test, or the largest smaller one. */
+    static GitHubSource.Entry sample(List<GitHubSource.Entry> wanted) {
+        GitHubSource.Entry best = null;
+        for (GitHubSource.Entry entry : wanted) {
+            if (entry.size > 1 << 20) continue;
+            if (best == null || Math.abs(entry.size - (200 << 10)) < Math.abs(best.size - (200 << 10))) best = entry;
+        }
+        return best;
+    }
+
+    static String size(long bytes) {
+        return bytes < 1 << 20 ? Math.max(1, bytes >> 10) + " KB" : String.format("%.1f MB", bytes / 1048576.0);
+    }
+
+    static String rate(double bytesPerSecond) {
+        return bytesPerSecond < 1 << 20 ? Math.round(bytesPerSecond / 1024) + " KB/s"
+                : String.format("%.1f MB/s", bytesPerSecond / 1048576.0);
     }
 
     private static boolean complete(File site) {

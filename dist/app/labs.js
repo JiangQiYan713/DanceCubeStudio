@@ -56,6 +56,7 @@ DCAccount.init({
   previewCursor: (record) => DCCursors.addPicture(record),
   canEdit: () => ready && mutationAllowed(),
   download,
+  saveImage: (blob, name) => download(blob, name, blob.type, { gallery: true }),
   onLoaded: () => showPhonePage('library'),
   loadPackage: (blob, name) => handleImports([new File([blob], name, { type: 'application/zip' })]),
 });

@@ -2076,3 +2076,346 @@ html[data-device='phone'] .personal-fields {
 html[data-device='phone'][data-orientation='landscape'] .account-tab-group > div {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
+
+/* Asking before an account is removed (6.6.0) */
+.account-confirm {
+  z-index: 70;
+  background: #000a;
+}
+.account-confirm .account-picker-panel,
+html[data-device='pc'] .account-confirm .account-picker-panel {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(360px, 88vw);
+  max-height: none;
+  bottom: auto;
+  padding: 20px 18px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 18px 60px #000a;
+}
+.account-confirm-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 4px 10px;
+}
+.account-confirm .modal-actions {
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+.account-confirm .danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+/* Best scores with free conditions (6.6.0) */
+.best-tools {
+  display: grid;
+  gap: 10px;
+}
+.best-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+}
+.best-filters label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.best-filters select,
+.best-filters input {
+  width: 100%;
+  min-width: 0;
+  color: var(--text);
+}
+.best-range span,
+.best-sort {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.best-range input {
+  flex: 1 1 0;
+  padding-inline: 6px;
+}
+.best-sort select {
+  flex: 1 1 auto;
+}
+.best-sort button {
+  flex: none;
+  padding: 6px 7px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.best-search {
+  display: flex;
+  gap: 8px;
+}
+.best-search input {
+  flex: 1 1 auto;
+}
+html[data-device='phone'] .best-tools .best-search > * {
+  flex: initial;
+  min-height: 40px;
+}
+html[data-device='phone'] .best-search input {
+  flex: 1 1 auto;
+}
+html[data-device='phone'] .best-filters {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.best-summary {
+  margin: 0 2px 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.tier-chip.old {
+  margin-left: 4px;
+}
+.score-result em.all-perfect {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #f6d365, #fda085, #c58cf5);
+  color: #2a1b00;
+}
+
+/* Home figures in groups (6.6.0) */
+.profile-team {
+  margin: 4px 0 12px;
+  color: var(--muted);
+}
+.metric-groups {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 10px;
+}
+.metric-group h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.metric-group .account-metrics {
+  margin: 0;
+}
+.metric-button {
+  display: block;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel2));
+  text-align: left;
+}
+.metric-button i,
+.own-metric i {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-style: normal;
+}
+.metric-button i {
+  color: var(--accent);
+}
+.power-dialog .account-picker-panel,
+html[data-device='pc'] .power-dialog .account-picker-panel {
+  width: min(760px, 94vw);
+}
+.power-dialog .account-list-heading h3 {
+  margin: 0;
+}
+
+/* Score pictures (6.6.0) */
+.snapshot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.snapshot-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--panel2);
+}
+.snapshot-card > button:first-child {
+  grid-column: 1 / -1;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background: #0006;
+}
+.snapshot-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.snapshot-card figcaption {
+  display: grid;
+  min-width: 0;
+}
+.snapshot-card figcaption b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snapshot-card figcaption small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.snapshot-save {
+  align-self: center;
+}
+.snapshot-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: #000e;
+  color: #fff;
+}
+.snapshot-viewer header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+}
+.snapshot-viewer header > div {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.snapshot-viewer header small {
+  opacity: 0.7;
+}
+.snapshot-viewer header button {
+  color: #fff;
+  background: #fff2;
+  border-color: #fff3;
+}
+.snapshot-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 0;
+  padding: 0 6px calc(12px + env(safe-area-inset-bottom));
+}
+.snapshot-stage img {
+  max-width: calc(100% - 96px);
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.snapshot-stage button {
+  flex: none;
+  width: 42px;
+  height: 64px;
+  font-size: 28px;
+  color: #fff;
+  background: #fff1;
+  border-color: transparent;
+}
+
+/* Avatar (6.6.0) */
+.avatar-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.avatar-current {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  font-size: 40px;
+}
+.avatar-current img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.avatar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 220px;
+}
+.avatar-actions .field-hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+.avatar-crop {
+  display: grid;
+  gap: 8px;
+  width: min(320px, 100%);
+}
+.avatar-crop canvas {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  touch-action: none;
+  cursor: grab;
+  border: 1px solid var(--border);
+}
+.avatar-previews {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px;
+}
+.avatar-previews figure {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.avatar-previews canvas {
+  border: 1px solid var(--border);
+}
+#avatarRound {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+}
+#avatarSmall {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+#avatarSquare {
+  width: 128px;
+  height: 128px;
+  border-radius: 8px;
+}
+.avatar-editor .modal-actions {
+  flex-basis: 100%;
+}
+.picture-viewer .account-picker-panel img {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: 10px;
+}

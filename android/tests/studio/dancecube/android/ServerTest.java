@@ -60,7 +60,7 @@ public class ServerTest {
     private static final class Net extends GitHubSource {
         final Map<String, byte[]> files = new TreeMap<>();
         final List<String> requests = new ArrayList<>();
-        String down = "", corrupt = "", stale = "", liar = "-";
+        String down = "", corrupt = "", stale = "", liar = "-", slow = "-";
         static final String COMMIT = "0123456789012345678901234567890123456789";
 
         void put(String path, String text) {
@@ -115,12 +115,45 @@ public class ServerTest {
                 body = body.clone();
                 body[0] ^= 1;
             }
+            if (slow.contains(host)) {
+                final byte[] data = body;
+                // Answers at once, then trickles: one byte every 200 ms.
+                return new InputStream() {
+                    int at;
+
+                    @Override
+                    public int read() throws IOException {
+                        if (at >= data.length) return -1;
+                        if (at > 0)
+                            try {
+                                Thread.sleep(200);
+                            } catch (InterruptedException e) {
+                                throw new IOException(e);
+                            }
+                        return data[at++] & 255;
+                    }
+
+                    @Override
+                    public int read(byte[] b, int off, int len) throws IOException {
+                        int value = read();
+                        if (value < 0) return -1;
+                        b[off] = (byte) value;
+                        return 1;
+                    }
+                };
+            }
             return new ByteArrayInputStream(body);
         }
 
         long count(String part) {
             return requests.stream().filter(url -> url.contains(part)).count();
         }
+    }
+
+    private static String hex(byte[] value) {
+        StringBuilder out = new StringBuilder();
+        for (byte b : value) out.append(String.format("%02x", b));
+        return out.toString();
     }
 
     private static String text(File root, String path) throws IOException {
@@ -148,9 +181,25 @@ public class ServerTest {
             net.put("dist/app.js", "two");
             net.requests.clear();
             check("6.3.0".equals(installer.available()), "update offered");
-            installer.update(message -> {});
+            final List<String> said = new ArrayList<>();
+            installer.update(said::add);
             check(text(site, "app.js").equals("two"), "changed file replaced");
-            check(net.count("/dist/") == 1, "unchanged files are not downloaded again");
+            // The changed file doubles as the speed test, so the three measured nodes each fetch it once.
+            check(net.requests.stream().filter(u -> u.contains("/dist/")).allMatch(u -> u.endsWith("/dist/app.js"))
+                    && net.count("/dist/") <= 3, "unchanged files are not downloaded again");
+            check(said.stream().anyMatch(m -> m.startsWith("选用  ")) && said.stream().filter(m -> m.matches(".*丢包 \\d/3.*")).count() == 3,
+                    "three nodes measured, one chosen");
+
+            // A measured node that delivers wrong bytes is not chosen.
+            net.corrupt = "raw.githubusercontent.com";
+            net.put("VERSION", "6.3.1");
+            net.put("dist/app.js", "two and a half");
+            said.clear();
+            installer.update(said::add);
+            check(text(site, "app.js").equals("two and a half")
+                    && said.stream().noneMatch(m -> m.startsWith("选用  raw.githubusercontent.com")),
+                    "a node with wrong bytes is not chosen");
+            net.corrupt = "";
 
             // GitHub fully blocked: list and files come from other nodes.
             net.down = "api.github.com raw.githubusercontent.com cdn.jsdelivr.net";
@@ -197,8 +246,40 @@ public class ServerTest {
             net.down = "api.github.com github.com";
             net.corrupt = "gh-proxy.com";
             net.fetchApp(app, saved, message -> {});
-            check(Files.readAllBytes(saved.toPath()).length == apk.length && net.count("/releases/") == 3,
+            // Three pings to each of the three first nodes, then the blocked node is moved behind the others:
+            // the altering node is tried, then the next one delivers.
+            check(java.util.Arrays.equals(Files.readAllBytes(saved.toPath()), apk) && net.count("/releases/") == 9 + 2,
                     "app downloaded past a blocked and an altering node");
+            // A node that answers at once and then trickles is given up for the next one.
+            net.down = "";
+            net.corrupt = "";
+            net.slow = "github.com";
+            net.files.put("APK", new byte[4000]);
+            net.put("android/release.json", "{\"version\":\"6.4.0\",\"versionCode\":60400,\"file\":\"v6.4.0/app.apk\",\"size\":4000,\"sha256\":\""
+                    + hex(MessageDigest.getInstance("SHA-256").digest(new byte[4000])) + "\"}");
+            long started = System.currentTimeMillis();
+            final List<String> steps = new ArrayList<>();
+            net.slow = "-";
+            GitHubSource.AppRelease big = net.appRelease();
+            net.slow = "github.com";
+            net.fetchApp(big, saved, new SiteInstaller.Progress() {
+                public void show(String message) {
+                    steps.add(message);
+                }
+
+                public void percent(int value, String detail) {
+                    steps.add(detail);
+                }
+            });
+            long spent = System.currentTimeMillis() - started;
+            check(saved.length() == 4000 && spent >= GitHubSource.SLOW_AFTER_MS && spent < GitHubSource.SLOW_AFTER_MS + 5000
+                    && steps.stream().anyMatch(m -> m.contains("速度")) && steps.stream().anyMatch(m -> m.contains("gh-proxy.com")),
+                    "a trickling node is given up, size and speed are shown");
+            net.slow = "-";
+            net.down = "api.github.com github.com";
+            net.files.put("APK", apk);
+            net.put("android/release.json", "{\"version\":\"6.4.0\",\"versionCode\":60400,\"file\":\"v6.4.0/app.apk\",\"size\":"
+                    + apk.length + ",\"sha256\":\"" + hash + "\"}");
             net.corrupt = String.join(" ", GitHubSource.APP_NODES);
             boolean refused = false;
             try {

@@ -10,7 +10,8 @@ async function androidExport(a){
   begun=true;const blob=await (await fetch(a.href)).blob();
   if(blob.size>512*1024*1024)throw Error('首版导出限制为512MB，请分批导出歌曲');
   for(let pos=0;pos<blob.size;pos+=192*1024){const data=await blob.slice(pos,pos+192*1024).arrayBuffer();const bytes=new Uint8Array(data);let text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));if(!DCAndroid.chunk(btoa(text)))throw Error('写入导出临时文件失败');}
-  DCAndroid.finish();
+  // Score pictures go to the gallery (6.6.0); older apps without finishImage ask where to save.
+  if(a.dataset&&a.dataset.gallery==='1'&&typeof DCAndroid.finishImage==='function')DCAndroid.finishImage();else DCAndroid.finish();
  }catch(e){if(begun)DCAndroid.cancel();alert('导出失败：'+e.message);}finally{androidExportBusy=false;}
 }
 const nativeClick=HTMLAnchorElement.prototype.click;

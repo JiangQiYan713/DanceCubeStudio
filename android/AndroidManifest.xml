@@ -27,5 +27,11 @@
             </intent-filter>
         </activity>
         <receiver android:name=".AppInstaller" android:exported="false" />
+        <!-- Hands the downloaded update to an installer the user picked; see ApkProvider. -->
+        <provider
+            android:name=".ApkProvider"
+            android:authorities="studio.dancecube.android.apk"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

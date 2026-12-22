@@ -10,6 +10,7 @@
         ['overview', '概览', 'home'],
         ['recent', '最近游玩', 'clock'],
         ['scores', '最佳成绩', 'chart'],
+        ['snapshots', '成绩截图', 'image'],
         ['team', '战队', 'team'],
         ['people', '玩家 / 战队搜索', 'search'],
       ],
@@ -82,7 +83,10 @@
       $('accountSwitch').onclick = openPicker;
       $('accountScan').onclick = h.onScan;
       $('accountLegal').onclick = h.legal;
-      $('accountLogout').onclick = () => h.onRemove(h.accounts().find((a) => a.active)?.key);
+      $('accountLogout').onclick = () => {
+        const account = h.accounts().find((a) => a.active);
+        if (account) askRemove(account, () => h.onRemove(account.key));
+      };
       page.querySelectorAll('[data-account-tab]').forEach((b) => {
         b.onclick = () => h.onSection(b.dataset.accountTab);
       });
@@ -106,7 +110,8 @@
         user = account?.user;
       $('accountTitle').textContent =
         view === 'login' ? '登录舞立方账号' : view === 'scan' ? '扫码登录机台' : labels[view] || '';
-      $('accountSwitch').innerHTML = `${group()}<span>${e(user?.name || '选择账号')}</span>`;
+      // Not the nickname: this opens the list of saved accounts, not the profile.
+      $('accountSwitch').innerHTML = `${group()}<span>${user ? '官方账号管理' : '选择账号'}</span>`;
       $('accountHero').innerHTML = user
         ? `${h.portrait() || face(user, 'large')}<div><b>${e(user.name)}</b><small>ID ${e(user.id || '待读取')}</small><small>${account.expired ? '登录已过期' : '登录有效至 ' + until(account.expiresAt)}</small></div>`
         : `${face(null, 'large')}<div><b>游客</b><small>登录后可使用背包、成绩与机台功能</small></div>`;
@@ -126,6 +131,13 @@
     /* One step back: section → overview → workspace. Desktop and tablet keep the navigation in view,
        so there the first step already leaves. Returns false when nothing was open. */
     function back() {
+      // Windows over the page close first: picture viewers, the power chart, a question.
+      const over = document.querySelector('#snapshotViewer, .picture-viewer, #powerDialog, #accountConfirm');
+      if (over) {
+        if (typeof over.close === 'function') over.close();
+        else over.remove();
+        return true;
+      }
       if ($('accountPicker')) {
         closePicker();
         return true;
@@ -160,15 +172,38 @@
       });
       layer.querySelectorAll('[data-account-remove]').forEach((b) => {
         b.onclick = () => {
-          h.onRemove(b.dataset.accountRemove);
-          if (h.accounts().length) openPicker();
-          else closePicker();
+          const account = rows.find((a) => a.key === b.dataset.accountRemove);
+          askRemove(account, () => {
+            h.onRemove(account.key);
+            if (h.accounts().length) openPicker();
+            else closePicker();
+          });
         };
       });
       layer.querySelector('button').focus();
     }
     function closePicker() {
       $('accountPicker')?.remove();
+      $('accountConfirm')?.remove();
+    }
+    /* Removing an account is one tap away from switching, so it is asked first. */
+    function askRemove(account, then) {
+      $('accountConfirm')?.remove();
+      const layer = document.createElement('div');
+      layer.id = 'accountConfirm';
+      layer.className = 'account-picker account-confirm';
+      layer.innerHTML = `<div class="account-picker-panel" role="alertdialog" aria-modal="true" aria-labelledby="accountConfirmTitle" aria-describedby="accountConfirmText"><h3 id="accountConfirmTitle">退出并移除此账号？</h3><div class="account-confirm-who">${face(account.user, 'large')}<b>${e(account.user.name)}</b></div><p id="accountConfirmText" class="field-hint">只从本机删除登录信息，官方账号与成绩不受影响。之后需要重新扫码或短信登录。</p><div class="modal-actions"><button id="accountConfirmNo" type="button">取消</button><button id="accountConfirmYes" type="button" class="danger">退出并移除</button></div></div>`;
+      document.body.append(layer);
+      const close = () => layer.remove();
+      layer.onclick = (event) => {
+        if (event.target === layer) close();
+      };
+      $('accountConfirmNo').onclick = close;
+      $('accountConfirmYes').onclick = () => {
+        close();
+        then();
+      };
+      $('accountConfirmNo').focus();
     }
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || $('modal')?.open || document.fullscreenElement) return;

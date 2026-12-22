@@ -177,6 +177,13 @@ button.primary,
   border-color: transparent;
   line-height: 1.5;
 }
+/* The browser's own blue flash on tap fought with the press animation (6.6.0). Keyboard focus still shows. */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+:is(button, a, summary, label, [role='button'], [role='tab']):focus:not(:focus-visible) {
+  outline: none;
+}
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,

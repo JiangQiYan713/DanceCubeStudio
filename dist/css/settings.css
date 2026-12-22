@@ -103,18 +103,45 @@
 }
 #webSettingsForm {
   display: grid;
-  grid-template-columns: 168px minmax(0, 1fr);
+  grid-template-columns: 216px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   height: 100%;
   min-height: 0;
+}
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+}
+.settings-groups {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  margin: 12px 10px 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--panel2);
+}
+.settings-groups button {
+  font-size: 12px;
+  padding: 7px 2px;
+  border: 0;
+  background: transparent;
+  white-space: nowrap;
+}
+.settings-groups button.active {
+  background: var(--panel);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: 0 1px 3px #0003;
 }
 .settings-tabs {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 14px 10px;
-  overflow: auto;
-  border-right: 1px solid var(--border);
+  padding: 8px 10px 14px;
 }
 .settings-tabs button {
   text-align: left;
@@ -326,6 +353,29 @@
   font-size: 12px;
   padding: 8px 4px;
 }
+.builtin-cards {
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.builtin-cards .cursor-pick {
+  padding: 8px 6px 7px;
+  gap: 4px;
+  font-size: 12px;
+}
+.cursor-heading {
+  margin: 14px 0 4px;
+  font-size: 14px;
+}
+.cursor-heading span,
+.cursor-made {
+  color: var(--muted);
+  font-weight: 400;
+}
+.cursor-made {
+  font-size: 11px;
+  line-height: 1.3;
+}
 .cursor-add {
   align-items: center;
   justify-content: center;
@@ -388,11 +438,21 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
-  .settings-tabs {
-    flex-direction: row;
-    padding: 8px 10px;
+  .settings-nav {
     border-right: 0;
     border-bottom: 1px solid var(--border);
+  }
+  .settings-groups {
+    margin: 8px 10px 0;
+  }
+  .settings-groups button {
+    font-size: 13px;
+    padding: 8px 2px;
+  }
+  .settings-tabs {
+    flex-direction: row;
+    padding: 6px 10px 8px;
+    overflow-x: auto;
     scrollbar-width: none;
   }
   .settings-tabs button {
@@ -408,4 +468,7 @@
   .settings-group {
     padding: 8px 12px 12px;
   }
+}
+.settings-tabs button[hidden] {
+  display: none;
 }
