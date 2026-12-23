@@ -219,6 +219,7 @@ public class MainActivity extends Activity {
     }
 
     private static final String AUTO_CHECK = "auto-check";
+    private static final String CACHE_CLEARED = "cache-cleared-for";
 
     private boolean autoCheck() {
         return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(AUTO_CHECK, true);
@@ -518,6 +519,9 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(exports, "DCAndroid");
         web.addJavascriptInterface(direction, "DCScreen");
         web.addJavascriptInterface(new UpdateBridge(), "DCUpdate");
+        web.addJavascriptInterface(new StorageBridge(this, () -> {
+            if (web != null) web.clearCache(true);
+        }), "DCStorage");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
@@ -534,6 +538,12 @@ public class MainActivity extends Activity {
         });
         web.setWebChromeClient(new PageClient());
         setContentView(web);
+        // 6.11.1: pages were sent with no-cache, which still let the WebView keep a copy of every version
+        // of the site (each update has new addresses). They are no-store now; the old copies go once.
+        if (!appVersion().equals(getSharedPreferences(PREFS, MODE_PRIVATE).getString(CACHE_CLEARED, ""))) {
+            web.clearCache(true);
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(CACHE_CLEARED, appVersion()).apply();
+        }
         web.loadUrl(ORIGIN);
         immersive();
     }

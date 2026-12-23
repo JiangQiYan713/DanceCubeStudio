@@ -164,7 +164,33 @@ async function switchSong(id) {
   await loadChartAssets();
   save();
 }
+/* The background and cover shown now, by file, so a new song never shows the previous picture. */
+let shownBackground = null;
+function showBackground(key, picture, record) {
+  backgroundImage?.close?.();
+  backgroundImage = picture;
+  shownBackground = key;
+  if (coverObjectURL) {
+    URL.revokeObjectURL(coverObjectURL);
+    coverObjectURL = null;
+  }
+  if (picture && record) {
+    const url = URL.createObjectURL(new Blob([record.data], { type: record.mime || 'image/jpeg' }));
+    coverObjectURL = url;
+    $('songCover').style.backgroundImage = `url("${url}")`;
+    $('songCover').textContent = '';
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+  } else {
+    $('songCover').style.backgroundImage = '';
+    $('songCover').textContent = 'DC';
+  }
+  drawDirty = true;
+}
 async function loadChartAssets() {
+  // 6.11.1: a different picture is taken down at once, before anything is read or decoded.
+  const first = chart(),
+    backgroundKey = activeSong().assetPrefix + (first.backgroundName || '');
+  if (backgroundKey !== shownBackground) showBackground(backgroundKey, null, null);
   // 6.11.0: only the song in use holds its media in memory; it gets its backup copy now.
   const using = session.activeSongId;
   await DCMedia.ensureSong(activeSong());
@@ -188,7 +214,23 @@ async function loadChartAssets() {
   const ch = chart(),
     version = ch.id,
     record = assetRecord(ch.audioName, ch),
-    audioKey = activeSong().assetPrefix + ch.audioName;
+    audioKey = activeSong().assetPrefix + ch.audioName,
+    pictureKey = activeSong().assetPrefix + (ch.backgroundName || '');
+  // The picture first: it decodes in a moment, the music takes seconds.
+  if (pictureKey !== shownBackground || !backgroundImage) {
+    const bg = assetRecord(ch.backgroundName, ch);
+    let picture = null;
+    if (bg)
+      try {
+        picture = await createImageBitmap(new Blob([bg.data]));
+      } catch (e) {}
+    // The user may have switched charts while the picture was decoding.
+    if (chart().id !== version) {
+      picture?.close?.();
+      return;
+    }
+    showBackground(pictureKey, picture, bg);
+  }
   if (loadedAudioName !== audioKey || !audioBuffer) {
     audioBuffer = null;
     loadedAudioName = audioKey;
@@ -203,35 +245,11 @@ async function loadChartAssets() {
       }
     }
   }
-  const bg = assetRecord(ch.backgroundName, ch);
-  let picture = null;
-  if (bg)
-    try {
-      picture = await createImageBitmap(new Blob([bg.data]));
-    } catch (e) {}
-  // The user may have switched charts while the picture was decoding.
-  if (chart().id !== version) {
-    picture?.close?.();
-    return;
-  }
-  backgroundImage = picture;
-  if (coverObjectURL) {
-    URL.revokeObjectURL(coverObjectURL);
-    coverObjectURL = null;
-  }
-  if (backgroundImage) {
-    const url = URL.createObjectURL(new Blob([bg.data], { type: bg.mime || 'image/jpeg' }));
-    coverObjectURL = url;
-    $('songCover').style.backgroundImage = `url("${url}")`;
-    $('songCover').textContent = '';
-    setTimeout(() => URL.revokeObjectURL(url), 120000);
-  } else {
-    $('songCover').style.backgroundImage = '';
-    $('songCover').textContent = 'DC';
-  }
   position = C.clamp(position, minTime(), totalSeconds());
   syncUI();
-  if (audioBuffer) {
+  // 6.11.1: without 自动分析 nothing is read or worked out until 分析当前歌曲 is pressed.
+  if (audioBuffer && !autoAnalysis()) showAnalysisState();
+  else if (audioBuffer) {
     const id = ch.audioName + ':' + DCMedia.meta(record).crc + ':' + ch.bpm;
     analysisCacheId = id;
     try {
@@ -365,7 +383,7 @@ function deleteLocalModal(songId, chartId = null) {
       rebuildCaches();
       syncUI();
       if (plan.activeChanged) await loadChartAssets();
-      else if (audioBuffer && !analysis) runAnalysis(false).catch(() => {});
+      else if (audioBuffer && !analysis && autoAnalysis()) runAnalysis(false).catch(() => {});
       $('modal').close();
       toast(
         (plan.whole ? '歌曲及本机缓存已删除' : '难度已删除，其他难度保留') +

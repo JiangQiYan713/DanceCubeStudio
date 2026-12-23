@@ -1,14 +1,49 @@
 /* Background task panel, audio analysis, song sections and onset candidates. */
 'use strict';
+/* 6.11.1: analysing on opening a song is a choice, off unless chosen (localStorage, this device only). */
+const AUTO_ANALYSIS_KEY = 'dc-studio-auto-analysis';
+function autoAnalysis() {
+  try {
+    return localStorage.getItem(AUTO_ANALYSIS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+/** 分析当前歌曲: the saved analysis when there is one, otherwise a new one. With one shown: anew. */
+async function analyzeCurrent() {
+  if (analysis) return runAnalysis(true);
+  if (!audioBuffer) throw Error('请先导入可播放的音频');
+  const ch = chart(),
+    record = assetRecord(ch.audioName, ch),
+    id = record && ch.audioName + ':' + DCMedia.meta(record).crc + ':' + ch.bpm;
+  const cached = id && (await DCAnalysisCache.get(id).catch(() => null));
+  if (cached?.version === 4 && chart() === ch) {
+    analysisCacheId = id;
+    analysis = cached;
+    refreshGridOnsets();
+    showAnalysisState();
+    drawDirty = true;
+    drawTimeline();
+    return analysis;
+  }
+  return runAnalysis(false);
+}
 function showAnalysisState() {
+  $('analyzeBtn').textContent = analysis ? '⌁ 重新分析当前歌曲' : '⌁ 分析当前歌曲';
   if (analysis) {
     $('analysisBadge').textContent = '分析完成';
     $('analysisStatus').innerHTML =
       `<i></i><span>${analysis.gridOnsets?.length || 0} 个网格采音候选 · ${analysis.sections.length} 段 · 频谱上限 ${Math.round(analysis.sampleRate / 2)} Hz</span>`;
   } else {
-    $('analysisBadge').textContent = audioBuffer ? '待分析' : '无音频';
+    $('analysisBadge').textContent = audioBuffer ? (autoAnalysis() ? '待分析' : '未分析') : '无音频';
     $('analysisStatus').innerHTML =
-      '<i></i><span>' + (audioBuffer ? '正在准备音频分析' : '导入音乐以启用采音辅助') + '</span>';
+      '<i></i><span>' +
+      (!audioBuffer
+        ? '导入音乐以启用采音辅助'
+        : autoAnalysis()
+          ? '正在准备音频分析'
+          : '未分析 · 需要波形、鼓点或段落时点“分析当前歌曲”') +
+      '</span>';
   }
 }
 function beginTask(type, title) {
@@ -74,7 +109,7 @@ async function runAnalysis(force = false) {
     for (let i = 0; i < length; i++)
       mono[i] += (data[Math.min(data.length - 1, Math.floor(i * ratio))] || 0) / buffer.numberOfChannels;
   }
-  worker = new Worker('js/chart/analysis-worker.js?v=6.11.0');
+  worker = new Worker('js/chart/analysis-worker.js?v=6.11.1');
   const currentWorker = worker;
   analysisPromise = new Promise((resolve, reject) => {
     rejectAnalysis = reject;
@@ -157,9 +192,18 @@ $('taskCancel').onclick = () => {
 };
 $('taskDismiss').onclick = () => ($('taskPanel').hidden = true);
 $('analyzeBtn').onclick = () =>
-  runAnalysis(true).catch((e) => {
+  analyzeCurrent().catch((e) => {
     if (!e.message.includes('取消')) toast(e.message);
   });
+$('autoAnalysis').checked = autoAnalysis();
+$('autoAnalysis').onchange = () => {
+  try {
+    localStorage.setItem(AUTO_ANALYSIS_KEY, $('autoAnalysis').checked ? '1' : '0');
+  } catch {}
+  showAnalysisState();
+  if ($('autoAnalysis').checked && audioBuffer && !analysis && !analysisPromise)
+    analyzeCurrent().catch(() => {});
+};
 function segmentsModal() {
   if (!analysis) {
     toast('请先完成音频分析');

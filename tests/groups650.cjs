@@ -126,13 +126,17 @@ const $ = (id) => doc.getElementById(id),
     const data = await downloads.at(-1).arrayBuffer(),
       files = await C.unzip(data),
       manifest = JSON.parse(new TextDecoder().decode(files.find((f) => f.name === 'dc-library.json').data));
+    // 6.11.1: the group is the folder a song sits in, not a field of the package. Characters a folder
+    // name cannot hold become _.
     assert.deepEqual(
-      manifest.songs.map((s) => [s.song.title, s.group]),
+      manifest.songs.map((s) => [s.song.title, s.group, s.folder.split('/').length]),
       [
-        ['夏夜', '华语 <b>'],
-        ['爱', undefined],
+        ['夏夜', undefined, 3],
+        ['爱', undefined, 2],
       ],
     );
+    assert(manifest.songs[0].folder.startsWith('华语 _b_/'));
+    assert(files.some((f) => f.name.startsWith('华语 _b_/夏夜-')));
     if ($('modal').open) $('modal').close();
     $('libraryManageBtn').click();
     doc.querySelector('[data-manager-remove]').click();
@@ -144,7 +148,7 @@ const $ = (id) => doc.getElementById(id),
     const group = (s) => w.DC.state.library.groups.find((g) => g.id === s.groupId)?.name,
       fresh = own().slice(4);
     assert.deepEqual(plain(fresh.map((s) => [s.song.title, group(s)])), [
-      ['夏夜', '华语 <b>'],
+      ['夏夜', '华语 _b_'],
       ['爱', '收件箱'],
     ]);
 

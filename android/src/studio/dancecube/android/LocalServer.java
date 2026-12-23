@@ -156,7 +156,7 @@ final class LocalServer {
             }
         }
         out.write(("HTTP/1.1 " + status + "\r\nContent-Type: " + type + "\r\nContent-Length: " + length
-                + "\r\nAccept-Ranges: bytes\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff"
+                + "\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff"
                 + "\r\nConnection: close\r\n" + extra + "\r\n").getBytes("US-ASCII"));
         if (!head && body != null) out.write(body);
         else if (!head) send(file, start, length, out);

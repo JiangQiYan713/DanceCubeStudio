@@ -166,7 +166,10 @@ const $ = (id) => doc.getElementById(id),
     assert(report.songs.every((s) => s.media > 0 && s.chartBytes > 0));
     assert(report.totals.media >= 4096 + 2048);
     $('storageBtn').click();
-    await until(() => doc.querySelectorAll('.storage-table tbody tr').length === 2, 'panel');
+    await until(
+      () => doc.querySelectorAll('.storage-table tbody tr:not(.storage-group)').length === 2,
+      'panel',
+    );
     assert($('analysisLimit'));
     $('modal').close();
 

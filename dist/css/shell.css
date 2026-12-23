@@ -1033,3 +1033,12 @@ dialog.settings-modal {
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
+.storage-group th,
+.storage-group td {
+  padding-top: 12px;
+  color: var(--accent, inherit);
+  text-align: left;
+}
+.storage-group td {
+  text-align: right;
+}

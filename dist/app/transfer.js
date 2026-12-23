@@ -43,6 +43,25 @@ function songEntries(item, charts = item.charts, folder = '', format = 'zip') {
   return files;
 }
 /* chosen: the songs ticked in 整理歌曲. Without them the dialog offers the current song. */
+/** 6.11.1: in a package of several songs each song has its own folder, inside its group's folder. */
+function songFolder(item) {
+  const group = groupName(item.groupId);
+  return (
+    (group ? DCProject.fileName(group) + '/' : '') +
+    DCProject.fileName(item.song.title) +
+    '-' +
+    item.id.slice(0, 6) +
+    '/'
+  );
+}
+/** The group of a song in a package: the old manifest field, else the folder it sits in. */
+function packageGroup(item) {
+  if (item.group) return String(item.group);
+  const parts = String(item.folder || '')
+    .split('/')
+    .filter(Boolean);
+  return parts.length > 1 ? parts[0] : '';
+}
 function exportModal(chosen) {
   if (!mutationAllowed()) return;
   DCProject.sync(session);
@@ -134,7 +153,7 @@ function exportModal(chosen) {
         if (list.length === 1) files.push(...txtEntries(list[0]));
         else
           for (const item of list) {
-            const prefix = DCProject.fileName(item.song.title) + '-' + item.id.slice(0, 6) + '/';
+            const prefix = songFolder(item);
             files.push(...txtEntries(item).map((f) => ({ ...f, name: prefix + f.name })));
           }
         download(C.zipStore(files), packName(list, scope) + '-' + time + '-txtpack.zip');
@@ -143,9 +162,9 @@ function exportModal(chosen) {
         else {
           const manifest = { format: 'dc-library-1', songs: [] };
           for (const item of list) {
-            const folder = DCProject.fileName(item.song.title) + '-' + item.id.slice(0, 6) + '/';
+            const folder = songFolder(item);
             files.push(...songEntries(item, item.charts, folder, format));
-            manifest.songs.push({ folder, song: item.song, group: groupName(item.groupId) || undefined });
+            manifest.songs.push({ folder, song: item.song });
           }
           files.push({
             name: 'dc-library.json',
@@ -230,7 +249,7 @@ async function bundleFromFiles(files, title) {
         .filter((f) => f.name.startsWith(item.folder))
         .map((f) => ({ ...f, name: f.name.slice(item.folder.length) }));
       for (const bundle of await bundleFromFiles(subset, item.song.title))
-        out.push({ ...bundle, group: String(item.group || '') });
+        out.push({ ...bundle, group: packageGroup(item) });
     }
     return out;
   }
@@ -255,7 +274,7 @@ async function bundleFromFiles(files, title) {
           .filter((f) => f.name.startsWith(item.folder))
           .map((f) => ({ ...f, name: f.name.slice(item.folder.length) }));
         for (const bundle of await bundleFromFiles(subset, item.song.title))
-          out.push({ ...bundle, group: String(item.group || '') });
+          out.push({ ...bundle, group: packageGroup(item) });
       }
       return out;
     }

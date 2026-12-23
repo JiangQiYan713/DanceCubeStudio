@@ -48,9 +48,14 @@ const DCStorageReport = (() => {
       orphanKeys = keys.filter((k) => k.startsWith('asset:') && !assets.has(k.slice(6))),
       quarantineKeys = keys.filter((k) => k.startsWith('quarantine:')),
       legacyKeys = keys.filter((k) => k === 'session' || k === 'assets');
-    let estimate = null;
+    let estimate = null,
+      device = null;
     try {
       estimate = await navigator.storage?.estimate?.();
+    } catch {}
+    // 6.11.1: the Android app adds what the page cannot see (the installed site, the WebView cache).
+    try {
+      if (window.DCStorage?.info) device = JSON.parse(window.DCStorage.info());
     } catch {}
     const sum = (f) => songs.reduce((s, x) => s + x[f], 0),
       linked = new Set(songs.flatMap((s) => s.analysisKeys)),
@@ -73,7 +78,19 @@ const DCStorageReport = (() => {
       limit: DCAnalysisCache.limit(),
       usage: estimate?.usage ?? null,
       quota: estimate?.quota ?? null,
+      details: estimate?.usageDetails || null,
+      device,
     };
+  }
+  /** The songs in the order and groups of the library list, each group with its total. */
+  function grouped(songs) {
+    const byId = new Map(songs.map((s) => [s.id, s]));
+    return libraryTree()
+      .map(({ group, songs: list }) => {
+        const rows = list.map((item) => byId.get(item.id)).filter(Boolean);
+        return { name: group ? group.name : '未分组', rows, total: rows.reduce((t, x) => t + x.total, 0) };
+      })
+      .filter((g) => g.rows.length);
   }
   function row(s) {
     return `<tr><th scope="row">${esc(s.title)}</th><td>${s.charts}</td><td>${mb(s.media)}</td><td>${mb(s.chartBytes)}</td><td>${s.analysis ? mb(s.analysis) : '—'}</td><td><b>${mb(s.total)}</b></td><td>${s.analysis ? `<button type="button" data-drop-analysis="${esc(s.id)}">清除分析</button>` : ''}</td></tr>`;
@@ -91,21 +108,34 @@ const DCStorageReport = (() => {
     if (!box) return;
     const r = await measure(),
       t = r.totals,
-      shown = all ? r.songs : r.songs.slice(0, 30),
+      groups = grouped(r.songs),
+      many = r.songs.length > 60,
       limits = [100, 300, 500, 1000, 2000],
       current = DCAnalysisCache.limitMB();
     box.innerHTML = `<div class="storage-cards">
-<div><span>本机已用</span><b>${r.usage === null ? '浏览器未提供' : mb(r.usage)}</b><small>${r.quota ? '可用上限约 ' + mb(r.quota) : ''}</small></div>
+${
+  r.device
+    ? `<div><span>应用数据合计</span><b>${mb(r.device.total)}</b><small>与系统“设置 → 应用 → 存储”的用户数据对应</small></div>
+<div><span>应用本体（网站代码与资源）</span><b>${mb(r.device.site)}</b><small>更新时会临时多一份，完成后删除</small></div>
+<div><span>缓存</span><b>${mb(r.device.cache)}</b><small>WebView 自己的网页缓存，可随时清除</small></div>
+<div><span>网页数据（曲库）</span><b>${mb(r.device.webview)}</b><small>其中数据库 ${mb(r.device.indexedDB)}</small></div>`
+    : `<div><span>本机已用</span><b>${r.usage === null ? '浏览器未提供' : mb(r.usage)}</b><small>${r.quota ? '可用上限约 ' + mb(r.quota) : ''}${r.details?.caches ? ' · 网站缓存 ' + mb(r.details.caches) : ''}</small></div>`
+}
 <div><span>媒体（音乐、图片）</span><b>${mb(t.media)}</b><small>每个文件只存一份；内存中只有正在使用的歌曲 ${mb(t.loaded)}</small></div>
 <div><span>谱面</span><b>${mb(t.charts)}</b><small>${session.songs.length} 首歌曲 · ${session.songs.reduce((s, x) => s + x.charts.length, 0)} 个难度</small></div>
 <div><span>分析缓存</span><b>${mb(t.analysis)}</b><small>${t.analysisCount} 份 · 上限 ${mb(r.limit)}</small></div>
 <div><span>副本</span><b>${t.backupCount ? mb(t.backups) : '无'}</b><small>使用中的歌曲各一份，保存完成且 5 分钟无操作后删除</small></div>
 <div><span>旧版残留</span><b>${t.leftoverKeys.length ? mb(t.leftovers) + ' · ' + t.leftoverKeys.length + ' 项' : '无'}</b><small>旧版 ZIP 副本、整库存档和无人使用的文件</small></div>
 </div>
-<div class="storage-actions"><label class="field">分析缓存上限<select id="analysisLimit">${limits.map((v) => `<option value="${v}" ${v === current ? 'selected' : ''}>${v >= 1000 ? v / 1000 + ' GB' : v + ' MB'}</option>`).join('')}</select></label><button type="button" id="clearAnalysis">清空全部分析缓存</button><button type="button" id="cleanLeftovers" ${t.leftoverKeys.length ? '' : 'disabled'}>清理旧版残留</button></div>
-<p class="field-hint">分析缓存满了以后，新的分析会替换最久没用过的分析；被替换的歌曲下次打开时重新分析。${t.analysisLoose ? '另有 ' + mb(t.analysisLoose) + ' 分析不属于当前曲库，会先被替换。' : ''}${t.quarantine ? ' 有 ' + t.quarantine + ' 个无法读取的难度已另存（quarantine），未删除。' : ''}本机已用包含浏览器自身的缓存；安卓端安装的网站文件不在其中。</p>
-<div class="storage-table-wrap"><table class="storage-table"><thead><tr><th scope="col">歌曲</th><th scope="col">难度</th><th scope="col">媒体</th><th scope="col">谱面</th><th scope="col">分析</th><th scope="col">合计</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>
-${r.songs.length > shown.length ? `<button type="button" id="storageAll">显示全部 ${r.songs.length} 首</button>` : ''}`;
+<div class="storage-actions">${r.device ? '<button type="button" id="clearAppCache">清除缓存</button>' : ''}<label class="field">分析缓存上限<select id="analysisLimit">${limits.map((v) => `<option value="${v}" ${v === current ? 'selected' : ''}>${v >= 1000 ? v / 1000 + ' GB' : v + ' MB'}</option>`).join('')}</select></label><button type="button" id="clearAnalysis">清空全部分析缓存</button><button type="button" id="cleanLeftovers" ${t.leftoverKeys.length ? '' : 'disabled'}>清理旧版残留</button></div>
+<p class="field-hint">${r.device ? '应用数据合计包括应用本体、缓存、网页数据和其他少量文件；清除缓存不影响歌曲和设置。' : '网页版的代码由浏览器缓存管理，不计入本机已用。'}分析缓存满了以后，新的分析会替换最久没用过的分析；被替换的歌曲下次打开时重新分析。${t.analysisLoose ? '另有 ' + mb(t.analysisLoose) + ' 分析不属于当前曲库，会先被替换。' : ''}${t.quarantine ? ' 有 ' + t.quarantine + ' 个无法读取的难度已另存（quarantine），未删除。' : ''}</p>
+<div class="storage-table-wrap"><table class="storage-table"><thead><tr><th scope="col">分组 / 歌曲</th><th scope="col">难度</th><th scope="col">媒体</th><th scope="col">谱面</th><th scope="col">分析</th><th scope="col">合计</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead>${groups
+      .map(
+        (g) =>
+          `<tbody><tr class="storage-group"><th scope="rowgroup" colspan="5">${esc(g.name)} · ${g.rows.length} 首</th><td><b>${mb(g.total)}</b></td><td></td></tr>${(many && !all ? g.rows.slice(0, 20) : g.rows).map(row).join('')}${many && !all && g.rows.length > 20 ? `<tr><td colspan="7" class="field-hint">另有 ${g.rows.length - 20} 首未显示</td></tr>` : ''}</tbody>`,
+      )
+      .join('')}</table></div>
+${many && !all ? `<button type="button" id="storageAll">显示全部 ${r.songs.length} 首</button>` : ''}`;
     $('analysisLimit').onchange = async () => {
       DCAnalysisCache.setLimitMB(+$('analysisLimit').value);
       const removed = await DCAnalysisCache.enforce();
@@ -135,6 +165,12 @@ ${r.songs.length > shown.length ? `<button type="button" id="storageAll">显示�
       };
     });
     if ($('storageAll')) $('storageAll').onclick = () => render(true);
+    if ($('clearAppCache'))
+      $('clearAppCache').onclick = () => {
+        window.DCStorage.clearCache();
+        toast('缓存已清除');
+        setTimeout(() => render(all), 800);
+      };
   }
   return { measure, open, render };
 })();

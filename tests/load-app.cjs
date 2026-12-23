@@ -9,6 +9,13 @@ module.exports = function loadApp(window, root, extra = '') {
     read = (file) => fs.readFileSync(path.join(root, file), 'utf8'),
     files = [...html.matchAll(/<script src="([^"?]+)/g)].map((m) => m[1]),
     app = files.filter((file) => file.startsWith('app/') || file === 'app.js');
+  // 6.11.1: analysing on opening a song is off by default. Most tests use the analysis, so they turn it
+  // on unless they ask for the real default (DC_TEST_NO_AUTO_ANALYSIS).
+  if (!window.DC_TEST_NO_AUTO_ANALYSIS && !process.env.DC_TEST_NO_AUTO_ANALYSIS)
+    try {
+      if (window.localStorage.getItem('dc-studio-auto-analysis') === null)
+        window.localStorage.setItem('dc-studio-auto-analysis', '1');
+    } catch {}
   for (const file of files) if (!app.includes(file)) window.eval(read(file));
   window.eval(app.map(read).join('\n') + extra);
   // 6.10.0: the editor opens in 浏览模式. Tests write notes, so they start in 编辑模式 unless they ask
