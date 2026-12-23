@@ -1,0 +1,624 @@
+/* 6.12.0 pages: 主页, 本地歌曲库, 工具, 关于 (layers over the editor), and the start-up steps.
+   Laid out for a tablet first; a phone gets two columns of tiles and the chosen song as a bottom sheet. */
+.page-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 55; /* under the account page (60) and its dialogs, over the editor */
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--text);
+  padding: max(18px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+}
+.page-layer[hidden] {
+  display: none;
+}
+html[data-page]:not([data-page='editor']) .mobile-tabs {
+  visibility: hidden;
+}
+
+/* ---- 主页 ---- */
+.home-page {
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 4vh, 40px);
+}
+.home-corner {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.home-corner button,
+.net-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+.home-corner .icon,
+.net-state .icon {
+  width: 16px;
+  height: 16px;
+}
+.home-corner button.has-update {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.home-corner button.has-update::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+.net-state {
+  color: var(--muted);
+}
+.net-state.offline {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.home-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.home-logo {
+  width: clamp(64px, 11vh, 104px);
+  height: clamp(64px, 11vh, 104px);
+  color: var(--accent);
+}
+.home-hero h1 {
+  margin: 0;
+  font-size: clamp(24px, 4.2vh, 36px);
+  letter-spacing: -0.5px;
+}
+.home-hero h1 b {
+  color: var(--accent);
+}
+.home-version {
+  color: var(--muted);
+  font-size: 13px;
+}
+.home-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(12px, 2vw, 20px);
+  width: min(920px, 100%);
+}
+.home-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 4px;
+  min-height: clamp(120px, 20vh, 180px);
+  padding: 20px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    border-color 0.15s ease;
+}
+.home-tile:hover,
+.home-tile:focus-visible {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+.home-tile .icon {
+  width: 34px;
+  height: 34px;
+  margin-bottom: auto;
+  color: var(--accent);
+}
+.home-tile b {
+  font-size: 19px;
+}
+.home-tile small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.home-tile.primary-tile {
+  grid-row: span 2;
+  background: linear-gradient(150deg, var(--accent), var(--accent2));
+  border-color: transparent;
+  color: var(--on-accent);
+}
+.home-tile.primary-tile .icon,
+.home-tile.primary-tile small {
+  color: inherit;
+  opacity: 0.9;
+}
+.home-tile.primary-tile b {
+  font-size: 24px;
+}
+.small-tiles {
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  width: 100%;
+  margin-top: 18px;
+}
+.small-tiles .home-tile {
+  min-height: 120px;
+}
+
+/* ---- shared page head ---- */
+.page-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+.page-head h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.page-head h2 small {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: normal;
+}
+.page-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+.page-actions button,
+.page-back {
+  min-height: 38px;
+}
+.page-actions .icon,
+.page-back .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---- 本地歌曲库 ---- */
+.lib-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 220px;
+  max-width: 360px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.lib-search .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.lib-search input {
+  flex: 1;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  outline: none;
+}
+.library-page-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 18px;
+  flex: 1;
+  min-height: 0;
+  margin-top: 16px;
+}
+.lib-list {
+  overflow: auto;
+  min-height: 0;
+  padding-right: 4px;
+}
+.lib-group {
+  margin-bottom: 16px;
+}
+.lib-group h3,
+.lib-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 4px 0;
+  font-size: 15px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  font-weight: bold;
+}
+.lib-group-head .icon {
+  width: 16px;
+  height: 16px;
+}
+.lib-group-head small,
+.lib-group h3 small {
+  font-weight: normal;
+}
+.lib-group:not(.open) .lib-grid {
+  display: none;
+}
+.lib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+.lib-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  min-width: 0;
+}
+.lib-card.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.lib-card.current .lib-text b::after {
+  content: ' · 编辑中';
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: normal;
+}
+.lib-cover {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--panel2);
+  color: var(--muted);
+  font-weight: bold;
+}
+.lib-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lib-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lib-text b,
+.lib-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-text small {
+  color: var(--muted);
+}
+.lib-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+.lib-levels i,
+.lib-detail-charts b {
+  font-style: normal;
+  font-size: 12px;
+  min-width: 24px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  text-align: center;
+  background: var(--tier);
+  color: #fff;
+}
+.lib-empty {
+  color: var(--muted);
+  padding: 40px 0;
+  text-align: center;
+}
+.lib-detail {
+  overflow: auto;
+  min-height: 0;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+.lib-detail-cover {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--panel2);
+  color: var(--muted);
+  font-size: 28px;
+  font-weight: bold;
+}
+.lib-detail-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lib-detail h3 {
+  margin: 12px 0 2px;
+  font-size: 19px;
+}
+.lib-detail-artist {
+  margin: 0;
+  color: var(--muted);
+}
+.lib-detail-charts {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.lib-detail-charts li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lib-detail-charts span {
+  display: flex;
+  flex-direction: column;
+}
+.lib-detail-charts small {
+  color: var(--muted);
+}
+.lib-detail-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.lib-detail-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+}
+.lib-detail-actions .icon {
+  width: 16px;
+  height: 16px;
+}
+.lib-detail-actions .primary {
+  grid-column: span 2;
+  min-height: 48px;
+  font-size: 16px;
+}
+
+/* ---- start-up steps ---- */
+.boot-steps {
+  list-style: none;
+  margin: 14px 0 6px;
+  padding: 0;
+  width: min(440px, 88vw);
+  display: grid;
+  gap: 6px;
+}
+.boot-step {
+  display: grid;
+  grid-template-columns: 18px auto 1fr;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.boot-step b {
+  font-weight: 600;
+}
+.boot-step small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}
+.boot-step i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+}
+.boot-step.run {
+  color: var(--text);
+}
+.boot-step.run i {
+  border-color: var(--accent);
+  border-top-color: transparent;
+  animation: boot-spin 0.8s linear infinite;
+}
+.boot-step.ok i {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.boot-step.skip i {
+  border-style: dashed;
+}
+.boot-step.warn i,
+.boot-step.bad i {
+  background: var(--danger);
+  border-color: var(--danger);
+}
+.boot-step.warn small,
+.boot-step.bad small {
+  color: var(--danger);
+}
+.boot-bar {
+  width: min(440px, 88vw);
+  height: 6px;
+  accent-color: var(--accent);
+}
+@keyframes boot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- terminal and 保存与同步 ---- */
+.terminal {
+  min-height: 180px;
+  max-height: 46vh;
+  overflow: auto;
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #0d0f16;
+  color: #d7dcf0;
+  font:
+    12.5px/1.6 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+}
+.terminal .ok {
+  color: #7ee2a8;
+}
+.terminal .warn {
+  color: #ffd27a;
+}
+.terminal .bad {
+  color: #ff7a8a;
+}
+.update-terminal progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.sync-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.sync-list li {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.sync-list li.done {
+  border-color: var(--accent);
+}
+.sync-list li.off {
+  opacity: 0.55;
+}
+.sync-list small {
+  color: var(--muted);
+}
+.sync-steps .bad,
+.save-center .bad {
+  color: var(--danger);
+  font-style: normal;
+}
+
+/* ---- phone ---- */
+html[data-device='phone'] .page-layer {
+  padding-left: max(14px, env(safe-area-inset-left));
+  padding-right: max(14px, env(safe-area-inset-right));
+}
+html[data-device='phone'] .home-tiles:not(.small-tiles) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+html[data-device='phone'] .home-tile {
+  min-height: 108px;
+  padding: 14px;
+}
+html[data-device='phone'] .home-tile.primary-tile {
+  grid-column: span 2;
+  grid-row: auto;
+}
+html[data-device='phone'] .home-corner span:not(.net-state) {
+  display: none;
+}
+html[data-device='phone'] .library-page-body {
+  grid-template-columns: 1fr;
+  padding-bottom: 46vh;
+}
+html[data-device='phone'] .lib-detail {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  max-height: 44vh;
+  z-index: 1;
+  box-shadow: 0 -8px 30px rgb(0 0 0 / 0.35);
+}
+html[data-device='phone'] .lib-detail-cover {
+  display: none;
+}
+html[data-device='phone'] .page-actions button:has(.icon) span {
+  display: none;
+}
+html[data-device='phone'] .lib-grid {
+  grid-template-columns: 1fr;
+}
+/* The topbar hides or shrinks .version on some devices; on the home page it always shows. */
+html .home-version #homeVersion {
+  display: inline;
+  font-size: inherit;
+  visibility: visible;
+  opacity: 1;
+  position: static;
+  width: auto;
+  height: auto;
+  clip: auto;
+}
+.page-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.boot {
+  padding: 0 6vw;
+  text-align: center;
+}
+.boot-step {
+  grid-template-columns: 18px auto minmax(0, 1fr);
+  text-align: left;
+}
+#bootMessage {
+  max-width: 88vw;
+  overflow-wrap: anywhere;
+}
+/* Phones: the topbar has no room for two more buttons; the logo goes to 主页, the back key up a page. */
+html[data-device='phone'] #homeBtn,
+html[data-device='phone'] #libraryPageBtn {
+  display: none;
+}
+/* During start-up the page still has the desktop layout (index.html says pc until the library is read),
+   and the full topbar would widen a phone's page under the start-up screen. */
+html:has(#boot:not([hidden])) .topbar > :not(.brand) {
+  display: none;
+}

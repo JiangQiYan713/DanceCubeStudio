@@ -148,6 +148,7 @@ async function switchSong(id) {
   if (!mutationAllowed()) return;
   pause();
   cancelAnalysis();
+  if (saveTimer) flushSave(false); // 6.12.0: what waits for the autosave goes before the song changes
   DCProject.sync(session);
   DCProject.activate(session, id);
   DCHistory.own(activeSong());
@@ -341,6 +342,7 @@ function deleteLocalModal(songId, chartId = null) {
     pause();
     cancelAnalysis();
     clearTimeout(saveTimer);
+    saveTimer = null;
     $$('#modal button,#modal input').forEach((el) => (el.disabled = true));
     $('deleteLocalState').textContent = '正在删除本地文件与关联缓存…';
     try {

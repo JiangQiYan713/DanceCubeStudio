@@ -242,6 +242,7 @@ function rememberStored(keys) {
 function flushSave(full = true) {
   if (!ready || deletionBusy) return;
   clearTimeout(saveTimer);
+  saveTimer = null;
   const parts = sessionParts(),
     writes = [...parts.charts].filter(
       ([k, c]) => k === parts.activeKey || dirtyCharts.has(k) || writtenCharts.get(k) !== c,
@@ -266,7 +267,15 @@ function flushSave(full = true) {
         try {
           localStorage.removeItem('dc-studio-session-v2');
         } catch {}
-      $('saveState').textContent = localOK ? '已自动保存' : '已保存到本机数据库';
+      // A change made while this was being written is still waiting for its own save.
+      $('saveState').textContent = saveTimer
+        ? DCAutosave.waiting()
+        : localOK
+          ? '已自动保存'
+          : '已保存到本机数据库';
+      if (DCAutosave.noticeNext) toast('已自动保存');
+      DCAutosave.noticeNext = false;
+      window.DCLibrarySync?.noteWritten(writes.map(([k]) => k));
     })
     .catch(() => {
       for (const [k] of writes) dirtyCharts.add(k);
@@ -277,12 +286,61 @@ function flushSave(full = true) {
   lastSave = performance.now();
   return { written: writes.map(([k]) => k), full };
 }
+/**
+ * 6.12.0 自动保存: a change is written at most `seconds` later (default 60; 0 = right after each change,
+ * as before). Leaving the editor, switching songs, hiding or closing the page, and the Android app going
+ * to the background still write at once. Kept on this device (localStorage), like the analysis switch.
+ */
+const DCAutosave = {
+  KEY: 'dc-studio-autosave-seconds',
+  NOTICE_KEY: 'dc-studio-save-notice',
+  CHOICES: [0, 10, 30, 60, 120, 300],
+  noticeNext: false,
+  seconds() {
+    try {
+      const raw = localStorage.getItem(this.KEY),
+        value = Number(raw);
+      return raw !== null && this.CHOICES.includes(value) ? value : 60;
+    } catch {
+      return 60;
+    }
+  },
+  notice() {
+    try {
+      return localStorage.getItem(this.NOTICE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  },
+  waiting() {
+    return '有未保存的修改 · ' + this.seconds() + ' 秒内自动保存';
+  },
+  set(seconds, notice) {
+    try {
+      if (this.CHOICES.includes(+seconds)) localStorage.setItem(this.KEY, String(+seconds));
+      if (notice !== undefined) localStorage.setItem(this.NOTICE_KEY, notice ? '1' : '0');
+    } catch {}
+  },
+};
+window.DCAutosave = DCAutosave;
 function save() {
   if (!ready || deletionBusy) return;
-  $('saveState').textContent = '正在保存…';
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => flushSave(false), 160);
   DCBackups.activity();
+  const wait = DCAutosave.seconds();
+  if (!wait) {
+    $('saveState').textContent = '正在保存…';
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => flushSave(false), 160);
+    return;
+  }
+  $('saveState').textContent = DCAutosave.waiting();
+  // The first unsaved change starts the count; later changes wait for the same save.
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    DCAutosave.noticeNext = DCAutosave.notice();
+    flushSave(false);
+  }, wait * 1000);
 }
 /**
  * After an operation that rebuilt the whole library (merge, delete, REC): songs it did not touch get back

@@ -219,6 +219,15 @@ dc-recipe-1 为相对拍音符，dc-recipe-library-1 为集合。模板只保留
 
 README.md、DEVELOPMENT.md、plan.md、LEGAL.md 只在对应按钮点击后 fetch，data-file 隔离竞态。docs.js 转义输入，支持受限 Markdown、表格、独行 details / summary；不允许任意 HTML、脚本、open 属性或非白名单 URL。致谢条目默认隐藏，点击外部链接才打开第三方网页。
 
+## 页面与启动（6.12.0）
+
+- `app/startup.js`（`DCStartup`）：启动五步的状态和进度条；`app.js` 的 `boot()` 按顺序调用。
+- `app/integrity.js`（`DCIntegrity`）：按 `files.json` 读回网站文件；`tools/manifest.cjs` 生成清单，`tests/manifest.cjs` 检查是否最新。
+- `app/pages.js`（`DCPages`）：主页、歌曲库、工具、关于是盖在制谱页上的图层，`html[data-page]` 记录当前页；制谱页的状态不因切换页面而丢失。
+- `js/settings/update-terminal.js`：`DCUpdateBus`（安卓 `DCUpdateResult` / `DCUpdateLog` 的分发）与检查更新终端。
+- `js/settings/save-center.js`：设置 → 保存与同步；`app/library-sync.js`（`DCLibrarySync`）通过安卓 `DCSync`（`SyncBridge.java`）写入所选文件夹。
+- 自动保存：`storage.js` 的 `DCAutosave`，间隔和提示存在 localStorage（只影响本机）。
+
 ## 验证与发布
 
 `npm install` 后运行 `npm test`，范围与限制见 docs/testing.md。模拟的 DOM 与音频时钟可以证明调度与写入保护，不能测量实际扬声器延迟、真实屏幕 FPS、官方服务可用性或机台判定。

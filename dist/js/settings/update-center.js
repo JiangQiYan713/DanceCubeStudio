@@ -169,15 +169,13 @@
           draw();
         };
     };
-    root.DCUpdateResult = (text) => {
+    // 6.12.0: answers come through DCUpdateBus (update-terminal.js), shared with the start-up check.
+    const off = root.DCUpdateBus.listen((answer) => {
+      if (!box.isConnected) return off();
       busy = false;
-      try {
-        result = typeof text === 'string' ? JSON.parse(text) : text;
-      } catch (err) {
-        result = { ok: false, error: '返回内容无效' };
-      }
-      if (box.isConnected) draw();
-    };
+      result = answer;
+      draw();
+    });
     draw();
   }
 

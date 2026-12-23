@@ -209,12 +209,15 @@ window.DCBack = () => {
   }
   if (DCAccount.back()) return true;
   if (window.DCPlayLab?.active()) return false;
+  // 6.12.0: outside the editor the back key goes one page up, to 主页 and then out of the app.
+  if (window.DCPages && DCPages.current !== 'editor') return DCPages.back();
   if (html.classList.contains('show-library')) {
     html.classList.remove('show-library');
     applyDeviceLayout();
     return true;
   }
-  if (html.dataset.device !== 'phone' || phonePage === 'library') return false;
+  if (html.dataset.device !== 'phone' || phonePage === 'library')
+    return window.DCPages ? DCPages.back() : false;
   if (phonePage === 'editor' && phonePanel() === 'preview') setPhonePanel('both');
   else showPhonePage('library');
   return true;

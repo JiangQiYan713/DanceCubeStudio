@@ -132,6 +132,10 @@ window.addEventListener('beforeunload', () => {
   if (!ready) return;
   writeLocal();
 });
+// 6.12.0: with saving every N seconds, a page that goes away writes what is waiting.
+window.addEventListener('pagehide', () => {
+  if (ready && saveTimer) flushSave(false);
+});
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) flushSave(false);
 });
@@ -147,8 +151,9 @@ document.addEventListener('visibilitychange', () => {
  *              last session, analyses saved before 6.11.0.
  */
 const DCBoot = {
+  /** Kept for older callers; the steps are DCStartup's since 6.12.0. */
   stage(n, text) {
-    $('bootMessage').textContent = n + ' / 4 · ' + text;
+    DCStartup.step(n < 3 ? 'library' : 'ui', 'run', text);
   },
   /** { value, fresh, migrated, splitLoaded, stored, repaired, lost, badLocal } */
   async library() {
@@ -232,8 +237,10 @@ async function boot() {
   if (bootRunning) return;
   bootRunning = true;
   $('bootRetry').hidden = true;
-  DCBoot.stage(1, '正在读取曲库目录…');
+  DCStartup.reset();
   try {
+    await DCStartup.integrity().catch((e) => DCStartup.step('code', 'warn', '检查未完成：' + e.message));
+    DCStartup.step('library', 'run', '读取曲库目录…');
     await DCWebSettings.loadDefaults();
     const original = await defaultSession(),
       lib = await DCBoot.library();
@@ -274,7 +281,7 @@ async function boot() {
     releaseAndroidLayout();
     position = +session.view.position || 0;
 
-    DCBoot.stage(2, '正在载入当前歌曲的音乐与图片…');
+    DCStartup.step('library', 'run', '载入当前歌曲的音乐与图片…', 0.5);
     const media = await DCMedia.start();
     assets = media.map;
     if (fresh) {
@@ -290,8 +297,18 @@ async function boot() {
     if (!fresh && !assets.size && session.charts.some((c) => c.audioName === '1738076956.ogg'))
       assets = await defaultAssets();
     await DCMedia.ensureSong(activeSong());
+    DCStartup.step(
+      'library',
+      lib.lost.length ? 'warn' : 'ok',
+      session.songs.length +
+        ' 首歌曲' +
+        (lib.repaired.length ? ' · 已从副本恢复 ' + lib.repaired.length + ' 首' : '') +
+        (lib.lost.length ? ' · ' + lib.lost.length + ' 个难度无法读取' : ''),
+    );
+    await DCStartup.updates();
+    DCStartup.accountCheck();
 
-    DCBoot.stage(3, '正在载入光标图集…');
+    DCStartup.step('ui', 'run', '载入光标图集…', 0.2);
     const savedSkin = await dbGet('skin').catch(() => null);
     try {
       skin = await DCSkin.create(savedSkin || (await DCSkin.defaultFiles()));
@@ -299,7 +316,7 @@ async function boot() {
       toast('保存的皮肤无法读取，临时显示默认皮肤；原缓存仍保留');
       skin = await DCSkin.create(await DCSkin.defaultFiles());
     }
-    DCBoot.stage(4, '正在准备编辑界面…');
+    DCStartup.step('ui', 'run', '准备编辑界面…', 0.5);
     DCPreviewAssets.load().then(() => (drawDirty = true));
     await DCWebSettings.init({
       beatAudio: beatPlayer,
@@ -347,6 +364,10 @@ async function boot() {
       await persistAssets().catch(() => toast('音乐缓存暂不可用，本次仍可编辑与导出'));
     // Writes what is not stored yet (everything after an older version, otherwise the outline).
     flushSave();
+    DCStartup.step('ui', 'ok', '');
+    // 6.12.0: a start (not a return from the background, which keeps the page) opens on 主页.
+    DCPages.bind();
+    DCPages.show(window.DC_START_PAGE || 'home');
     $('boot').hidden = true;
     viewBottom();
     drawEditor();

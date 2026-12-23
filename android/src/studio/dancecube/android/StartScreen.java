@@ -14,6 +14,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -46,6 +47,7 @@ final class StartScreen extends LinearLayout implements SiteInstaller.Progress {
     private final TextView log, detail, share, versions;
     private final ScrollView scroll;
     private final ProgressBar bar;
+    private final Button stop;
     private static final String[] STAGES = {"连接", "测速", "下载", "校验安装"};
     private final TextView[] stages = new TextView[STAGES.length];
     private int stage = -1;
@@ -137,6 +139,12 @@ final class StartScreen extends LinearLayout implements SiteInstaller.Progress {
         share = label("", 22, ACCENT);
         share.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         numbers.addView(share);
+        // 6.12.0: an update can be stopped; the installed version stays.
+        stop = new Button(activity);
+        stop.setText("停止更新");
+        stop.setAllCaps(false);
+        stop.setVisibility(GONE);
+        numbers.addView(stop);
         addView(numbers);
         bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
@@ -193,6 +201,19 @@ final class StartScreen extends LinearLayout implements SiteInstaller.Progress {
         view.setTextSize(size);
         view.setTextColor(color);
         return view;
+    }
+
+    /** Shows 停止更新 while `onStop` is not null. */
+    void stoppable(Runnable onStop) {
+        activity.runOnUiThread(() -> {
+            stop.setVisibility(onStop == null ? GONE : VISIBLE);
+            stop.setEnabled(true);
+            stop.setOnClickListener(onStop == null ? null : (v) -> {
+                stop.setEnabled(false);
+                add("正在停止…已安装的版本不会改动", "■", BAD);
+                onStop.run();
+            });
+        });
     }
 
     /** Clears the log for a new attempt. */

@@ -54,6 +54,10 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> chooser;
     private PermissionRequest camera;
     private boolean busy, checked;
+    /** 6.12.0: the page runs the start-up check itself (DCStartup) and says so; then the app does not. */
+    private volatile boolean pageChecks;
+    private volatile Future<?> pageCheck, siteJob;
+    private SyncBridge sync;
     /** The last answer of the update page's check; installing again is only offered from it (6.8.0). */
     private volatile GitHubSource.Updates lastUpdates;
 
@@ -103,7 +107,12 @@ public class MainActivity extends Activity {
         }
         screen.restart();
         screen.show(update ? "检查网站更新" : "检查本地副本");
-        io.execute(() -> {
+        // 6.12.0: an update can be stopped; the installed copy is only replaced once the new one is complete.
+        screen.stoppable(update ? () -> {
+            Future<?> job = siteJob;
+            if (job != null) job.cancel(true);
+        } : null);
+        siteJob = io.submit(() -> {
             try {
                 File site = installer.installed();
                 // The old copy keeps being served until a complete new one is in place.
@@ -115,12 +124,21 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     busy = false;
                     openWeb();
-                    if (!checked && autoCheck()) check(false);
+                    // An older page does not check by itself: the app checks once it has had time to say so.
+                    if (web != null)
+                        web.postDelayed(() -> {
+                            if (!pageChecks && !checked && autoCheck()) check(false);
+                        }, 5000);
                 });
             } catch (Exception e) {
+                final boolean stopped = Thread.interrupted() || e instanceof java.io.InterruptedIOException
+                        || e instanceof InterruptedException;
                 runOnUiThread(() -> {
                     busy = false;
-                    failed(update, e);
+                    if (stopped && update) {
+                        screen.show("已停止更新，继续使用已安装的版本");
+                        start(false);
+                    } else failed(update, e);
                 });
             }
         });
@@ -254,11 +272,27 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void pageChecks() {
+            pageChecks = true;
+        }
+
+        /** Stops a check the page started; its answer is then not sent. */
+        @JavascriptInterface
+        public void cancel() {
+            Future<?> job = pageCheck;
+            if (job != null) job.cancel(true);
+        }
+
+        @JavascriptInterface
         public void check() {
-            io.execute(() -> {
+            pageCheck = io.submit(() -> {
                 JSONObject out = new JSONObject();
+                SiteInstaller.Progress log = (text) -> runOnUiThread(() -> {
+                    if (web != null)
+                        web.evaluateJavascript("window.DCUpdateLog&&window.DCUpdateLog(" + JSONObject.quote(text) + ")", null);
+                });
                 try {
-                    GitHubSource.Updates updates = source.updates();
+                    GitHubSource.Updates updates = source.updates(log);
                     lastUpdates = updates;
                     out.put("ok", true);
                     out.put("site", updates.site);
@@ -279,6 +313,7 @@ public class MainActivity extends Activity {
                         // Plain values only.
                     }
                 }
+                if (Thread.currentThread().isInterrupted()) return;
                 runOnUiThread(() -> tellPage(out));
             });
         }
@@ -519,6 +554,11 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(exports, "DCAndroid");
         web.addJavascriptInterface(direction, "DCScreen");
         web.addJavascriptInterface(new UpdateBridge(), "DCUpdate");
+        sync = new SyncBridge(this, (function, json) -> runOnUiThread(() -> {
+            if (web != null)
+                web.evaluateJavascript("window." + function + "&&window." + function + "(" + JSONObject.quote(json) + ")", null);
+        }));
+        web.addJavascriptInterface(sync, "DCSync");
         web.addJavascriptInterface(new StorageBridge(this, () -> {
             if (web != null) web.clearCache(true);
         }), "DCStorage");
@@ -673,6 +713,10 @@ public class MainActivity extends Activity {
             waitingApp = null;
             if (mayInstall()) updateApp(app);
             else message("没有允许安装应用，这次不更新。之后可以在返回键菜单中重新检查。");
+        }
+        if (request == SyncBridge.REQUEST && sync != null) {
+            final Uri tree = result == RESULT_OK && data != null ? data.getData() : null;
+            io.execute(() -> sync.chosen(tree));
         }
         if (request == ExportBridge.REQUEST) {
             final Uri target = result == RESULT_OK && data != null ? data.getData() : null;

@@ -80,7 +80,7 @@ w.Image = class {
     assert.deepEqual([...again.slots.tap.data], [...record.data]);
     // The settings page lists it as text, with nothing sent anywhere.
     w.DCWebSettings.open();
-    assert.equal(doc.querySelectorAll('[data-settings-tab]').length, 10);
+    assert.equal(doc.querySelectorAll('[data-settings-tab]').length, 11); // 6.12.0: 保存与同步
     assert(doc.querySelectorAll('[data-cursor-use]').length >= 1);
     assert(doc.getElementById('modal').textContent.includes('测试 <i>光标'));
     await K.remove(set.id);

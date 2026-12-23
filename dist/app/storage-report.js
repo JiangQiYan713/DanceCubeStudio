@@ -112,6 +112,8 @@ const DCStorageReport = (() => {
       many = r.songs.length > 60,
       limits = [100, 300, 500, 1000, 2000],
       current = DCAnalysisCache.limitMB();
+    // The panel may have been closed (or opened again) while the sizes were being read.
+    if (!box.isConnected || $('storageReport') !== box) return;
     box.innerHTML = `<div class="storage-cards">
 ${
   r.device

@@ -367,14 +367,23 @@ class GitHubSource {
 
     /** One file list for all three answers; each file is checked against it like any other. */
     Updates updates() throws IOException {
+        return updates(null);
+    }
+
+    /** 6.12.0: with `log`, each step is told as it starts; an interrupted thread stops between steps. */
+    Updates updates(SiteInstaller.Progress log) throws IOException {
+        say(log, "确定最新提交…");
         String ref = resolve();
+        say(log, "提交 " + (ref.length() > 7 ? ref.substring(0, 7) : ref) + " · 读取文件清单…");
         List<Entry> files = entries(ref);
         Entry version = take(files, VERSION), app = take(files, APP), history = take(files, HISTORY);
         if (version == null) throw new IOException("仓库根目录没有 VERSION");
+        say(log, files.size() + " 个文件 · 校验版本号…");
         String site = verifiedVersion(ref, version);
         AppRelease release = null;
         JSONArray list = new JSONArray();
         try {
+            say(log, "最新代码 " + site + " · 读取客户端与历史版本…");
             if (app != null) release = new AppRelease(new JSONObject(verifiedText(ref, app)));
             if (history != null) {
                 JSONArray all = new JSONObject(verifiedText(ref, history)).optJSONArray("releases");
@@ -389,6 +398,11 @@ class GitHubSource {
             throw new IOException("更新信息无效");
         }
         return new Updates(site, release, list);
+    }
+
+    private static void say(SiteInstaller.Progress log, String text) throws IOException {
+        if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("已停止");
+        if (log != null) log.show(text);
     }
 
     /** The published APK, or null when the repository names none. */

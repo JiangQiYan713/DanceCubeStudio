@@ -6,19 +6,20 @@
     <meta name="description" content="DanceCube Studio，经典六键与秀谱同屏制谱、实时演出、采音分析与皮肤工作室。" />
     <meta name="theme-color" content="#111016" />
     <title>DanceCube Studio</title>
-    <link rel="stylesheet" href="css/base.css?v=6.11.1" />
-    <link rel="stylesheet" href="css/library.css?v=6.11.1" />
-    <link rel="stylesheet" href="css/account.css?v=6.11.1" />
-    <link rel="stylesheet" href="css/skin.css?v=6.11.1" />
-    <link rel="stylesheet" href="css/recipes.css?v=6.11.1" />
-    <link rel="stylesheet" href="css/rec.css?v=6.11.1" />
-    <link rel="stylesheet" href="css/settings.css?v=6.11.1" />
-    <link rel="stylesheet" href="css/play.css?v=6.11.1" />
-    <link rel="stylesheet" href="css/shell.css?v=6.11.1" />
-    <link rel="stylesheet" href="css/desktop.css?v=6.11.1" />
-    <link rel="stylesheet" href="css/tablet.css?v=6.11.1" />
-    <link rel="stylesheet" href="css/phone.css?v=6.11.1" />
-    <link rel="stylesheet" href="css/motion.css?v=6.11.1" />
+    <link rel="stylesheet" href="css/base.css?v=6.12.0" />
+    <link rel="stylesheet" href="css/library.css?v=6.12.0" />
+    <link rel="stylesheet" href="css/account.css?v=6.12.0" />
+    <link rel="stylesheet" href="css/skin.css?v=6.12.0" />
+    <link rel="stylesheet" href="css/recipes.css?v=6.12.0" />
+    <link rel="stylesheet" href="css/rec.css?v=6.12.0" />
+    <link rel="stylesheet" href="css/settings.css?v=6.12.0" />
+    <link rel="stylesheet" href="css/play.css?v=6.12.0" />
+    <link rel="stylesheet" href="css/shell.css?v=6.12.0" />
+    <link rel="stylesheet" href="css/pages.css?v=6.12.0" />
+    <link rel="stylesheet" href="css/desktop.css?v=6.12.0" />
+    <link rel="stylesheet" href="css/tablet.css?v=6.12.0" />
+    <link rel="stylesheet" href="css/phone.css?v=6.12.0" />
+    <link rel="stylesheet" href="css/motion.css?v=6.12.0" />
   </head>
   <body>
     <svg hidden>
@@ -68,6 +69,11 @@
       <symbol id="i-erase" viewBox="0 0 24 24"><path d="m8 20-5-5L14 4l6 6-10 10zM8 9l7 7M8 20h13" /></symbol>
       <symbol id="i-slide" viewBox="0 0 24 24"><path d="M4 17c4 0 4-10 8-10s4 10 8 10" /></symbol>
       <symbol id="i-fake" viewBox="0 0 24 24"><path stroke-dasharray="3 2.5" d="M12 4 19 8v8l-7 4-7-4V8z" /></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" /></symbol>
+      <symbol id="i-wifi" viewBox="0 0 24 24">
+        <path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 11v6M12 7.5h.01" /></symbol>
       <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" /></symbol>
       <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16M7 16v-5M12 16V6M17 16v-8" /></symbol>
       <symbol id="i-team" viewBox="0 0 24 24">
@@ -104,12 +110,18 @@
       <symbol id="i-grip" viewBox="0 0 24 24"><path d="M5 10h14M5 14h14" /></symbol>
     </svg>
     <header class="topbar">
+      <button id="homeBtn" class="icon-button" title="主页" aria-label="回到主页">
+        <svg class="icon" aria-hidden="true"><use href="#i-home"></use></svg>
+      </button>
+      <button id="libraryPageBtn" class="icon-button" title="本地歌曲库" aria-label="打开本地歌曲库">
+        <svg class="icon" aria-hidden="true"><use href="#i-music"></use></svg>
+      </button>
       <button id="mobileLibraryBtn" class="icon-button" title="显示 / 收起歌曲库" aria-label="显示或收起歌曲库">
         <svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg>
       </button>
       <a class="brand" href="./"
         ><svg class="icon" aria-hidden="true"><use href="#i-logo"></use></svg><span>DanceCube <b>Studio</b></span></a
-      ><span class="version">6.11.1</span>
+      ><span class="version">6.12.0</span>
       <div class="slot" data-slot="crumb-top"></div>
       <div class="header-fill"></div>
       <span id="saveState" class="save-state">正在恢复项目…</span>
@@ -139,7 +151,7 @@
             </button>
             <div class="menu-title">界面主题</div>
             <div class="theme-group" role="group" aria-label="界面主题"></div>
-            <div class="menu-title">关于 DanceCube Studio v<span class="version">6.11.1</span></div>
+            <div class="menu-title">关于 DanceCube Studio v<span class="version">6.12.0</span></div>
             <button id="userGuideBtn" class="doc-link" title="用户指南 README.md">
               <svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg><span>指南</span>
             </button>
@@ -568,12 +580,139 @@
         <svg class="icon" aria-hidden="true"><use href="#i-tools"></use></svg><span>工具</span>
       </button>
     </nav>
+    <section id="homePage" class="page-layer home-page" aria-label="主页" hidden>
+      <div class="home-corner">
+        <button id="homeUpdateBtn" type="button" title="检查更新：显示每一步，可随时停止">
+          <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg><span>检查更新</span>
+        </button>
+        <span id="homeNet" class="net-state" role="status"
+          ><svg class="icon" aria-hidden="true"><use href="#i-wifi"></use></svg>在线</span
+        >
+      </div>
+      <div class="home-hero">
+        <svg class="icon home-logo" aria-hidden="true"><use href="#i-logo"></use></svg>
+        <h1>DanceCube <b>Studio</b></h1>
+        <span class="home-version">v<span class="version" id="homeVersion">6.12.0</span></span>
+      </div>
+      <nav class="home-tiles" aria-label="主页入口">
+        <button type="button" data-home="library" class="home-tile primary-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-music"></use></svg><b>本地歌曲库</b
+          ><small id="homeLibraryCount"></small>
+        </button>
+        <button type="button" data-home="settings" class="home-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg><b>应用设置</b
+          ><small>外观、保存与同步、更新</small>
+        </button>
+        <button type="button" data-home="account" class="home-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg><b>官方账号</b
+          ><small id="homeAccountState">未登录</small>
+        </button>
+        <button type="button" data-home="tools" class="home-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-tools"></use></svg><b>工具</b
+          ><small>键位测试、REC、皮肤、存储</small>
+        </button>
+        <button type="button" data-home="about" class="home-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg><b>关于</b><small>指南、计划、法律声明</small>
+        </button>
+      </nav>
+    </section>
+    <section id="libraryPage" class="page-layer library-page" aria-label="本地歌曲库" hidden>
+      <header class="page-head">
+        <button type="button" data-page-home class="page-back">
+          <svg class="icon" aria-hidden="true"><use href="#i-back"></use></svg><span>主页</span>
+        </button>
+        <h2>本地歌曲库 <small id="libPageCount"></small></h2>
+        <label class="lib-search"
+          ><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg
+          ><input id="libSearch" type="search" placeholder="搜索曲名或艺术家" aria-label="搜索曲名或艺术家"
+        /></label>
+        <div class="page-actions">
+          <button type="button" id="libPageImport">
+            <svg class="icon" aria-hidden="true"><use href="#i-import"></use></svg><span>导入</span>
+          </button>
+          <button type="button" id="libPageNew">
+            <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg><span>新建歌曲</span>
+          </button>
+          <button type="button" id="libPageManage"><span>整理</span></button>
+          <button type="button" id="libPageSort"><span>排序</span></button>
+          <button type="button" id="libPageStorage">
+            <svg class="icon" aria-hidden="true"><use href="#i-storage"></use></svg><span>存储明细</span>
+          </button>
+        </div>
+      </header>
+      <div class="library-page-body">
+        <div id="libPageList" class="lib-list" aria-label="歌曲"></div>
+        <aside id="libPageDetail" class="lib-detail" aria-label="所选歌曲"></aside>
+      </div>
+    </section>
+    <section id="toolsPage" class="page-layer tiles-page" aria-label="工具" hidden>
+      <header class="page-head">
+        <button type="button" data-page-home class="page-back">
+          <svg class="icon" aria-hidden="true"><use href="#i-back"></use></svg><span>主页</span>
+        </button>
+        <h2>工具</h2>
+      </header>
+      <nav class="home-tiles small-tiles">
+        <button type="button" data-page-tool="keytest" class="home-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-tap"></use></svg><b>键位测试</b
+          ><small>不需要谱面，检查判定区是否顺手</small>
+        </button>
+        <button type="button" data-page-tool="play" class="home-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg><b>试玩</b><small>选择本机歌曲和难度试玩</small>
+        </button>
+        <button type="button" data-page-tool="rec" class="home-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-video"></use></svg><b>REC 实验室</b><small>从游玩录像识别谱面</small>
+        </button>
+        <button type="button" data-page-tool="skin" class="home-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-skin"></use></svg><b>皮肤工具</b><small>光标与音符皮肤</small>
+        </button>
+        <button type="button" data-page-tool="storage" class="home-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-storage"></use></svg><b>存储明细</b
+          ><small>每首歌、缓存和应用本体的占用</small>
+        </button>
+        <button type="button" data-page-tool="import" class="home-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-import"></use></svg><b>导入</b><small>谱包、歌曲包、音乐</small>
+        </button>
+        <button type="button" data-page-tool="export" class="home-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-export"></use></svg><b>导出</b><small>当前歌曲或整个曲库</small>
+        </button>
+      </nav>
+    </section>
+    <section id="aboutPage" class="page-layer tiles-page" aria-label="关于" hidden>
+      <header class="page-head">
+        <button type="button" data-page-home class="page-back">
+          <svg class="icon" aria-hidden="true"><use href="#i-back"></use></svg><span>主页</span>
+        </button>
+        <h2>关于 DanceCube Studio v<span class="version">6.12.0</span></h2>
+      </header>
+      <nav class="home-tiles small-tiles">
+        <button type="button" data-page-tool="guide" class="home-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg><b>使用指南</b><small>README</small>
+        </button>
+        <button type="button" data-page-tool="plan" class="home-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-plan"></use></svg><b>开发计划</b><small>plan</small>
+        </button>
+        <button type="button" data-page-tool="dev" class="home-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-code"></use></svg><b>开发文档</b><small>DEVELOPMENT</small>
+        </button>
+        <button type="button" data-page-tool="legal" class="home-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-legal"></use></svg><b>法律声明与数据说明</b><small>LEGAL</small>
+        </button>
+        <button type="button" data-page-tool="update" class="home-tile">
+          <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg><b>检查更新</b
+          ><small>终端显示每一步，可随时停止</small>
+        </button>
+      </nav>
+    </section>
     <div id="boot" class="boot">
       <div class="boot-mark">
         <svg class="icon" aria-hidden="true"><use href="#i-logo"></use></svg>
       </div>
       <h2>DanceCube Studio</h2>
+      <ol id="bootSteps" class="boot-steps" aria-label="启动步骤"></ol>
+      <progress id="bootBar" class="boot-bar" max="1" value="0"></progress>
       <p id="bootMessage">正在准备工作台…</p>
+      <button id="bootSkip" type="button" hidden>跳过</button>
       <button id="bootRetry" hidden>重试</button>
     </div>
     <div id="taskPanel" class="task-panel" hidden>
@@ -597,86 +736,92 @@
       accept=".zip,.msz"
       hidden
     /><input id="skinReplaceFile" type="file" hidden />
-    <script src="js/core/core.js?v=6.11.1"></script>
-    <script src="js/core/units.js?v=6.11.1"></script>
-    <script src="js/core/settings-core.js?v=6.11.1"></script>
-    <script src="js/preview/beat-sound.js?v=6.11.1"></script>
-    <script src="js/settings/cursors.js?v=6.11.1"></script>
-    <script src="js/settings/update-center.js?v=6.11.1"></script>
-    <script src="js/settings/silly-mode.js?v=6.11.1"></script>
-    <script src="js/settings/web-settings.js?v=6.11.1"></script>
-    <script src="js/core/project.js?v=6.11.1"></script>
-    <script src="js/core/formats.js?v=6.11.1"></script>
-    <script src="js/chart/rhythm.js?v=6.11.1"></script>
-    <script src="js/chart/charting.js?v=6.11.1"></script>
-    <script src="js/chart/realign.js?v=6.11.1"></script>
-    <script src="js/core/mui.js?v=6.11.1"></script>
-    <script src="js/preview/skin-format.js?v=6.11.1"></script>
-    <script src="js/preview/skin.js?v=6.11.1"></script>
-    <script src="js/preview/preview-assets.js?v=6.11.1"></script>
-    <script src="js/preview/hold-effects.js?v=6.11.1"></script>
-    <script src="js/preview/preview-shared.js?v=6.11.1"></script>
-    <script src="js/preview/preview-calibration.js?v=6.11.1"></script>
-    <script src="js/core/docs.js?v=6.11.1"></script>
-    <script src="js/chart/recipes.js?v=6.11.1"></script>
-    <script src="js/chart/recipes-ui.js?v=6.11.1"></script>
-    <script src="js/account/account-core.js?v=6.11.1"></script>
-    <script src="js/account/account-store.js?v=6.11.1"></script>
-    <script src="js/show/show.js?v=6.11.1"></script>
-    <script src="js/preview/editor-skin.js?v=6.11.1"></script>
-    <script src="js/show/show-editor.js?v=6.11.1"></script>
-    <script src="js/account/account-avatar.js?v=6.11.1"></script>
-    <script src="js/account/account-profile.js?v=6.11.1"></script>
-    <script src="js/account/account-resources.js?v=6.11.1"></script>
-    <script src="js/show/show-preview.js?v=6.11.1"></script>
-    <script src="js/account/account-people.js?v=6.11.1"></script>
-    <script src="js/account/online-package.js?v=6.11.1"></script>
-    <script src="js/account/account-records.js?v=6.11.1"></script>
-    <script src="js/account/account-snapshots.js?v=6.11.1"></script>
-    <script src="js/account/account-feedback.js?v=6.11.1"></script>
-    <script src="js/account/account-buy.js?v=6.11.1"></script>
-    <script src="js/account/account-favorites.js?v=6.11.1"></script>
-    <script src="js/account/account-player.js?v=6.11.1"></script>
-    <script src="js/account/account-login.js?v=6.11.1"></script>
-    <script src="js/account/account-scan.js?v=6.11.1"></script>
-    <script src="js/account/account-page.js?v=6.11.1"></script>
-    <script src="js/account/account.js?v=6.11.1"></script>
-    <script src="js/core/local-library.js?v=6.11.1"></script>
-    <script src="js/rec/rec-core.js?v=6.11.1"></script>
-    <script src="js/rec/rec-robust.js?v=6.11.1"></script>
-    <script src="js/rec/rec-continuity.js?v=6.11.1"></script>
-    <script src="js/rec/rec-video-meta.js?v=6.11.1"></script>
-    <script src="js/rec/rec-overlay.js?v=6.11.1"></script>
-    <script src="js/rec/rec-lab.js?v=6.11.1"></script>
-    <script src="js/play/play-core.js?v=6.11.1"></script>
-    <script src="js/play/play-calibration.js?v=6.11.1"></script>
-    <script src="js/play/play-results.js?v=6.11.1"></script>
-    <script src="js/play/play-status.js?v=6.11.1"></script>
-    <script src="js/play/play-lab.js?v=6.11.1"></script>
-    <script src="app/state.js?v=6.11.1"></script>
-    <script src="app/ui.js?v=6.11.1"></script>
-    <script src="app/storage.js?v=6.11.1"></script>
-    <script src="app/media.js?v=6.11.1"></script>
-    <script src="app/backups.js?v=6.11.1"></script>
-    <script src="app/analysis-cache.js?v=6.11.1"></script>
-    <script src="app/history.js?v=6.11.1"></script>
-    <script src="app/transport.js?v=6.11.1"></script>
-    <script src="app/device.js?v=6.11.1"></script>
-    <script src="app/editor-view.js?v=6.11.1"></script>
-    <script src="app/preview.js?v=6.11.1"></script>
-    <script src="app/display.js?v=6.11.1"></script>
-    <script src="app/analysis.js?v=6.11.1"></script>
-    <script src="app/library.js?v=6.11.1"></script>
-    <script src="app/storage-report.js?v=6.11.1"></script>
-    <script src="app/song-groups.js?v=6.11.1"></script>
-    <script src="app/editor-input.js?v=6.11.1"></script>
-    <script src="app/tempo.js?v=6.11.1"></script>
-    <script src="app/generator.js?v=6.11.1"></script>
-    <script src="app/controls.js?v=6.11.1"></script>
-    <script src="app/chart-actions.js?v=6.11.1"></script>
-    <script src="app/transfer.js?v=6.11.1"></script>
-    <script src="app/documents.js?v=6.11.1"></script>
-    <script src="app/labs.js?v=6.11.1"></script>
-    <script src="app.js?v=6.11.1"></script>
+    <script src="js/core/core.js?v=6.12.0"></script>
+    <script src="js/core/units.js?v=6.12.0"></script>
+    <script src="js/core/settings-core.js?v=6.12.0"></script>
+    <script src="js/preview/beat-sound.js?v=6.12.0"></script>
+    <script src="js/settings/cursors.js?v=6.12.0"></script>
+    <script src="js/settings/update-terminal.js?v=6.12.0"></script>
+    <script src="js/settings/update-center.js?v=6.12.0"></script>
+    <script src="js/settings/save-center.js?v=6.12.0"></script>
+    <script src="js/settings/silly-mode.js?v=6.12.0"></script>
+    <script src="js/settings/web-settings.js?v=6.12.0"></script>
+    <script src="js/core/project.js?v=6.12.0"></script>
+    <script src="js/core/formats.js?v=6.12.0"></script>
+    <script src="js/chart/rhythm.js?v=6.12.0"></script>
+    <script src="js/chart/charting.js?v=6.12.0"></script>
+    <script src="js/chart/realign.js?v=6.12.0"></script>
+    <script src="js/core/mui.js?v=6.12.0"></script>
+    <script src="js/preview/skin-format.js?v=6.12.0"></script>
+    <script src="js/preview/skin.js?v=6.12.0"></script>
+    <script src="js/preview/preview-assets.js?v=6.12.0"></script>
+    <script src="js/preview/hold-effects.js?v=6.12.0"></script>
+    <script src="js/preview/preview-shared.js?v=6.12.0"></script>
+    <script src="js/preview/preview-calibration.js?v=6.12.0"></script>
+    <script src="js/core/docs.js?v=6.12.0"></script>
+    <script src="js/chart/recipes.js?v=6.12.0"></script>
+    <script src="js/chart/recipes-ui.js?v=6.12.0"></script>
+    <script src="js/account/account-core.js?v=6.12.0"></script>
+    <script src="js/account/account-store.js?v=6.12.0"></script>
+    <script src="js/show/show.js?v=6.12.0"></script>
+    <script src="js/preview/editor-skin.js?v=6.12.0"></script>
+    <script src="js/show/show-editor.js?v=6.12.0"></script>
+    <script src="js/account/account-avatar.js?v=6.12.0"></script>
+    <script src="js/account/account-profile.js?v=6.12.0"></script>
+    <script src="js/account/account-resources.js?v=6.12.0"></script>
+    <script src="js/show/show-preview.js?v=6.12.0"></script>
+    <script src="js/account/account-people.js?v=6.12.0"></script>
+    <script src="js/account/online-package.js?v=6.12.0"></script>
+    <script src="js/account/account-records.js?v=6.12.0"></script>
+    <script src="js/account/account-snapshots.js?v=6.12.0"></script>
+    <script src="js/account/account-feedback.js?v=6.12.0"></script>
+    <script src="js/account/account-buy.js?v=6.12.0"></script>
+    <script src="js/account/account-favorites.js?v=6.12.0"></script>
+    <script src="js/account/account-player.js?v=6.12.0"></script>
+    <script src="js/account/account-login.js?v=6.12.0"></script>
+    <script src="js/account/account-scan.js?v=6.12.0"></script>
+    <script src="js/account/account-page.js?v=6.12.0"></script>
+    <script src="js/account/account.js?v=6.12.0"></script>
+    <script src="js/core/local-library.js?v=6.12.0"></script>
+    <script src="js/rec/rec-core.js?v=6.12.0"></script>
+    <script src="js/rec/rec-robust.js?v=6.12.0"></script>
+    <script src="js/rec/rec-continuity.js?v=6.12.0"></script>
+    <script src="js/rec/rec-video-meta.js?v=6.12.0"></script>
+    <script src="js/rec/rec-overlay.js?v=6.12.0"></script>
+    <script src="js/rec/rec-lab.js?v=6.12.0"></script>
+    <script src="js/play/play-core.js?v=6.12.0"></script>
+    <script src="js/play/play-calibration.js?v=6.12.0"></script>
+    <script src="js/play/play-results.js?v=6.12.0"></script>
+    <script src="js/play/play-status.js?v=6.12.0"></script>
+    <script src="js/play/play-lab.js?v=6.12.0"></script>
+    <script src="app/state.js?v=6.12.0"></script>
+    <script src="app/ui.js?v=6.12.0"></script>
+    <script src="app/storage.js?v=6.12.0"></script>
+    <script src="app/media.js?v=6.12.0"></script>
+    <script src="app/backups.js?v=6.12.0"></script>
+    <script src="app/analysis-cache.js?v=6.12.0"></script>
+    <script src="app/integrity.js?v=6.12.0"></script>
+    <script src="app/history.js?v=6.12.0"></script>
+    <script src="app/transport.js?v=6.12.0"></script>
+    <script src="app/device.js?v=6.12.0"></script>
+    <script src="app/editor-view.js?v=6.12.0"></script>
+    <script src="app/preview.js?v=6.12.0"></script>
+    <script src="app/display.js?v=6.12.0"></script>
+    <script src="app/analysis.js?v=6.12.0"></script>
+    <script src="app/library.js?v=6.12.0"></script>
+    <script src="app/storage-report.js?v=6.12.0"></script>
+    <script src="app/song-groups.js?v=6.12.0"></script>
+    <script src="app/editor-input.js?v=6.12.0"></script>
+    <script src="app/tempo.js?v=6.12.0"></script>
+    <script src="app/generator.js?v=6.12.0"></script>
+    <script src="app/controls.js?v=6.12.0"></script>
+    <script src="app/chart-actions.js?v=6.12.0"></script>
+    <script src="app/transfer.js?v=6.12.0"></script>
+    <script src="app/documents.js?v=6.12.0"></script>
+    <script src="app/labs.js?v=6.12.0"></script>
+    <script src="app/library-sync.js?v=6.12.0"></script>
+    <script src="app/startup.js?v=6.12.0"></script>
+    <script src="app/pages.js?v=6.12.0"></script>
+    <script src="app.js?v=6.12.0"></script>
   </body>
 </html>

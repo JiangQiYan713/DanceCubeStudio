@@ -8,3 +8,4 @@ android
 *.MD
 tests/fixtures
 dist/vendor
+dist/files.json

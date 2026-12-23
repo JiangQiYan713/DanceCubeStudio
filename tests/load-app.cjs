@@ -16,6 +16,16 @@ module.exports = function loadApp(window, root, extra = '') {
       if (window.localStorage.getItem('dc-studio-auto-analysis') === null)
         window.localStorage.setItem('dc-studio-auto-analysis', '1');
     } catch {}
+  // 6.12.0: saving waits 60 s by default and the site is read back once per version. Tests save at once
+  // and skip the read-back unless they ask (DC_TEST_AUTOSAVE, DC_TEST_INTEGRITY).
+  try {
+    if (!process.env.DC_TEST_AUTOSAVE && window.localStorage.getItem('dc-studio-autosave-seconds') === null)
+      window.localStorage.setItem('dc-studio-autosave-seconds', '0');
+    if (!process.env.DC_TEST_INTEGRITY && window.localStorage.getItem('dc-studio-verified') === null) {
+      const version = /<span class="version">([^<]+)</.exec(html)?.[1];
+      window.localStorage.setItem('dc-studio-verified', version + (window.DCUpdate ? ':android' : ':web'));
+    }
+  } catch {}
   for (const file of files) if (!app.includes(file)) window.eval(read(file));
   window.eval(app.map(read).join('\n') + extra);
   // 6.10.0: the editor opens in 浏览模式. Tests write notes, so they start in 编辑模式 unless they ask

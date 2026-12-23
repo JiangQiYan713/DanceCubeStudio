@@ -699,6 +699,7 @@
     ['cursor', '光标'],
     ['sound', '节拍音'],
     ['backup', '备份与恢复'],
+    ['save', '保存与同步'],
     ['update', '更新与版本'],
     ['other', '其它'],
   ];
@@ -706,7 +707,7 @@
   const GROUPS = [
     ['appearance', '外观', ['look', 'wallpaper', 'cursor', 'other']],
     ['chart', '谱面与试玩', ['editor', 'preview', 'sound']],
-    ['system', '设备与数据', ['device', 'backup', 'update']],
+    ['system', '设备与数据', ['device', 'save', 'backup', 'update']],
   ];
   const groupOf = (key) => GROUPS.find((g) => g[2].includes(key));
   let openPage = 'look';
@@ -893,6 +894,7 @@
         ),
       // 6.8.0: filled by update-center.js after the form is in place.
       update: () => '<div id="updateCenter" class="update-center"></div>',
+      save: () => '<div id="saveCenter" class="save-center"></div>',
       other: () => '<div id="sillyMode"></div>',
     };
     hooks.open(
@@ -1087,6 +1089,7 @@
     };
     updateDependencies();
     root.DCUpdateCenter?.render($('updateCenter'), { esc: e, toast: hooks.toast });
+    root.DCSaveCenter?.render($('saveCenter'), { esc: e, toast: hooks.toast });
     root.DCSillyMode?.renderSetting($('sillyMode'), { esc: e });
     function updateSoundTotal() {
       const type = form.querySelector('[data-pref="beatSound.type"]').value,

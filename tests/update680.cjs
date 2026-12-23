@@ -18,6 +18,7 @@ const dom = new JSDOM('<span class="version">6.8.0</span><div id="box"></div>', 
       /[&<>"']/g,
       (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
     );
+w.eval(fs.readFileSync(distFile('update-terminal'), 'utf8')); // 6.12.0: the bus the page listens on
 w.eval(fs.readFileSync(distFile('update-center'), 'utf8'));
 const U = w.DCUpdateCenter,
   box = doc.getElementById('box');
