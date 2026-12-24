@@ -2,9 +2,9 @@
 
 ## 架构与维护原则
 
-应用为纯静态 HTML / CSS / JavaScript，发布目录 `dist/`，无需构建或第三方脚本 CDN。Web Audio 解码音乐并作为播放时钟，FFT / BPM 候选在本地 Worker 运行。账号模块按需直连官方服务，无后台代理、账号同步或外部 AI。HTTP 服务用于 Worker、fetch 与浏览器持久存储，不能依赖 file:// 打开。
+应用为纯静态 HTML / CSS / JavaScript，发布目录 `dist/`，无需构建，页面不从 CDN 加载脚本（唯一例外是用户同意后才下载的格式转换组件，见下文“任务终端、缩略图与格式转换”）。Web Audio 解码音乐并作为播放时钟，FFT / BPM 候选在本地 Worker 运行。账号模块按需直连官方服务，无后台代理、账号同步或外部 AI。HTTP 服务用于 Worker、fetch 与浏览器持久存储，不能依赖 file:// 打开。
 
-功能改变时同步修改对应的 Markdown。文档描述当前完整行为，避免逐版本流水账；旧版本记录放在 docs/history/。`plan.md` 只作计划展示，其内容不自动成为开发范围。
+功能改变时同步修改对应的 Markdown。文档描述当前完整行为，避免逐版本流水账；改动经过见 git 历史与 GitHub release，较大的旧专题记录放在 docs/history/。`plan.md` 只作计划展示，其内容不自动成为开发范围。
 
 维护核心约束：先验证再修改 live chart；非法操作不能留下一半数据；假键不计物量；BPM 与 Effect 分开；未知原始字段尽量保留；不在源码、日志、测试或导出物中保存账号 token 和个人接口响应。
 
@@ -47,6 +47,7 @@
 | `js/rec/` | rec-*.js | 手谱转换：视频元数据、识别、跟踪、叠加层与 Worker（rec-worker.js） |
 | `js/play/` | play-core.js / play-lab.js / play-results.js | 经典 6K 试玩判定、点击区与滑动区、理论最高完成度、全屏加载、键位测试、结果图、明细与本地纪录 |
 | | play-calibration.js / play-status.js | 校准提示；键位状态提示区 |
+| `js/convert/` | convert-worker.js | 格式转换 Worker：载入已下载的 ffmpeg.wasm 核心并执行一次转换 |
 | `vendor/` | jsQR.js | 第三方二维码识别（Apache-2.0），打开扫码时才加载 |
 | `app/` | *.js | 工作台，按功能拆分，见下节 |
 | 根目录 | app.js | 主绘制循环、启动、全部重置、`window.DC`；最后加载 |
@@ -56,13 +57,13 @@
 
 ## 工作台脚本与三套布局
 
-`dist/app/` 的文件是普通脚本，共享顶层名称，按 index.html 中的顺序加载：state、ui、storage、history、transport、device、editor-view、preview、display、analysis、library、song-groups、editor-input、tempo、generator、controls、chart-actions、transfer、documents、labs，最后是 app.js。加载时立即执行的代码不能调用后面文件里的函数，事件处理和 `boot()` 之后没有限制。
+`dist/app/` 的文件是普通脚本，共享顶层名称，按 index.html 中的顺序加载：state、ui、tasks、storage、media、backups、analysis-cache、integrity、history、transport、device、editor-view、preview、display、analysis、covers、library、storage-report、song-groups、editor-input、tempo、generator、controls、chart-actions、transfer、documents、labs、convert、library-sync、startup、pages，最后是 app.js。加载时立即执行的代码不能调用后面文件里的函数，事件处理和 `boot()` 之后没有限制。
 
 布局由 `deviceKind()` 判断，写在 `<html data-device="pc|tablet|phone">`。样式只在对应的 desktop / tablet / phone.css 中改，互不影响。工具按钮、菜单、账号和播放栏在三种布局里位置不同，由 `SLOTS` 表移动同一个元素，不要复制按钮。对话框由 `#modalBody` 滚动；自带底部按钮的长表单（试玩、设置）自己收缩并在内部滚动，按钮因此始终可见。
 
-手机有歌曲、制谱、工具三页（`data-page`）。制谱页的 `data-mobile-panel` 为 `both`（预览在上、谱面在下）或 `preview`（只看预览）；预览高度是 `--preview-share`，由分隔条拖动并记住。`window.DCBack()` 关闭最上层界面并返回 true，安卓返回键先调用它；新增浮层时要接入这里。
+应用页面（主页、歌曲库、工具、关于、编辑）记在 `<html data-app-page>`；手机编辑页内部的歌曲、编辑、工具三页另用 `data-page`，两者不能混用（6.12 共用 `data-page` 时，手机上的应用页会套上编辑页的旧布局）。制谱页的 `data-mobile-panel` 为 `both`（预览在上、谱面在下）或 `preview`（只看预览）；预览高度是 `--preview-share`，由分隔条拖动并记住。`window.DCBack()` 关闭最上层界面并返回 true，安卓返回键先调用它；新增浮层时要接入这里。
 
-安卓应用在 `<head>` 之后注入一个脚本并设置 `window.DC_ANDROID`。更轻的默认值（60 FPS、关闭频谱与在线壁纸）由 `DCSettings.forApp` 处理。已安装的旧版应用仍依赖这些约定，不能改：index.html 中有原样的 `<head>`，存在 app.js，`pause()` 与 `flushSave()` 是全局函数，根目录 `VERSION` 有效。
+安卓应用在 `<head>` 之后注入一个脚本并设置 `window.DC_ANDROID`。更轻的默认值（60 FPS、关闭频谱）由 `DCSettings.forApp` 处理。已安装的旧版应用仍依赖这些约定，不能改：index.html 中有原样的 `<head>`，存在 app.js，`pause()` 与 `flushSave()` 是全局函数，根目录 `VERSION` 有效。
 
 
 ## 会话与资源隔离
@@ -177,7 +178,7 @@ TXT 算法参考用户提供的 JiangQiYan713 MC2TXT，测试参考代码独立�
 
 PreviewIndex 按滚动积分排序，二分查找可见候选，并合并活跃长条，考虑区间全部 Effect 节点。预加载以 250 ms 桶存候选，支持负时间桶，范围覆盖 -16 预卷。谱面 / 速度变更递增 generation 取消旧任务；全曲或线前后 10 秒分别预热索引、候选与皮肤。
 
-目标 FPS 仅 60 / 120，默认 120；历史 144 规范为 120。requestAnimationFrame 前台采样用于设备限制，不把采样值当硬件能力保证。无高刷新能力时禁用预加载；音效仍在 AudioContext 时钟独立调度。
+目标 FPS 为不限制（0）/ 60 / 120，默认不限制；`fpsRevision` 之前保存的旧默认值（网页 120、安卓 60）规范为不限制。requestAnimationFrame 前台采样用于设备限制，不把采样值当硬件能力保证。无高刷新能力时禁用预加载；音效仍在 AudioContext 时钟独立调度。
 
 皮肤采用实际图集去裁边 / 旋转 / 原始尺寸恢复，识别已核验的 UIS 子集。HitFX / LightX 按 bg-0 轮廓对齐，音符消失按时间截断；普通单点与长条头在出现期放大，运动中尾巴持续存在。Combo 用 combo 字体，num 字体不替代。MUI 表单区分必需 / 可选字段和类型，注释合并置末尾，网页专用字段可本地保存或写入尾注，不执行任意皮肤动作代码。
 
@@ -189,13 +190,13 @@ DCSettings.normalize 只接受有限数值与白名单枚举，颜色支持 #RGB
 
 默认设置从 assets/web-defaults.json 读取后规范化。本地背景 web-background、本地光标库 web-cursors 与节拍音 web-beatSound 独立于歌曲。配置 dc-web-settings-1 只导出允许键，mediaRefs 为 name / MIME / size / CRC32；可选 base64 嵌入。导入先校验、准备媒体，再原子持久化并应用，失败回滚原状态 / 媒体；缺失光标回退当前皮肤，缺失音效回退适中并提示，缺失活动本地背景提示补文件。
 
-默认网页壁纸由客户端直接加载外部 URL，不携带本地副本；外部网页背景沙箱显示，不注入账号数据。恢复网页默认不清理歌曲、模板、账号；全部重置清空相应 IndexedDB 并退出本机登录。设置 JSON 永不包含凭据。
+网站背景默认关闭、地址为空。用户填写的外部网页背景沙箱显示，不注入账号数据。恢复网页默认不清理歌曲、模板、账号；全部重置清空相应 IndexedDB 并退出本机登录。设置 JSON 永不包含凭据。
 
 ## 账号、商店与资源边界
 
 屏幕方向由 `applyScreenDirection()` 处理：安卓应用提供 `window.DCScreen.direction(system|portrait|landscape|landscape-reverse)`，浏览器改用全屏加 `screen.orientation.lock`。
 
-官方 API 固定基址 `https://dancedemo.shenghuayule.com/Dance`。token 仅发往固定 API，不附在外部媒体请求，不放 URL、日志或谱包。`DCAccountStore.Accounts` 使用独立 localStorage（`dc-studio-accounts-v2`，自动接管旧的单账号记录），每个账号的截止取官方有效期与创建后 7 天较早值；过期或 401 / invalid_token 只清除该账号的 token，条目保留以便重新登录。account.js 为每个账号保存一份 `environment()`（当前为 `my`），切换后旧请求的结果作废，不要把账号数据放进共用变量。短信 / 图形码仅在内存。扫码非重叠轮询，关闭取消；第三方站点不伪造微信运行环境或 OAuth 回调。
+官方 API 固定基址 `https://dancedemo.shenghuayule.com/Dance`。token 仅发往固定 API，不附在外部媒体请求，不放 URL、日志或谱包。`DCAccountStore.Accounts` 使用独立 localStorage（`dc-studio-accounts-v2`，自动接管旧的单账号记录），每个账号的截止取官方有效期与 31 天中较早者；过期或 401 / invalid_token 只清除该账号的 token，条目保留以便重新登录。account.js 为每个账号保存一份 `environment()`（当前为 `my`），切换后旧请求的结果作废，不要把账号数据放进共用变量。短信 / 图形码仅在内存。扫码非重叠轮询，关闭取消；第三方站点不伪造微信运行环境或 OAuth 回调。
 
 显式歌曲 ID 调 MusicData/GetGoodsInfo；曲名与谱师分别处理，不以纯数字自动识别意图。完整目录检索分批且标注范围，未完成保持部分状态。实际等级取 MusicLevel，MusicLevNew 是档位；0 级合法，null / 未提供才未知。共享歌曲 ID 无自制详情时不标自制，网络失败不等于不存在。
 
@@ -211,22 +212,31 @@ DCSettings.normalize 只接受有限数值与白名单枚举，颜色支持 #RGB
 
 ## 存储、配方和文档
 
-IndexedDB 库 `dancecube-studio-v2` 的 store（6.11.0）：`session-v3` 曲库目录、`chart:<歌曲>:<难度>` 每个难度一条、`media-index` 与 `asset:<文件名>` 每个媒体文件一条、`backup:<歌曲>` 使用中歌曲的副本、`analysis:*` 与 `analysis-index` 采音分析（压缩、有上限）、`quarantine:*` 无法读取而另存的难度，以及 skin、recipes 与 web-*。localStorage 存曲库目录与当前难度的同步备份（`dc-studio-session-v3`）、分析缓存上限（`dc-studio-analysis-cache-mb`），并独立存账号列表。配额失败保留现有状态并提供导出，不自动删用户文件。
+IndexedDB 库 `dancecube-studio-v2` 的 store：`session-v3` 曲库目录、`chart:<歌曲>:<难度>` 每个难度一条、`media-index` 与 `asset:<文件名>` 每个媒体文件一条、`backup:<歌曲>` 使用中歌曲的副本、`analysis:*` 与 `analysis-index` 采音分析（压缩、有上限）、`quarantine:*` 无法读取而另存的难度、`thumb:*` 曲绘缩略图，以及 skin、recipes 与 web-*。localStorage 存曲库目录与当前难度的同步备份（`dc-studio-session-v3`）、分析缓存上限（`dc-studio-analysis-cache-mb`），并独立存账号列表。配额失败保留现有状态并提供导出，不自动删用户文件。
 
-代码块（6.11.0）：`DCStore`（storage.js，读写与事务）、`DCMedia`（media.js，媒体按歌曲载入与释放）、`DCBackups`（backups.js，副本）、`DCAnalysisCache`（analysis-cache.js）、`DCHistory`（history.js，撤销快照共享未改动的难度）、`DCStorageReport`（storage-report.js，存储明细）、`DCBoot`（app.js，启动分阶段）。读取其他歌曲媒体字节的代码（导出、合并、试玩、REC）先调用 `DCMedia.ensureSong(s)`；`assets` 里其他歌曲的值是 `{ stub: true, mime, size, crc }`。
+代码块：`DCStore`（storage.js，读写与事务）、`DCMedia`（media.js，媒体按歌曲载入与释放）、`DCBackups`（backups.js，副本）、`DCAnalysisCache`（analysis-cache.js）、`DCHistory`（history.js，撤销快照共享未改动的难度）、`DCStorageReport`（storage-report.js，存储明细）、`DCBoot`（app.js，启动分阶段）。读取其他歌曲媒体字节的代码（导出、合并、试玩、REC）先调用 `DCMedia.ensureSong(s)`；`assets` 里其他歌曲的值是 `{ stub: true, mime, size, crc }`。
 
 dc-recipe-1 为相对拍音符，dc-recipe-library-1 为集合。模板只保留六键音符 / 起止数组及描述，不保存音频、BPMList、Effect、未知原始字段或凭据。上限 500 份 / 8 MB / 每份 20000 音符；插入支持缩放、镜像、重复，先验证碰撞再建一次撤销记录。负拍目标直接拒绝，不夹到 0。
 
 README.md、DEVELOPMENT.md、plan.md、LEGAL.md 只在对应按钮点击后 fetch，data-file 隔离竞态。docs.js 转义输入，支持受限 Markdown、表格、独行 details / summary；不允许任意 HTML、脚本、open 属性或非白名单 URL。致谢条目默认隐藏，点击外部链接才打开第三方网页。
 
-## 页面与启动（6.12.0）
+## 页面与启动
 
 - `app/startup.js`（`DCStartup`）：启动五步的状态和进度条；`app.js` 的 `boot()` 按顺序调用。
 - `app/integrity.js`（`DCIntegrity`）：按 `files.json` 读回网站文件；`tools/manifest.cjs` 生成清单，`tests/manifest.cjs` 检查是否最新。
-- `app/pages.js`（`DCPages`）：主页、歌曲库、工具、关于是盖在制谱页上的图层，`html[data-page]` 记录当前页；制谱页的状态不因切换页面而丢失。
+- `app/pages.js`（`DCPages`）：主页、歌曲库、工具、关于是盖在编辑页上的图层，`html[data-app-page]` 记录当前页。离开编辑页时 `releaseSong()` 释放当前歌曲的媒体与解码音频；不在编辑页时 `frame()` 不绘制。
 - `js/settings/update-terminal.js`：`DCUpdateBus`（安卓 `DCUpdateResult` / `DCUpdateLog` 的分发）与检查更新终端。
 - `js/settings/save-center.js`：设置 → 保存与同步；`app/library-sync.js`（`DCLibrarySync`）通过安卓 `DCSync`（`SyncBridge.java`）写入所选文件夹。
 - 自动保存：`storage.js` 的 `DCAutosave`，间隔和提示存在 localStorage（只影响本机）。
+
+## 任务终端、缩略图与格式转换（6.13.0）
+
+- `app/tasks.js`（`DCTask`）：`run(title, work, {delay, keepOpen})` 在 `#taskDialog` 里执行一段可能较慢的工作。`work(t)` 用 `t.step / t.log / t.progress` 报告，在可停下的位置调用 `t.check()`（停止时抛出 AbortError），开始写入曲库前调用 `t.commit()`（之后不能停止）。结果为 `{ok, value}`、`{stopped}`、`{error}` 或 `{busy}`（同时只运行一个）。0.3 秒内完成不显示；出错时留在屏幕上。正在运行的任务写入 localStorage `dc-studio-task-running`，启动时还在说明上次在这一步被中断（`interrupted()`）；最近 30 次写入 `dc-studio-task-log`，工具 → 运行记录 显示。需要在任务中间弹出询问时用 `DCTask.aside(promise)` 暂时收起终端。
+- 歌曲库页不打开歌曲：`switchSong(id, {load:false})` 只改选中项，`openChart(songId, chartId, t)` 在任务里载入媒体和难度，`releaseSong()` 释放。导入（`importFiles(list, groupId, t)`）、导出（逐首 `ensureSong → entries → C.zipWriter → DCMedia.trim`）、批量删除（`deleteSongsModal`，合并各首的删除计划，`applyDeletion` 一次提交）与存储明细（`measure(t)`，每次读 25 条）都在任务里分步进行。`DCCore.zipWriter()` 每满 16 MB 把已写部分并成 Blob，内存里不同时留整个下载包。
+- `app/covers.js`（`DCCovers`）：曲绘缩略图（中心裁切 256 px JPEG）存在 `thumb:<文件名>`，带 CRC 以便换图后重建；内存最多留 400 个 URL，同时最多生成两张。`slot(item)` 输出占位，`watch(root)` 用 IntersectionObserver 只给进入屏幕附近的占位填图。歌曲列表、歌曲库、分组管理与试玩选歌都用它，不读原图。
+- `app/convert.js`（`DCConvert`）：ffmpeg.wasm 单线程核心 `@ffmpeg/core@0.12.10`（UMD，jsDelivr，失败改用 unpkg），按固定大小和 SHA-256 校验后存入独立的 IndexedDB `dancecube-tools`（`core:meta / core:js / core:wasm`，转换结果 `out:<id>`）。不进 `files.json`，也不随代码更新下载。`js/convert/convert-worker.js` 以 `createFFmpegCore({ wasmBinary })` 载入，停止即 `terminate()`。`tidy()` 在启动 4 秒后与每小时运行：未勾选保存的核心 24 小时未用即删除，转换结果按 `dc-studio-convert-keep-days`（默认 7）删除。`prepareMusic(file, t)` 是添加音乐的入口：MP3 直接返回，其他音乐 / 视频先询问。
+- 账号 Token 记录：`keepLogin(force, how)` 每次续期在 localStorage `dc-studio-token-log`（按账号，最多 50 条）记时间、结果、新旧到期时间与失败原因，不记令牌；账号页 `#accountToken` 打开 `tokenPanel()`。
+- 安卓：`onRenderProcessGone` 记录内存与原因（`UpdateBridge.lastExit()`），销毁 WebView 后重新打开页面，下次启动由网页提示。
 
 ## 验证与发布
 
@@ -235,7 +245,7 @@ README.md、DEVELOPMENT.md、plan.md、LEGAL.md 只在对应按钮点击后 fetc
 发布：改动合并后运行 `node tools/version.cjs 新版本号`，它修改根目录 VERSION，并同步 index.html、全部 `?v=` 缓存标记与 package.json。安卓 build.gradle 与安装器 setup.nsi 直接读取 VERSION。推送到 main 后客户端即可检测到更新。APK 与 EXE 需要单独构建，签名密钥不进仓库。真实 Windows、Malody、舞立方机台与账号写入须单独验收。
 
 
-## 5.0.1 REC 本地视频转换
+## REC 本地视频转换
 
 rec-video-meta.js 以 File 切片解析 MP4 moov / vide mdhd / stts，moov 上限 32 MB；提取帧率、帧数、时长与 VFR 提示，失败时尝试呈现时间估计，可覆盖为 10～120 FPS。顺序处理在 seeked 解码就绪后立即取图，避开不可见视频绘制回调的节流；源帧内四分之一位置避开浮点边界，名义时间额外减 8 分并封顶 85 分。浏览器 seek 与 VFR 不保证精确源帧。
 
@@ -251,9 +261,9 @@ applyRhythm 在 min(55ms,1.5/FPS) 内优先考虑 1/2、1/4、1/8；少见分拍
 
 rec501.cjs、rec501-video.cjs、rec50.cjs、rec50-vision.cjs 和 app50.cjs 覆盖新增和原有行为。另以 Kerberos 实拍全片作离线回归、实拍短片段作网页端到端检查。未逐音符标注真值，输出数量不能充当准确率／召回率。媒体和中间结果不进源码或部署。
 
-## 谱面试玩实验室（6.1）
+## 谱面试玩实验室
 
-`DCPlayLab.open(hooks)` 从歌曲库取只读经典难度快照；`media(songId, chart)` 按各歌曲 assetPrefix 与谱面相对目录查找音频 / 曲绘。选择阶段本地解码音频以获取准确时长，开始阶段复用 AudioBuffer，预热当前皮肤与判定贴图并建立可视索引。资源不上传，不添加新的 IndexedDB / localStorage 字段。手谱转换入口标注“开发中…”，已有 REC 编辑 / 校准流程保留。
+`DCPlayLab.open(hooks)` 从歌曲库取只读经典难度快照；`media(songId, chart)` 按各歌曲 assetPrefix 与谱面相对目录查找音频 / 曲绘。选择阶段本地解码音频以获取准确时长，开始阶段复用 AudioBuffer，预热当前皮肤与判定贴图并建立可视索引。资源不上传，不添加新的 IndexedDB / localStorage 字段。
 
 `DCPlayCore.prepare` 使用 core 的 BPMList / audioBeat / offset 映射音符音乐秒数。全曲覆盖音频及实际谱面；练习区间采用半开区间，长条先取交集，物量为 1 + floor(交集秒数 / .2 + 数值容差)，假键为零。maxScore 限制为可安全精确表示的整数。Engine 持有独立判定状态，禁止写回源 chart。
 
@@ -273,21 +283,21 @@ rec501.cjs、rec501-video.cjs、rec50.cjs、rec50-vision.cjs 和 app50.cjs 覆�
 
 验证入口：`tests/play60.cjs`（纯逻辑）、`tests/app60.cjs`（全应用 DOM / Canvas / AudioContext fixture）。后者依赖与 app50 相同。边界与真实设备验收范围见 docs/testing.md；模拟时间参数不能证明真实触控、显示或声卡的端到端延迟。
 
-## 统一流速与背景分发（6.1.0）
+## 统一流速与网站背景
 
 DCPreview.flight(speed) 是 1～12 流速的统一入口，返回 3 / speed 秒，motionRate 为其倒数；出现时的孵化也计入飞行时长。经典预览 / 试玩的可视索引与渲染、DCShowPreview 的外圈 / 内圈 / 滑条索引都共享此入口。BPMList、Effect scrollIntegral 与音乐判定时间独立，SV 下的实际飞行时长由积分决定。REC 的等效流速也按 3 / 测量时间显示，不改识别所得运动时间。previewSpeedModel 标记为 flight-3；flight-2.5 会话保持原数值，重复保存不二次换算；更旧格式仍走原历史迁移路径。
 
 全局键位开关分别控制大小 / 距离，逐轨字段禁用且同步；点击区允许重叠，`hitPad` 取几何中心最近的轨道；滑动区可向圆心拉长（`stretch`，六边形与尖点的凸包），用分离轴检测防重叠；统一视口缩放不改变判定形状比例。按键反馈是独立的 CSS 图层，默认不透明度为零，不影响 hitFx。play-results.js 计算 D～SSS、非空 AP / FC，并生成早按蓝色、晚按品红、长条失分灰色柱形。CSV 同时保留原始 held、bonus、effectiveHeld。
 
-web-settings.js 直接用 DCSettings.effectiveURL 加载外部背景；删除默认 URL 转向本地 HTML 的特殊分支，删除 dist/assets/web-background/index.html，不在源码或部署中携带背景网页副本。保留 iframe sandbox 和 no-referrer；HTTPS 混合内容升级逻辑不变。远端不可用时允许设置中关闭或替换，不承诺离线背景。
+web-settings.js 直接用 DCSettings.effectiveURL 加载用户填写的外部背景，不在源码或部署中携带背景网页副本。保留 iframe sandbox 和 no-referrer；HTTPS 混合内容升级逻辑不变。远端不可用时允许关闭或替换，不承诺离线背景。
 
-壁纸由 `watchWallpaper` 监视，`#webBackground` 的 `data-state` 为 loading / ready / failed，媒体下方始终有一层主题纯色。跨域网页无法得知内部是否真正渲染成功，只能判断地址能否连接。
+网页背景由 `watchWallpaper` 监视，`#webBackground` 的 `data-state` 为 loading / ready / failed，媒体下方始终有一层主题纯色。跨域网页无法得知内部是否真正渲染成功，只能判断地址能否连接。
 
 ## 作者
 
-JiangQiYan 使用 OpenAI ChatGPT / GPT 完成 6.1.0 及以前的代码。6.2.0 由 Claude（Anthropic）完成：界面重做、app.js 与样式拆分、自动写谱引擎、试玩改进、安卓下载与更新、测试与文档整理。6.3.0 由 Claude 完成：手机制谱页与两栏歌曲页、账号页、多账号、机台扫码、假用户调试模块。6.4.0 与 6.5.0 由 Claude 完成：安卓应用自更新、测速与写谱引擎 3.0、对线、歌曲分组、本地光标、主题与账号页重做。6.6.0 由 Claude 完成：内置光标、二级设置、最佳成绩筛选与满分、成绩截图、头像更换、镜像测速选点与安装器选择。6.9.0 由 Claude 完成：精神病模式。6.8.0 由 Claude 完成：收藏选歌与购买、战力表、屏幕方向三选一、线条默认值、长条尾部与键位测试的单点 / 多押、更新与版本页（安卓 UpdateBridge、android/history.json、按版本回滚）和新的启动更新界面。6.7.0 由 Claude 完成：评分与评论、内置配方模板、商店载入分组、歌曲页层级、试玩设置分区与区间滑条、新触屏判定规则、键位状态提示区、键位测试、成绩图重做与本地纪录。
+JiangQiYan 使用 OpenAI ChatGPT / GPT 完成 6.1.0 及以前的代码。6.2.0 起由 Claude（Anthropic）完成，主要有：界面重做与 app.js / 样式拆分、自动写谱引擎与对线（6.2～6.5）；手机制谱页、多账号与机台扫码（6.3）；安卓自更新、歌曲分组、本地光标（6.4～6.5）；内置光标、最佳成绩筛选、成绩截图、头像（6.6）；评分与评论、内置配方模板、试玩设置与键位测试（6.7）；收藏与购买、更新与版本页（6.8）；精神病模式（6.9）；试玩设置、浏览模式与只写改动的保存（6.10）；存储结构重整与存储明细（6.11）；主页、歌曲库页与启动链（6.12）；任务终端、歌曲库重做、格式转换与 Token 记录（6.13）。
 
-## 更新与版本（6.8.0）
+## 更新与版本
 
 `android/history.json` 列出可以重新安装的版本：`version`、`date`、`ref`（git 标签）、`client`（客户端是否有变更）、`minApp`（这一版代码需要的最低 versionCode）和 `app`（该版本的安装包）。只有客户端本体（android/）有变更时才发布新 APK：`node tools/android-release.cjs <tag> <apk>` 同时写 release.json 和 history.json，minApp 设为新应用；只改代码的版本用 `node tools/android-release.cjs --code <tag>`，先推送标签，不发 APK，沿用上一版的 app 和 minApp，已安装的应用直接从 GitHub 拉取代码。应用读取同一份文件清单里的 VERSION、release.json 和 history.json，逐个校验哈希；网页按 minApp 决定能否只更新代码。回滚时 `SiteInstaller.update(progress, tag)` 按标签取文件清单，标签必须出现在上次检查的 history 里。
 

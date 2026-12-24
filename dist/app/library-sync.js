@@ -121,14 +121,15 @@ const DCLibrarySync = (() => {
           writeIndex(index);
           dirty.delete(item.id);
           changed++;
-          if (item.id !== session.activeSongId) DCMedia.trim();
+          if (item.id !== session.activeSongId || !inEditor())
+            DCMedia.trim(inEditor() ? [session.activeSongId] : []);
         }
         progress(songs.length, songs.length, '');
         last = { at: Date.now(), songs: changed, files, error: '' };
       } catch (e) {
         last = { at: Date.now(), songs: changed, files, error: String(e.message || e) };
       } finally {
-        DCMedia.trim();
+        DCMedia.trim(inEditor() ? [session.activeSongId] : []);
       }
       return last;
     })();

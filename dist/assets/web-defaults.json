@@ -66,8 +66,8 @@
       "note": "#c4a3ff"
     },
     "background": {
-      "enabled": true,
-      "url": "http://puzzyhxme.seallom.fun:9443/wallpaper/002/",
+      "enabled": false,
+      "url": "",
       "type": "auto",
       "source": "url",
       "mode": "static",

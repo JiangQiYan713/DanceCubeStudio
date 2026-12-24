@@ -4,7 +4,6 @@
   const S = root.DCSettings,
     $ = (id) => document.getElementById(id),
     clone = (x) => JSON.parse(JSON.stringify(x));
-  const defaultURL = S.DEFAULTS.background.url;
   let hooks,
     backgroundRecord = null,
     cursorRecord = null,
@@ -1276,7 +1275,6 @@
     drawCursor,
     cursorSupport,
     clearMedia,
-    defaultURL,
     mediaRef,
     get cursor() {
       return cursorImage;

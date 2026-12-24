@@ -224,7 +224,8 @@ $('playLabBtn').onclick = () => {
           title: s.song.title,
           artist: s.song.artist,
           groupId: s.groupId || '',
-          cover: songCoverURL(s),
+          // 6.13.0: a thumbnail, read only for the song shown (DCCovers).
+          cover: () => songCoverURL(s),
           charts: s.charts,
         })),
     groups: () => libraryGroups().map((g) => ({ id: g.id, name: g.name })),

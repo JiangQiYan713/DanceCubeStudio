@@ -59,7 +59,8 @@ function frame(now) {
     requestAnimationFrame(frame);
     return;
   }
-  if (!ready) {
+  // 6.13.0: the editor draws nothing while another page covers it.
+  if (!ready || (window.DCPages && DCPages.current !== 'editor')) {
     requestAnimationFrame(frame);
     return;
   }
@@ -229,6 +230,7 @@ const DCBoot = {
       DCBackups.ensure(session.activeSongId);
     }
     await DCMedia.gc().catch(() => {});
+    await DCCovers.tidy().catch(() => {});
     await DCAnalysisCache.adopt().catch(() => {});
   },
 };
@@ -281,7 +283,7 @@ async function boot() {
     releaseAndroidLayout();
     position = +session.view.position || 0;
 
-    DCStartup.step('library', 'run', '载入当前歌曲的音乐与图片…', 0.5);
+    DCStartup.step('library', 'run', '读取媒体目录…', 0.5);
     const media = await DCMedia.start();
     assets = media.map;
     if (fresh) {
@@ -296,7 +298,7 @@ async function boot() {
     // Recover bundled resources by exact filename only; never replace the user's chart or settings.
     if (!fresh && !assets.size && session.charts.some((c) => c.audioName === '1738076956.ogg'))
       assets = await defaultAssets();
-    await DCMedia.ensureSong(activeSong());
+    // 6.13.0: no song is read at start; the library page opens one when 编辑 or 试玩 is chosen.
     DCStartup.step(
       'library',
       lib.lost.length ? 'warn' : 'ok',
@@ -359,7 +361,6 @@ async function boot() {
         : 'tap',
     );
     syncUI();
-    await loadChartAssets();
     if (fresh || migrated || [...assets.values()].some((r) => !DCMedia.isStub(r)))
       await persistAssets().catch(() => toast('音乐缓存暂不可用，本次仍可编辑与导出'));
     // Writes what is not stored yet (everything after an older version, otherwise the outline).
@@ -367,7 +368,13 @@ async function boot() {
     DCStartup.step('ui', 'ok', '');
     // 6.12.0: a start (not a return from the background, which keeps the page) opens on 主页.
     DCPages.bind();
-    DCPages.show(window.DC_START_PAGE || 'home');
+    const start = window.DC_START_PAGE || 'home';
+    // A start straight into the editor (window.DC_START_PAGE, used by the tests) opens its song now.
+    if (start === 'editor') {
+      await DCMedia.ensureSong(activeSong());
+      await loadChartAssets();
+    }
+    DCPages.show(start);
     $('boot').hidden = true;
     viewBottom();
     drawEditor();
@@ -382,7 +389,30 @@ async function boot() {
       );
     if (lib.lost.length) toast(lib.lost.length + ' 个难度无法读取，原数据已另存，可在“存储明细”查看');
     setTimeout(() => DCBoot.tidy(lib).catch(() => {}), 1500);
-    if (!audioBuffer && chart().audioName) toast('对应音乐未在缓存中找到，请重新导入音乐');
+    // 6.13.0: the converter after 24 hours unused (unless kept), converted copies after their days.
+    setTimeout(() => DCConvert.tidy().catch(() => {}), 4000);
+    setInterval(() => DCConvert.tidy().catch(() => {}), 3600000);
+    // 6.13.0: the last page ended in the middle of a long task (closed by the system, or a crash).
+    // The Android app says when it had to reopen the page (the system ended it, mostly for lack of memory).
+    const lost = DCTask.interrupted();
+    let gone = '';
+    try {
+      gone = window.DCUpdate?.lastExit?.() || '';
+    } catch {}
+    if (gone)
+      DCTask.note(
+        gone.startsWith('crash') ? '页面崩溃，应用已重新打开' : '内存不足，系统结束了页面，应用已重新打开',
+      );
+    if (lost || gone)
+      toast(
+        (gone
+          ? gone.startsWith('crash')
+            ? '上次页面崩溃'
+            : '上次页面因内存不足被系统结束'
+          : '上次应用被关闭') +
+          (lost ? '，当时在“' + lost.title + (lost.step ? ' · ' + lost.step : '') + '”' : '') +
+          '；详情见 工具 → 运行记录',
+      );
     probeRefreshRate();
     requestAnimationFrame(frame);
   } catch (e) {

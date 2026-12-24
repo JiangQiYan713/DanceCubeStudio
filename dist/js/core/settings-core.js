@@ -129,9 +129,10 @@
     (a.pattern || 'solid') === b.pattern;
   const DEFAULTS = {
     customColors: COLORS,
+    // 6.13.0: no default wallpaper. The address used until 6.12 no longer answers.
     background: {
-      enabled: true,
-      url: 'http://puzzyhxme.seallom.fun:9443/wallpaper/002/',
+      enabled: false,
+      url: '',
       type: 'auto',
       source: 'url',
       mode: 'static',
@@ -168,6 +169,13 @@
     portraitLock: false,
     innerApproachRing: true,
   };
+  /* FNV-1a of the default wallpaper address used until 6.12, which no longer answers (6.13.0). */
+  function retired(url) {
+    let h = 0x811c9dc5;
+    for (const ch of url) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+    return url.length === 48 && h === RETIRED_WALLPAPER;
+  }
+  const RETIRED_WALLPAPER = 0x33ddd8b0;
   function normalize(input = {}) {
     const out = { ...input },
       colors = {};
@@ -186,6 +194,11 @@
     bg.type = ['auto', 'image', 'video', 'page'].includes(bg.type) ? bg.type : 'auto';
     bg.mode = ['center', 'static', 'follow'].includes(bg.mode) ? bg.mode : 'static';
     bg.url = String(bg.url || '').slice(0, 8192);
+    // The old default wallpaper (offline) is known by its hash only; a setting still on it is cleared.
+    if (bg.source === 'url' && retired(bg.url)) {
+      bg.url = '';
+      bg.enabled = false;
+    }
     bg.opacity = clamp(finite(bg.opacity, 30), 0, 100);
     bg.zoom = clamp(finite(bg.zoom, 1.15), 0.1, 10);
     out.background = bg;

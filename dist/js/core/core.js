@@ -489,54 +489,80 @@
     for (const n of data) c = crcTable[(c ^ n) & 255] ^ (c >>> 8);
     return (c ^ 0xffffffff) >>> 0;
   }
+  /**
+   * A ZIP without compression, written file by file (6.13.0). The written parts are gathered into a Blob
+   * every 16 MB, so exporting a large library keeps only one song's files in memory at a time.
+   */
+  function zipWriter() {
+    const entries = [];
+    let blob = new Blob([]),
+      parts = [],
+      pending = 0,
+      offset = 0;
+    const flush = () => {
+      if (!parts.length) return;
+      blob = new Blob([blob, ...parts]);
+      parts = [];
+      pending = 0;
+    };
+    return {
+      add(fileName, data) {
+        const name = new TextEncoder().encode(fileName),
+          crc = crc32(data),
+          head = new Uint8Array(30 + name.length),
+          v = new DataView(head.buffer);
+        v.setUint32(0, 0x04034b50, true);
+        v.setUint16(4, 20, true);
+        v.setUint16(6, 0x0800, true);
+        v.setUint32(14, crc, true);
+        v.setUint32(18, data.length, true);
+        v.setUint32(22, data.length, true);
+        v.setUint16(26, name.length, true);
+        head.set(name, 30);
+        parts.push(head, data);
+        pending += head.length + data.length;
+        entries.push({ name, crc, size: data.length, offset });
+        offset += head.length + data.length;
+        if (pending > 16 * 1048576) flush();
+      },
+      get size() {
+        return offset;
+      },
+      finish(type = 'application/zip') {
+        const start = offset,
+          central = [];
+        let length = 0;
+        for (const e of entries) {
+          const h = new Uint8Array(46 + e.name.length),
+            v = new DataView(h.buffer);
+          v.setUint32(0, 0x02014b50, true);
+          v.setUint16(4, 20, true);
+          v.setUint16(6, 20, true);
+          v.setUint16(8, 0x0800, true);
+          v.setUint32(16, e.crc, true);
+          v.setUint32(20, e.size, true);
+          v.setUint32(24, e.size, true);
+          v.setUint16(28, e.name.length, true);
+          v.setUint32(42, e.offset, true);
+          h.set(e.name, 46);
+          central.push(h);
+          length += h.length;
+        }
+        const end = new Uint8Array(22),
+          v = new DataView(end.buffer);
+        v.setUint32(0, 0x06054b50, true);
+        v.setUint16(8, entries.length, true);
+        v.setUint16(10, entries.length, true);
+        v.setUint32(12, length, true);
+        v.setUint32(16, start, true);
+        return new Blob([blob, ...parts, ...central, end], { type });
+      },
+    };
+  }
   function zipStore(files) {
-    let offset = 0;
-    const entries = [],
-      chunks = [];
-    for (const f of files) {
-      const name = new TextEncoder().encode(f.name),
-        data = f.data,
-        crc = crc32(data),
-        head = new Uint8Array(30 + name.length),
-        v = new DataView(head.buffer);
-      v.setUint32(0, 0x04034b50, true);
-      v.setUint16(4, 20, true);
-      v.setUint16(6, 0x0800, true);
-      v.setUint32(14, crc, true);
-      v.setUint32(18, data.length, true);
-      v.setUint32(22, data.length, true);
-      v.setUint16(26, name.length, true);
-      head.set(name, 30);
-      chunks.push(head, data);
-      entries.push({ name, crc, size: data.length, offset });
-      offset += head.length + data.length;
-    }
-    const start = offset;
-    for (const e of entries) {
-      const h = new Uint8Array(46 + e.name.length),
-        v = new DataView(h.buffer);
-      v.setUint32(0, 0x02014b50, true);
-      v.setUint16(4, 20, true);
-      v.setUint16(6, 20, true);
-      v.setUint16(8, 0x0800, true);
-      v.setUint32(16, e.crc, true);
-      v.setUint32(20, e.size, true);
-      v.setUint32(24, e.size, true);
-      v.setUint16(28, e.name.length, true);
-      v.setUint32(42, e.offset, true);
-      h.set(e.name, 46);
-      chunks.push(h);
-      offset += h.length;
-    }
-    const end = new Uint8Array(22),
-      v = new DataView(end.buffer);
-    v.setUint32(0, 0x06054b50, true);
-    v.setUint16(8, entries.length, true);
-    v.setUint16(10, entries.length, true);
-    v.setUint32(12, offset - start, true);
-    v.setUint32(16, start, true);
-    chunks.push(end);
-    return new Blob(chunks, { type: 'application/zip' });
+    const zip = zipWriter();
+    for (const f of files) zip.add(f.name, f.data);
+    return zip.finish();
   }
   async function unzip(buffer) {
     if (buffer.byteLength < 22) throw Error('ZIP 文件不完整');
@@ -627,6 +653,7 @@
     generatePlan,
     crc32,
     zipStore,
+    zipWriter,
     unzip,
   };
 })(typeof window === 'undefined' ? globalThis : window);

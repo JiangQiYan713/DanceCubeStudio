@@ -131,14 +131,44 @@
      token (grant_type=refresh_token at /token, as the official service answers it); a refused request is
      renewed once and sent again. The official app never renews; without a refresh token nothing changes. */
   const RENEW_BEFORE = 2 * 86400000;
+  /* 6.13.0 刷新记录: every renewal (automatic or by hand) with its result and the new end dates, so the
+     user can check that renewing works. Kept on this device per account, never with a token. */
+  const TOKEN_LOG = 'dc-studio-token-log',
+    TOKEN_LOG_MAX = 50;
+  function tokenLog(key) {
+    try {
+      const all = JSON.parse(localStorage.getItem(TOKEN_LOG)) || {};
+      return Array.isArray(all[key]) ? all[key] : [];
+    } catch {
+      return [];
+    }
+  }
+  function noteRenewal(key, entry) {
+    try {
+      const all = JSON.parse(localStorage.getItem(TOKEN_LOG)) || {};
+      all[key] = [{ at: Date.now(), ...entry }, ...(Array.isArray(all[key]) ? all[key] : [])].slice(
+        0,
+        TOKEN_LOG_MAX,
+      );
+      localStorage.setItem(TOKEN_LOG, JSON.stringify(all));
+    } catch {}
+  }
   let renewing = null;
-  function keepLogin(force = false) {
+  function keepLogin(force = false, how = 'auto') {
     const key = vault?.activeKey,
       renewal = key && vault.renewal(key);
-    if (!renewal) return Promise.resolve(false);
+    if (!renewal) {
+      if (how === 'manual' && key)
+        noteRenewal(key, { how, ok: false, error: '没有可用的刷新令牌，需要重新登录' });
+      return Promise.resolve(false);
+    }
     if (!force && vault.read() && renewal.expiresAt - Date.now() > RENEW_BEFORE)
       return Promise.resolve(false);
     renewing ||= (async () => {
+      const before = {
+        expiresAt: renewal.expiresAt,
+        refreshExpiresAt: vault.find(key)?.refreshExpiresAt || 0,
+      };
       try {
         const data = await send('/token', {
           method: 'POST',
@@ -148,20 +178,70 @@
         });
         if (!data?.access_token) {
           vault.dropRefresh(key);
+          noteRenewal(key, { how, ok: false, before, error: '官方服务没有接受刷新令牌，需要重新登录' });
           return false;
         }
         if (vault.activeKey !== key) return false;
         // The same account keeps its place (and its key) even if the answer leaves out the user id.
-        vault.save({ userId: vault.find(key)?.user.id, ...data });
+        const saved = vault.save({ userId: vault.find(key)?.user.id, ...data });
+        noteRenewal(saved.key, {
+          how,
+          ok: true,
+          before,
+          expiresAt: saved.expiresAt,
+          refreshExpiresAt: saved.refreshExpiresAt || 0,
+        });
         updateButton();
         return true;
-      } catch {
+      } catch (e) {
+        noteRenewal(key, { how, ok: false, before, error: String(e?.message || e).slice(0, 200) });
         return false;
       } finally {
         renewing = null;
       }
     })();
     return renewing;
+  }
+  /** 官方账号管理 → Token 刷新: the dates of the login, 立即刷新, and the history of renewals. */
+  function tokenPanel() {
+    const key = vault.activeKey,
+      item = key && vault.find(key);
+    if (!item) return;
+    const e = hooks.esc,
+      time = (ms) => (ms ? new Date(ms).toLocaleString() : '—'),
+      left = (ms) => {
+        const d = (ms - Date.now()) / 86400000;
+        return ms
+          ? d > 0
+            ? '（剩 ' + (d >= 1 ? d.toFixed(1) + ' 天' : Math.max(1, Math.round(d * 24)) + ' 小时') + '）'
+            : '（已过期）'
+          : '';
+      },
+      rows = tokenLog(key);
+    hooks.openModal(
+      hooks.header('Token 刷新') +
+        `<div class="modal-content token-panel"><dl class="token-dates"><dt>登录令牌有效至</dt><dd>${item.token ? e(time(item.expiresAt) + left(item.expiresAt)) : '已过期'}</dd><dt>刷新令牌有效至</dt><dd>${item.refresh ? e(time(item.refreshExpiresAt) + left(item.refreshExpiresAt)) : '没有（需要重新登录才能续期）'}</dd></dl><p class="field-hint">刷新会用刷新令牌向官方服务换一个新的登录令牌（官方回答一般为 30 天），并换一个新的刷新令牌。到期前两天内也会自动刷新。记录只保存在本机，不含令牌本身。</p><div class="modal-actions"><button type="button" id="tokenRenew" class="primary" ${item.refresh ? '' : 'disabled'}>立即刷新</button></div><h4>刷新记录 <small>${rows.length ? '最近 ' + rows.length + ' 次' : ''}</small></h4>${
+          rows.length
+            ? `<ol class="token-log">${rows
+                .map(
+                  (r) =>
+                    `<li class="${r.ok ? 'ok' : 'bad'}"><b>${r.ok ? '成功' : '失败'} · ${r.how === 'manual' ? '手动' : '自动'}</b><small>${e(time(r.at))}</small>${
+                      r.ok
+                        ? `<span>登录令牌有效至 ${e(time(r.expiresAt))}${r.before?.expiresAt ? '（原 ' + e(time(r.before.expiresAt)) + '）' : ''}</span><span>刷新令牌有效至 ${e(time(r.refreshExpiresAt))}</span>`
+                        : `<span>${e(r.error || '')}</span>`
+                    }</li>`,
+                )
+                .join('')}</ol>`
+            : '<p class="field-hint">还没有刷新记录。</p>'
+        }</div>`,
+    );
+    $('tokenRenew').onclick = async () => {
+      $('tokenRenew').disabled = true;
+      $('tokenRenew').textContent = '正在刷新…';
+      const ok = await keepLogin(true, 'manual');
+      hooks.toast(ok ? '已刷新登录令牌' : '刷新未成功，详见刷新记录');
+      tokenPanel();
+    };
   }
   async function request(path, options = {}) {
     const auth = options.auth !== false;
@@ -1436,6 +1516,7 @@
       onSwitch: switchAccount,
       onRemove: removeAccount,
       onClose: stopWork,
+      onToken: tokenPanel,
       legal: hooks.legal,
     });
     login = root.DCAccountLogin.create({ esc, body: content, request, status, success: loginSuccess });

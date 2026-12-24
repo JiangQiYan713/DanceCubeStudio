@@ -3,6 +3,7 @@
    the update terminal (browser and Android bridge, stopping), and the library copy to a chosen folder
    through a stand-in for the Android bridge. Invented data only. */
 process.env.DC_TEST_AUTOSAVE = '1';
+process.env.DC_TEST_HOME = '1';
 const assert = require('node:assert/strict');
 const { w, doc, uiErrors, until, wait } = require('./app-harness.cjs');
 const $ = (id) => doc.getElementById(id);
@@ -20,11 +21,11 @@ const $ = (id) => doc.getElementById(id);
     assert.match(steps[0].textContent, /已校验/);
     assert.match(steps[2].textContent, /浏览器版本/);
     assert.match(steps[3].textContent, /未登录/);
-    assert.equal(doc.documentElement.dataset.page, 'home');
+    assert.equal(doc.documentElement.dataset.appPage, 'home');
     assert.equal($('homePage').hidden, false);
     assert.match($('homeLibraryCount').textContent, /1 首歌曲/);
 
-    // 本地歌曲库: the songs, search, a chosen song and 制谱.
+    // 本地歌曲库 (6.13.0): the songs, search, a chosen song, a difficulty, then 编辑.
     doc.querySelector('[data-home="library"]').click();
     assert.equal($('libraryPage').hidden, false);
     assert.equal($('homePage').hidden, true);
@@ -37,23 +38,30 @@ const $ = (id) => doc.getElementById(id);
     $('libSearch').value = title.slice(0, 2);
     $('libSearch').oninput();
     assert.equal(doc.querySelectorAll('[data-lib-song]').length, 1);
-    assert(doc.querySelector('#libPageDetail h3').textContent.includes(title));
+    doc.querySelector('[data-lib-song]').click();
+    assert(doc.querySelector('#libSheet h3').textContent.includes(title));
+    if (w.DC.state.songs[0].charts.length > 1) assert($('libOpenEditor').disabled, 'a difficulty first');
+    doc.querySelector('[data-lib-chart]').click();
+    assert.equal($('libOpenEditor').disabled, false);
+    assert.match($('libOpenEditor').textContent, /✏️\s*编辑/);
     $('libOpenEditor').click();
-    await until(() => doc.documentElement.dataset.page === 'editor', 'editor');
+    await until(() => doc.documentElement.dataset.appPage === 'editor', 'editor').catch((e) => {
+      throw Error(e.message + ' ' + JSON.stringify(w.DCTask.history()[0]) + ' ' + $('taskLog')?.textContent);
+    });
     assert.equal($('libraryPage').hidden, true);
 
     // Back key: editor → library → home → leave the app.
     assert.equal(w.DCBack(), true);
-    assert.equal(doc.documentElement.dataset.page, 'library');
+    assert.equal(doc.documentElement.dataset.appPage, 'library');
     assert.equal(w.DCBack(), true);
-    assert.equal(doc.documentElement.dataset.page, 'home');
+    assert.equal(doc.documentElement.dataset.appPage, 'home');
     assert.equal(w.DCBack(), false);
 
     // 工具 and 关于.
     doc.querySelector('[data-home="tools"]').click();
     assert.equal($('toolsPage').hidden, false);
     doc.querySelector('[data-page-tool="storage"]').click();
-    await until(() => $('modal').open, 'storage panel');
+    await until(() => $('modal').open && $('storageReport'), 'storage panel');
     $('modal').close();
     doc.querySelector('#toolsPage [data-page-home]').click();
     doc.querySelector('[data-home="about"]').click();

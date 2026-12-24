@@ -662,7 +662,11 @@
       changeSong();
     }
     function showArt(song) {
-      $('playArt').innerHTML = song?.cover ? `<img src="${esc(song.cover)}" alt="">` : '<span>DC</span>';
+      const cover = typeof song?.cover === 'function' ? song.cover() : song?.cover;
+      // A cover not read yet is filled in by the page when it is ready (data-cover-of, 6.13.0).
+      $('playArt').innerHTML = cover
+        ? `<img src="${esc(cover)}" alt="">`
+        : `<span${song ? ` data-cover-of="${esc(song.id)}" style="display:contents"` : ''}>DC</span>`;
     }
     function changeSong() {
       const song = songs.find((s) => s.id === $('playSong').value);

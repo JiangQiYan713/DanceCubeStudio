@@ -171,7 +171,7 @@ async function applyForm() {
     const missingBackground = w.DCSettings.pack({
       ...p,
       theme: 'day',
-      background: { ...p.background, source: 'local' },
+      background: { ...p.background, enabled: true, source: 'local' },
     });
     missingBackground.media = { cursor: inline(B) };
     assert((await importConfig(missingBackground)).includes('缺少匹配的本地背景'));
@@ -263,7 +263,8 @@ async function applyForm() {
     p.background.enabled = true;
     p.background.opacity = 30;
     p.background.source = 'url';
-    p.background.url = w.DCWebSettings.defaultURL;
+    p.background.url = 'https://wall.invalid/page/';
+    p.background.type = 'page';
     w.DCWebSettings.apply();
     assert(d.querySelector('#webBackground iframe'));
     p.background.opacity = 0;
@@ -299,7 +300,7 @@ async function applyForm() {
         ...beforeDefaults,
         theme: 'custom',
         customColors: { ...beforeDefaults.customColors, accent: '#28ee88' },
-        background: { ...beforeDefaults.background, source: 'local' },
+        background: { ...beforeDefaults.background, enabled: true, source: 'local' },
         cursorOverride: true,
         cursorName: preset.name,
       });

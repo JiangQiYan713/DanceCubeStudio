@@ -8,8 +8,10 @@ Windows 安装器以 NSIS 构建；NSIS 运行时、安装桩与界面资源按�
 
 `dist/vendor/jsQR.js` 为 jsQR 1.4.0（Cosmo Wolfe，Apache License 2.0），原样收录，许可全文见同目录 `jsQR-LICENSE.txt`。
 
+格式转换用的 ffmpeg.wasm（`@ffmpeg/core` 0.12.10，GPL-2.0-or-later）不在源码和网站文件里：用户同意后，客户端从 jsDelivr / unpkg 下载原样的 npm 包文件，按 `dist/app/convert.js` 中记录的大小与 SHA-256 校验。源码见 https://github.com/ffmpegwasm/ffmpeg.wasm 。
+
 `dev/fakeuser/` 的账号数据全部为编造，仅供开发调试，不随客户端更新下发。
 
 不得把本工具的托管凭据或浏览器数据提交到 GitHub。
 
-5.0 手谱转换使用现有内置皮肤作本地匹配参考，不新增外部视觉模型、远程视频上传服务或第三方 API。合成 QA 录像不随网站分发；用户选择的视频也不会被打包为源码或站点资源。
+手谱转换（REC）使用现有内置皮肤作本地匹配参考，不新增外部视觉模型、远程视频上传服务或第三方 API。合成 QA 录像不随网站分发；用户选择的视频也不会被打包为源码或站点资源。

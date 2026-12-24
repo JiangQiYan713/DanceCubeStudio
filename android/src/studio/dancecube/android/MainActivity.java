@@ -15,6 +15,7 @@ import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -238,6 +239,8 @@ public class MainActivity extends Activity {
 
     private static final String AUTO_CHECK = "auto-check";
     private static final String CACHE_CLEARED = "cache-cleared-for";
+    /* 6.13.0: why the page's process ended last time ("memory" or "crash", and when), for the page to say. */
+    private static final String PAGE_GONE = "page-gone";
 
     private boolean autoCheck() {
         return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(AUTO_CHECK, true);
@@ -264,6 +267,14 @@ public class MainActivity extends Activity {
                 // Plain values only.
             }
             return out.toString();
+        }
+
+        /** Why the page was reopened by the app (6.13.0): "memory:<ms>" or "crash:<ms>", once; else "". */
+        @JavascriptInterface
+        public String lastExit() {
+            String value = getSharedPreferences(PREFS, MODE_PRIVATE).getString(PAGE_GONE, "");
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(PAGE_GONE).apply();
+            return value;
         }
 
         @JavascriptInterface
@@ -573,6 +584,23 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) {
                     // No browser installed.
                 }
+                return true;
+            }
+
+            /* 6.13.0: when the system ends the page's process (mostly for lack of memory), a WebView that
+               does not answer here takes the whole app down. The page is opened again instead, and told
+               why at its next start (UpdateBridge.lastExit). */
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                boolean crashed = Build.VERSION.SDK_INT >= 26 && detail.didCrash();
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putString(PAGE_GONE, (crashed ? "crash:" : "memory:") + System.currentTimeMillis())
+                        .apply();
+                if (view == web) {
+                    web = null;
+                    view.destroy();
+                    openWeb();
+                } else view.destroy();
                 return true;
             }
         });

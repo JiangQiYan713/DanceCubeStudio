@@ -113,9 +113,10 @@
       // Not the nickname: this opens the list of saved accounts, not the profile.
       $('accountSwitch').innerHTML = `${group()}<span>${user ? '官方账号管理' : '选择账号'}</span>`;
       $('accountHero').innerHTML = user
-        ? `${h.portrait() || face(user, 'large')}<div><b>${e(user.name)}</b><small>ID ${e(user.id || '待读取')}</small><small>${account.expired ? '登录已过期' : '登录有效至 ' + until(account.expiresAt) + (account.renewable ? ' · 到期前自动续期' : '')}</small></div>`
+        ? `${h.portrait() || face(user, 'large')}<div><b>${e(user.name)}</b><small>ID ${e(user.id || '待读取')}</small><small>${account.expired ? '登录已过期' : '登录有效至 ' + until(account.expiresAt) + (account.renewable ? ' · 到期前自动续期' : '')}</small><button type="button" id="accountToken" class="account-token">Token 刷新与记录</button></div>`
         : `${face(null, 'large')}<div><b>游客</b><small>登录后可使用背包、成绩与机台功能</small></div>`;
       $('accountLogout').hidden = !user;
+      if ($('accountToken')) $('accountToken').onclick = () => h.onToken?.();
       $('accountPage')
         .querySelectorAll('[data-account-tab]')
         .forEach((b) => b.classList.toggle('active', b.dataset.accountTab === view));

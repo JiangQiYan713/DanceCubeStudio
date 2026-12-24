@@ -109,12 +109,15 @@ $('audioFile').onchange = async (e) => {
   e.target.value = '';
   if (!f || !mutationAllowed()) return;
   try {
-    if (f.size > 100 * 1024 * 1024) throw Error('音乐不能超过 100 MB');
-    const data = new Uint8Array(await f.arrayBuffer());
+    if (f.size > 100 * 1024 * 1024 && !DCConvert.isVideo(f)) throw Error('音乐不能超过 100 MB');
+    // 6.13.0: music that is not MP3, or a video, can be converted to MP3 first (DCConvert).
+    const music = await DCConvert.prepareMusic(f);
+    if (!music) return;
+    const data = music.data;
     await getAudio().decodeAudioData(data.slice().buffer);
     const next = new Map(assets),
-      name = replacementName(f.name, next);
-    next.set(activeSong().assetPrefix + name, { data, mime: f.type || mime(name) });
+      name = replacementName(music.name, next);
+    next.set(activeSong().assetPrefix + name, { data, mime: music.mime || mime(name) });
     await persistAssets(next);
     pause();
     cancelAnalysis();

@@ -219,6 +219,8 @@ window.DCBack = () => {
   if (html.dataset.device !== 'phone' || phonePage === 'library')
     return window.DCPages ? DCPages.back() : false;
   if (phonePage === 'editor' && phonePanel() === 'preview') setPhonePanel('both');
-  else showPhonePage('library');
+  // 6.13.0: the editor's own song list is not a step back any more: the library page is.
+  else if (phonePage === 'editor' && window.DCPages) return DCPages.back();
+  else showPhonePage('editor');
   return true;
 };

@@ -26,6 +26,10 @@ module.exports = function loadApp(window, root, extra = '') {
       window.localStorage.setItem('dc-studio-verified', version + (window.DCUpdate ? ':android' : ':web'));
     }
   } catch {}
+  // 6.13.0: the app starts on 主页 with no song loaded. Tests of the editor start in it, with its song
+  // read, unless they ask for the real start (DC_TEST_HOME).
+  if (!window.DC_TEST_HOME && !process.env.DC_TEST_HOME && window.DC_START_PAGE === undefined)
+    window.DC_START_PAGE = 'editor';
   for (const file of files) if (!app.includes(file)) window.eval(read(file));
   window.eval(app.map(read).join('\n') + extra);
   // 6.10.0: the editor opens in 浏览模式. Tests write notes, so they start in 编辑模式 unless they ask

@@ -15,7 +15,7 @@
 .page-layer[hidden] {
   display: none;
 }
-html[data-page]:not([data-page='editor']) .mobile-tabs {
+html[data-app-page]:not([data-app-page='editor']) .mobile-tabs {
   visibility: hidden;
 }
 
@@ -196,7 +196,10 @@ html[data-page]:not([data-page='editor']) .mobile-tabs {
   height: 16px;
 }
 
-/* ---- 本地歌曲库 ---- */
+/* ---- 本地歌曲库 (6.13.0): group tabs, square cards, a bottom sheet, ⚙ 管理 ---- */
+.library-page {
+  padding-bottom: 0;
+}
 .lib-search {
   display: flex;
   align-items: center;
@@ -221,75 +224,249 @@ html[data-page]:not([data-page='editor']) .mobile-tabs {
   color: var(--text);
   outline: none;
 }
-.library-page-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 18px;
-  flex: 1;
-  min-height: 0;
-  margin-top: 16px;
+.menu-wrap {
+  position: relative;
 }
-.lib-list {
-  overflow: auto;
-  min-height: 0;
-  padding-right: 4px;
-}
-.lib-group {
-  margin-bottom: 16px;
-}
-.lib-group h3,
-.lib-group-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 8px;
-  padding: 4px 0;
-  font-size: 15px;
-  color: var(--muted);
-  background: none;
-  border: 0;
-  font-weight: bold;
-}
-.lib-group-head .icon {
-  width: 16px;
-  height: 16px;
-}
-.lib-group-head small,
-.lib-group h3 small {
+.menu-wrap > button b {
   font-weight: normal;
+  color: var(--muted);
+  font-size: 12px;
 }
-.lib-group:not(.open) .lib-grid {
+.pop-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 5;
+  display: grid;
+  min-width: 230px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+}
+.pop-menu[hidden] {
   display: none;
 }
-.lib-grid {
+.pop-menu button {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 10px;
+  justify-items: start;
+  gap: 2px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+.pop-menu button:hover,
+.pop-menu button:focus-visible {
+  background: var(--panel2);
+}
+.pop-menu small {
+  color: var(--muted);
+  font-size: 12px;
+}
+#libManageBtn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.library-page > .page-head,
+.lib-tabs,
+.lib-manage-bar {
+  flex: none;
+}
+.lib-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin: 14px -4px 0;
+  padding: 2px 4px 8px;
+  scrollbar-width: thin;
+}
+.lib-tabs button {
+  flex: none;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  white-space: nowrap;
+}
+.lib-tabs button small {
+  color: var(--muted);
+}
+.lib-tabs button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.lib-tabs button.active small {
+  color: inherit;
+  opacity: 0.85;
+}
+.lib-manage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+}
+.lib-manage-bar[hidden] {
+  display: none;
+}
+.lib-manage-bar > span {
+  margin-right: auto;
+  font-weight: 600;
+}
+.lib-move {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lib-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  align-content: start;
+  gap: 12px;
+  margin-top: 10px;
+  padding-bottom: 24px;
+}
+html.lib-sheet-open .lib-grid {
+  padding-bottom: 320px;
 }
 .lib-card {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 8px 10px;
   border-radius: 14px;
   border: 1px solid var(--border);
   background: var(--panel);
   color: var(--text);
   text-align: left;
   font: inherit;
-  min-width: 0;
 }
 .lib-card.selected {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
 }
-.lib-card.current .lib-text b::after {
-  content: ' · 编辑中';
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: normal;
-}
 .lib-cover {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  margin-bottom: 4px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--panel2);
+  color: var(--muted);
+  font-weight: bold;
+  font-size: 20px;
+}
+.lib-cover img,
+.lib-sheet-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lib-card > b,
+.lib-card > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-card > small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.lib-tick {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: rgb(0 0 0 / 0.35);
+  color: #fff;
+  font-size: 14px;
+}
+.lib-card.selected .lib-tick {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.lib-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+.lib-levels i,
+.lib-charts b {
+  font-style: normal;
+  font-size: 12px;
+  min-width: 24px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  text-align: center;
+  background: var(--tier);
+  color: #fff;
+}
+.lib-empty {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  padding: 40px 0;
+  text-align: center;
+}
+.lib-sheet {
+  position: fixed;
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 3;
+  width: min(760px, calc(100vw - 20px));
+  max-height: 58vh;
+  overflow: auto;
+  transform: translateX(-50%);
+  padding: 14px 16px 16px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  box-shadow: 0 -10px 40px rgb(0 0 0 / 0.4);
+}
+.lib-sheet[hidden] {
+  display: none;
+}
+.lib-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lib-sheet-head h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.lib-sheet-head p {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+.lib-sheet-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.lib-sheet-cover {
   flex: none;
   display: grid;
   place-items: center;
@@ -301,119 +478,145 @@ html[data-page]:not([data-page='editor']) .mobile-tabs {
   color: var(--muted);
   font-weight: bold;
 }
-.lib-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.lib-sheet-close {
+  align-self: flex-start;
+  min-width: 36px;
+  min-height: 36px;
+  font-size: 20px;
 }
-.lib-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.lib-text b,
-.lib-text small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lib-text small {
+.lib-sheet-label {
+  margin: 12px 0 6px;
   color: var(--muted);
+  font-size: 13px;
 }
-.lib-levels {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 3px;
-}
-.lib-levels i,
-.lib-detail-charts b {
-  font-style: normal;
-  font-size: 12px;
-  min-width: 24px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  text-align: center;
-  background: var(--tier);
-  color: #fff;
-}
-.lib-empty {
-  color: var(--muted);
-  padding: 40px 0;
-  text-align: center;
-}
-.lib-detail {
-  overflow: auto;
-  min-height: 0;
-  padding: 16px;
-  border-radius: 18px;
-  border: 1px solid var(--border);
-  background: var(--panel);
-}
-.lib-detail-cover {
+.lib-charts {
   display: grid;
-  place-items: center;
-  aspect-ratio: 16 / 10;
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--panel2);
-  color: var(--muted);
-  font-size: 28px;
-  font-weight: bold;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px;
 }
-.lib-detail-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.lib-detail h3 {
-  margin: 12px 0 2px;
-  font-size: 19px;
-}
-.lib-detail-artist {
-  margin: 0;
-  color: var(--muted);
-}
-.lib-detail-charts {
-  list-style: none;
-  margin: 10px 0;
-  padding: 0;
-  display: grid;
-  gap: 6px;
-}
-.lib-detail-charts li {
+.lib-charts button {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 46px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel2);
+  color: var(--text);
+  text-align: left;
 }
-.lib-detail-charts span {
+.lib-charts button.active {
+  border-color: var(--tier);
+  box-shadow: 0 0 0 2px var(--tier);
+}
+.lib-charts span {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
-.lib-detail-charts small {
+.lib-charts small {
   color: var(--muted);
+  font-size: 12px;
 }
-.lib-detail-actions {
+.lib-sheet-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 10px;
+  margin-top: 12px;
 }
-.lib-detail-actions button {
+.lib-sheet-actions button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 42px;
-}
-.lib-detail-actions .icon {
-  width: 16px;
-  height: 16px;
-}
-.lib-detail-actions .primary {
-  grid-column: span 2;
+  gap: 8px;
   min-height: 48px;
   font-size: 16px;
+}
+.lib-sheet-actions button span {
+  font-size: 20px;
+}
+.lib-sheet-actions button:disabled {
+  opacity: 0.45;
+}
+#libSheetHint:empty {
+  display: none;
+}
+
+/* ---- 进度终端 (DCTask), 运行记录, 格式转换, 批量删除 ---- */
+.task-dialog {
+  width: min(620px, calc(100vw - 24px));
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+.task-dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+.task-dialog progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.task-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.task-history li {
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.task-history li.interrupted,
+.task-history li.error {
+  border-color: var(--danger);
+}
+.task-history small,
+.task-history span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.convert-tool h4 {
+  margin: 14px 0 6px;
+}
+.convert-core p {
+  margin: 0 0 6px;
+}
+.convert-list,
+.delete-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: 40vh;
+  overflow: auto;
+}
+.convert-list li {
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.convert-list small,
+.delete-list small {
+  color: var(--muted);
+}
+.convert-list span {
+  display: flex;
+  gap: 8px;
+}
+.delete-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 /* ---- start-up steps ---- */
@@ -562,27 +765,33 @@ html[data-device='phone'] .home-tile.primary-tile {
 html[data-device='phone'] .home-corner span:not(.net-state) {
   display: none;
 }
-html[data-device='phone'] .library-page-body {
-  grid-template-columns: 1fr;
-  padding-bottom: 46vh;
-}
-html[data-device='phone'] .lib-detail {
-  position: fixed;
-  left: 8px;
-  right: 8px;
-  bottom: max(8px, env(safe-area-inset-bottom));
-  max-height: 44vh;
-  z-index: 1;
-  box-shadow: 0 -8px 30px rgb(0 0 0 / 0.35);
-}
-html[data-device='phone'] .lib-detail-cover {
-  display: none;
-}
 html[data-device='phone'] .page-actions button:has(.icon) span {
   display: none;
 }
 html[data-device='phone'] .lib-grid {
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+html[data-device='phone'] .lib-card {
+  padding: 6px 6px 8px;
+}
+html[data-device='phone'] .lib-card > b {
+  font-size: 13px;
+}
+html[data-device='phone'] .lib-charts {
+  grid-template-columns: 1fr 1fr;
+}
+html[data-device='phone'] .lib-search {
+  order: 5;
+  flex-basis: 100%;
+  max-width: none;
+}
+html[data-device='phone'] .pop-menu {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  top: auto;
+  bottom: max(10px, env(safe-area-inset-bottom));
 }
 /* The topbar hides or shrinks .version on some devices; on the home page it always shows. */
 html .home-version #homeVersion {
@@ -621,4 +830,52 @@ html[data-device='phone'] #libraryPageBtn {
    and the full topbar would widen a phone's page under the start-up screen. */
 html:has(#boot:not([hidden])) .topbar > :not(.brand) {
   display: none;
+}
+
+/* ---- 官方账号 → Token 刷新 (6.13.0) ---- */
+.account-token {
+  margin-top: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  justify-self: start;
+}
+.token-dates {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 0 0 8px;
+}
+.token-dates dt {
+  color: var(--muted);
+}
+.token-dates dd {
+  margin: 0;
+}
+.token-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: 40vh;
+  overflow: auto;
+}
+.token-log li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.token-log li.ok {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+}
+.token-log li.bad {
+  border-color: var(--danger);
+}
+.token-log small,
+.token-log span {
+  color: var(--muted);
+  font-size: 12px;
 }

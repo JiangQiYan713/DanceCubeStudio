@@ -22,9 +22,8 @@ function libraryTree() {
   ];
 }
 function songRow(s) {
-  const selected = s.id === session.activeSongId,
-    cover = songCoverURL(s);
-  return `<button class="song-row ${selected ? 'selected' : ''}" role="option" aria-selected="${selected}" data-song-select="${esc(s.id)}"><span class="song-thumb">${cover ? `<img src="${cover}" alt="" loading="lazy" decoding="async">` : 'DC'}</span><span class="song-row-text"><b data-song-title="${esc(s.id)}">${esc(s.song.title)}</b><small>${s.charts.length} 个难度</small></span></button>`;
+  const selected = s.id === session.activeSongId;
+  return `<button class="song-row ${selected ? 'selected' : ''}" role="option" aria-selected="${selected}" data-song-select="${esc(s.id)}">${DCCovers.slot(s, 'song-thumb')}<span class="song-row-text"><b data-song-title="${esc(s.id)}">${esc(s.song.title)}</b><small>${s.charts.length} 个难度</small></span></button>`;
 }
 function songTreeView() {
   return libraryTree()
@@ -136,13 +135,14 @@ function libraryManager(ticked = new Set()) {
               ? songs
                   .map(
                     (s) =>
-                      `<label class="manager-song"><input type="checkbox" data-manager-song="${esc(s.id)}" ${ticked.has(s.id) ? 'checked' : ''}><span class="song-thumb">${songCoverURL(s) ? `<img src="${songCoverURL(s)}" alt="">` : 'DC'}</span><span><b>${esc(s.song.title)}</b><small>${esc([s.song.artist, s.charts.length + ' 个难度'].filter(Boolean).join(' · '))}</small></span></label>`,
+                      `<label class="manager-song"><input type="checkbox" data-manager-song="${esc(s.id)}" ${ticked.has(s.id) ? 'checked' : ''}>${DCCovers.slot(s, 'song-thumb')}<span><b>${esc(s.song.title)}</b><small>${esc([s.song.artist, s.charts.length + ' 个难度'].filter(Boolean).join(' · '))}</small></span></label>`,
                   )
                   .join('')
               : ''
           }</section>`,
       )
       .join('');
+    DCCovers.watch($('managerList'));
     $('managerAll').checked = !!shown.length && shown.every((s) => ticked.has(s.id));
     $('managerCount').textContent = ticked.size ? `已选 ${ticked.size} 首` : '全选';
     $('managerExport').disabled = !ticked.size;

@@ -68,7 +68,7 @@ function exportModal(chosen) {
   chosen = Array.isArray(chosen) && chosen.length ? chosen : null;
   openModal(
     header('导出谱面包') +
-      `<div class="modal-content"><p class="modal-copy">ZIP 是本网页的通用格式，保留假键与 MCZ 原有的谱面 / 音乐 / 背景结构。MCZ 供 Malody 使用；TXT 供舞立方机台使用。</p><form id="packageExportForm"><div class="two-fields"><label class="field">格式<select id="exportFormat"><option value="zip">① ZIP · 网页原生格式（默认）</option><option value="mcz">② MCZ · Malody 格式</option><option value="txt">③ TXT · 舞立方机台包</option></select></label><label class="field">导出范围<select id="exportScope">${chosen ? `<option value="chosen">已选的 ${chosen.length} 首歌曲</option>` : ''}<option value="song">当前歌曲 · 全部难度</option><option value="chart">当前难度</option><option value="library">歌曲库 · 全部歌曲</option></select></label></div><label class="check-line" id="txtMergeLabel"><input id="txtMerge" type="checkbox" checked> 合并同类项：同起同止的双押 / 多押显示黄键</label><p id="txtExportInfo" class="field-hint" hidden>TXT 按基准 BPM 折算实际时刻：经典保留 2 位小数，秀谱最多 8 位，滑条续段保持相邻。所有 TXT 一次打包并附带回读 JSON；JSON 不上传至机台。TXT 不含音频与背景，秀谱 SV 默认关闭。</p><div id="showSVOptions" class="notice" hidden><p>舞立方官方秀谱不支持变速。TXT 默认不导出秀谱 SV；需要保留完整 effect 请保存 ZIP。</p><label class="check-line"><input id="forceShowSV" type="checkbox"> 我已了解官方不支持秀谱变速，仍强制输出秀谱 -sv.txt</label></div><p id="multiPressHint" class="field-hint" hidden>提示：本次导出含 3 押或更多同时按键且等级不为 0 的谱面。玩家常用 0 级标识娱乐 / 整活 / 多押谱，请自行确认定级。</p><div id="mczShowWarning" class="notice" hidden><p>当前范围含秀谱。MCZ仅保留外框普通单点/长条及可表达的时间和SV，内框、滑条及旋转会被舍弃；原始数据备份不保证经Malody重存保留。</p><label><input id="acceptShowLoss" type="checkbox"> 我了解并接受经典六键投影损失</label></div><div id="mczFakeWarning" class="notice" hidden><p>当前范围包含假键（0 长度长条）。Malody 不支持这种写法，打开后再保存会覆盖假键配置。</p><label><input id="acceptFakeLoss" type="checkbox"> 我已了解，仍继续导出 MCZ</label></div><div class="modal-actions"><button type="submit" class="primary">准备一个下载包</button></div></form><div class="button-row"><button id="backupWorkspaceJSON">导出编辑状态 JSON（不含媒体）</button></div></div>`,
+      `<div class="modal-content">${inEditor() || chosen ? '' : '<p class="notice">要导出部分歌曲：在本地歌曲库点 ⚙ 管理，选好歌曲后点“导出…”。</p>'}<p class="modal-copy">ZIP 是本网页的通用格式，保留假键与 MCZ 原有的谱面 / 音乐 / 背景结构。MCZ 供 Malody 使用；TXT 供舞立方机台使用。</p><form id="packageExportForm"><div class="two-fields"><label class="field">格式<select id="exportFormat"><option value="zip">① ZIP · 网页原生格式（默认）</option><option value="mcz">② MCZ · Malody 格式</option><option value="txt">③ TXT · 舞立方机台包</option></select></label><label class="field">导出范围<select id="exportScope">${chosen ? `<option value="chosen">已选的 ${chosen.length} 首歌曲</option>` : ''}${inEditor() ? '<option value="song">当前歌曲 · 全部难度</option><option value="chart">当前难度</option>' : ''}<option value="library">歌曲库 · 全部歌曲</option></select></label></div><label class="check-line" id="txtMergeLabel"><input id="txtMerge" type="checkbox" checked> 合并同类项：同起同止的双押 / 多押显示黄键</label><p id="txtExportInfo" class="field-hint" hidden>TXT 按基准 BPM 折算实际时刻：经典保留 2 位小数，秀谱最多 8 位，滑条续段保持相邻。所有 TXT 一次打包并附带回读 JSON；JSON 不上传至机台。TXT 不含音频与背景，秀谱 SV 默认关闭。</p><div id="showSVOptions" class="notice" hidden><p>舞立方官方秀谱不支持变速。TXT 默认不导出秀谱 SV；需要保留完整 effect 请保存 ZIP。</p><label class="check-line"><input id="forceShowSV" type="checkbox"> 我已了解官方不支持秀谱变速，仍强制输出秀谱 -sv.txt</label></div><p id="multiPressHint" class="field-hint" hidden>提示：本次导出含 3 押或更多同时按键且等级不为 0 的谱面。玩家常用 0 级标识娱乐 / 整活 / 多押谱，请自行确认定级。</p><div id="mczShowWarning" class="notice" hidden><p>当前范围含秀谱。MCZ仅保留外框普通单点/长条及可表达的时间和SV，内框、滑条及旋转会被舍弃；原始数据备份不保证经Malody重存保留。</p><label><input id="acceptShowLoss" type="checkbox"> 我了解并接受经典六键投影损失</label></div><div id="mczFakeWarning" class="notice" hidden><p>当前范围包含假键（0 长度长条）。Malody 不支持这种写法，打开后再保存会覆盖假键配置。</p><label><input id="acceptFakeLoss" type="checkbox"> 我已了解，仍继续导出 MCZ</label></div><div class="modal-actions"><button type="submit" class="primary">准备一个下载包</button></div></form><div class="button-row"><button id="backupWorkspaceJSON">导出编辑状态 JSON（不含媒体）</button></div></div>`,
   );
   $('exportFormat').value = settings().exportFormat || 'zip';
   function selected() {
@@ -100,86 +100,107 @@ function exportModal(chosen) {
   update();
   $('packageExportForm').onsubmit = (e) => {
     e.preventDefault();
-    // 6.11.0: songs not in use keep only stubs of their media; their bytes are read first.
-    const songs = selected().map((item) => session.songs.find((s) => s.id === item.id) || item);
-    if (songs.some((item) => DCMedia.keysOf(item).some((k) => DCMedia.isStub(assets.get(k)))))
-      DCMedia.ensureSongs(songs).then(build, (err) => toast('导出失败：' + err.message));
-    else build();
+    build();
   };
-  function build() {
-    try {
-      const format = $('exportFormat').value,
-        list = selected(),
-        scope = $('exportScope').value;
-      if (
-        format === 'mcz' &&
-        list.some((s) =>
-          s.charts.some((c) => (c.mode === 'show' ? c.showStats.fake > 0 : c.notes.some(C.isFake))),
-        ) &&
-        !$('acceptFakeLoss').checked
-      ) {
-        toast('请先确认 Malody 会覆盖假键的提示');
-        return;
-      }
-      if (
-        format === 'mcz' &&
-        list.some((s) => s.charts.some((c) => c.mode === 'show')) &&
-        !$('acceptShowLoss').checked
-      ) {
-        toast('请先确认秀谱转换为经典MCZ时会丢失特殊元素');
-        return;
-      }
-      const files = [],
-        time = DCProject.timestamp(),
-        txtEntries = (item) => {
-          const classic = item.charts.filter((c) => c.mode !== 'show'),
-            shows = item.charts.filter((c) => c.mode === 'show'),
-            out = [];
-          if (classic.length)
-            out.push(...DCFormats.txtPack(item.song, classic, { merge: $('txtMerge').checked }).files);
-          if (shows.length)
-            out.push(
-              ...DCShow.txtPack(
-                DCShow.manifest(item.song, shows),
-                songAssets(item)
-                  .filter(([, value]) => !DCMedia.isStub(value))
-                  .map(([name, value]) => ({ name, data: value.data })),
-                { includeSV: $('forceShowSV').checked, merge: $('txtMerge').checked },
-              ),
-            );
-          return out;
-        };
-      if (format === 'txt') {
-        if (list.length === 1) files.push(...txtEntries(list[0]));
-        else
-          for (const item of list) {
-            const prefix = songFolder(item);
-            files.push(...txtEntries(item).map((f) => ({ ...f, name: prefix + f.name })));
-          }
-        download(C.zipStore(files), packName(list, scope) + '-' + time + '-txtpack.zip');
-      } else {
-        if (list.length === 1) files.push(...songEntries(list[0], list[0].charts, '', format));
-        else {
-          const manifest = { format: 'dc-library-1', songs: [] };
-          for (const item of list) {
-            const folder = songFolder(item);
-            files.push(...songEntries(item, item.charts, folder, format));
-            manifest.songs.push({ folder, song: item.song });
-          }
-          files.push({
-            name: 'dc-library.json',
-            data: new TextEncoder().encode(JSON.stringify(manifest, null, 2)),
-          });
-        }
-        download(C.zipStore(files), packName(list, scope) + '-' + time + '.' + format);
-      }
-      settings().exportFormat = format;
-      DCMedia.trim();
-      save();
-      toast('已准备下载包；请点击下载入口保存');
-    } catch (err) {
-      toast('导出失败：' + err.message);
+  /* 6.13.0: built in the task terminal, one song at a time: each song's files are read, written into the
+     package and let go again, so a whole library never sits in memory at once. */
+  async function build() {
+    const format = $('exportFormat').value,
+      list = selected(),
+      scope = $('exportScope').value,
+      merge = $('txtMerge').checked,
+      forceSV = $('forceShowSV').checked;
+    if (
+      format === 'mcz' &&
+      list.some((s) =>
+        s.charts.some((c) => (c.mode === 'show' ? c.showStats.fake > 0 : c.notes.some(C.isFake))),
+      ) &&
+      !$('acceptFakeLoss').checked
+    ) {
+      toast('请先确认 Malody 会覆盖假键的提示');
+      return;
     }
+    if (
+      format === 'mcz' &&
+      list.some((s) => s.charts.some((c) => c.mode === 'show')) &&
+      !$('acceptShowLoss').checked
+    ) {
+      toast('请先确认秀谱转换为经典MCZ时会丢失特殊元素');
+      return;
+    }
+    const txtEntries = (item) => {
+      const classic = item.charts.filter((c) => c.mode !== 'show'),
+        shows = item.charts.filter((c) => c.mode === 'show'),
+        out = [];
+      if (classic.length) out.push(...DCFormats.txtPack(item.song, classic, { merge }).files);
+      if (shows.length)
+        out.push(
+          ...DCShow.txtPack(
+            DCShow.manifest(item.song, shows),
+            songAssets(item)
+              .filter(([, value]) => !DCMedia.isStub(value))
+              .map(([name, value]) => ({ name, data: value.data })),
+            { includeSV: forceSV, merge },
+          ),
+        );
+      return out;
+    };
+    // The Android app hands a download over in one file of at most 512 MB (android.js).
+    const estimate = list.reduce(
+      (n, item) => n + DCMedia.keysOf(item).reduce((m, k) => m + (DCMedia.meta(assets.get(k))?.size || 0), 0),
+      0,
+    );
+    if (window.DC_ANDROID && estimate > 500 * 1048576) {
+      toast(
+        '约 ' +
+          Math.round(estimate / 1048576) +
+          ' MB，超过安卓单个文件 512 MB 的上限：请在歌曲库 ⚙ 管理里按分组分批导出',
+      );
+      return;
+    }
+    $('modal').close();
+    const multi = list.length > 1,
+      result = await DCTask.run(
+        '导出' +
+          (multi ? ' ' + list.length + ' 首歌曲' : '《' + list[0].song.title + '》') +
+          ' · ' +
+          format.toUpperCase(),
+        async (t) => {
+          const zip = C.zipWriter(),
+            manifest = { format: 'dc-library-1', songs: [] };
+          for (const [i, item] of list.entries()) {
+            t.check();
+            t.progress(i / list.length);
+            t.step(
+              (multi ? '(' + (i + 1) + '/' + list.length + ') ' : '') + (item.song.title || '未命名歌曲'),
+            );
+            await DCMedia.ensureSong(session.songs.find((s) => s.id === item.id) || item);
+            const folder = multi ? songFolder(item) : '',
+              files =
+                format === 'txt'
+                  ? txtEntries(item).map((f) => ({ ...f, name: folder + f.name }))
+                  : songEntries(item, item.charts, folder, format);
+            for (const f of files) zip.add(f.name, f.data);
+            if (multi && format !== 'txt') manifest.songs.push({ folder, song: item.song });
+            DCMedia.trim(inEditor() ? [session.activeSongId] : []);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+          }
+          if (multi && format !== 'txt')
+            zip.add('dc-library.json', new TextEncoder().encode(JSON.stringify(manifest, null, 2)));
+          t.check();
+          t.step('生成下载包 · ' + (zip.size / 1048576).toFixed(1) + ' MB');
+          return zip.finish();
+        },
+      );
+    if (!result.ok) return;
+    const time = DCProject.timestamp();
+    download(
+      result.value,
+      packName(list, scope) + '-' + time + (format === 'txt' ? '-txtpack.zip' : '.' + format),
+    );
+    settings().exportFormat = format;
+    save();
+    toast('已准备下载包；请点击下载入口保存');
   }
   $('backupWorkspaceJSON').onclick = () => {
     DCProject.sync(session);
@@ -208,7 +229,7 @@ function requestTXTparameters(files, title) {
     const onClose = () => {
       if (!done) {
         done = true;
-        reject(Error('已取消 TXT 导入'));
+        reject(new DOMException('已取消 TXT 导入', 'AbortError'));
       }
       $('modal').removeEventListener('close', onClose);
     };
@@ -319,7 +340,7 @@ async function bundleFromFiles(files, title) {
   }
   if (showBundle) return [showBundle];
   if (files.some((f) => /\.txt$/i.test(f.name))) {
-    const options = await requestTXTparameters(files, title);
+    const options = await DCTask.aside(requestTXTparameters(files, title));
     if (options.mode === 'show') {
       const charts = files
         .filter((f) => /\.txt$/i.test(f.name) && !/-sv\.txt$/i.test(f.name))
@@ -341,9 +362,30 @@ async function bundleFromFiles(files, title) {
   }
   throw Error('ZIP 内没有 MC 谱面或 TXT 谱面');
 }
-/* groupId: the group for songs that do not bring their own. */
+/**
+ * groupId: the group for songs that do not bring their own. 6.13.0: runs in the task terminal (DCTask),
+ * one step per file; a song made from one music file then opens in the editor for its beat grid.
+ */
 async function handleImports(fileList, groupId = '') {
   if (!mutationAllowed()) return;
+  const list = [...fileList];
+  if (!list.length) return;
+  const result = await DCTask.run(
+    '导入 ' + (list.length === 1 ? list[0].name : list.length + ' 个文件'),
+    (t) => importFiles(list, groupId, t),
+  );
+  if (!result.ok || !result.value) return;
+  const { count, wizard } = result.value;
+  if (wizard) {
+    if (!inEditor()) {
+      await DCPages.open(wizard.songId, wizard.chartId, 'edit');
+      if (!inEditor()) return count;
+    }
+    creationWizard(true);
+  }
+  return count;
+}
+async function importFiles(fileList, groupId, t) {
   pause();
   cancelAnalysis();
   const files = [...fileList],
@@ -364,17 +406,26 @@ async function handleImports(fileList, groupId = '') {
       return;
     }
   } else
-    for (const f of files) {
+    for (const [i, f] of files.entries()) {
+      t.check();
+      t.progress(i / files.length);
+      t.step('读取 ' + f.name + ' · ' + (f.size / 1048576).toFixed(1) + ' MB');
       try {
         if (f.size > 150 * 1024 * 1024) throw Error('文件超过 150 MB');
         if (/\.(zip|mcz)$/i.test(f.name)) {
           bundles.push(
             ...(await bundleFromFiles(await C.unzip(await f.arrayBuffer()), f.name.replace(/\.[^.]+$/, ''))),
           );
-        } else if (f.type.startsWith('audio/') || /\.(mp3|ogg|wav|flac|m4a)$/i.test(f.name)) {
-          const data = new Uint8Array(await f.arrayBuffer());
+        } else if (DCConvert.isMedia(f)) {
+          // 6.13.0: music that is not MP3, or a video, can be converted to MP3 first (DCConvert).
+          const music = await DCConvert.prepareMusic(f, t);
+          if (!music) {
+            errors.push(f.name + '：未添加');
+            continue;
+          }
+          const data = music.data;
           await getAudio().decodeAudioData(data.slice().buffer);
-          const name = f.name.replace(/[\\/]/g, '_'),
+          const name = music.name.replace(/[\\/]/g, '_'),
             ch = C.validateChart({
               id: C.uid(),
               name: 'Dance Cube Lv.12',
@@ -430,13 +481,17 @@ async function handleImports(fileList, groupId = '') {
           }
         }
       } catch (e) {
+        if (e?.name === 'AbortError') throw e;
         errors.push(f.name + '：' + e.message);
       }
     }
+  t.check();
   if (!bundles.length) {
-    if (errors.length) toast(errors.join('；'));
-    return;
+    if (errors.length) throw Error(errors.join('；'));
+    return null;
   }
+  t.commit();
+  t.step('写入歌曲库 · ' + bundles.length + ' 首');
   beforeChange();
   DCProject.sync(session);
   for (const bundle of bundles) {
@@ -469,15 +524,22 @@ async function handleImports(fileList, groupId = '') {
   rebuildCaches();
   syncUI();
   await persistAssets();
-  await loadChartAssets();
+  // 6.13.0: only the editor holds a song's music; from the library page the files are only stored.
+  if (inEditor()) await loadChartAssets();
+  else DCMedia.trim([]);
   changed();
   flushSave();
+  window.DCPages?.refresh();
   toast(
     `已添加 ${bundles.length} 首歌曲，原歌曲保留` +
       (errors.length ? '；部分文件未导入：' + errors.join('；') : ''),
   );
-  if (bundles.length === 1 && bundles[0].newAudio) creationWizard(true);
-  return bundles.length;
+  for (const e of errors) t.log('未导入：' + e, 'warn');
+  return {
+    count: bundles.length,
+    wizard:
+      bundles.length === 1 && bundles[0].newAudio ? { songId: added.id, chartId: added.charts[0].id } : null,
+  };
 }
 $('addSongsBtn').onclick = () => {
   if (mutationAllowed()) $('chartFile').click();
@@ -486,8 +548,17 @@ $('importBtn').onclick = () => {
   if (mutationAllowed()) $('chartFile').click();
 };
 $('exportBtn').onclick = () => exportModal();
+/** 6.13.0: the file chooser of 新建 → 从文件添加; songs go into groupId (the library page's tab). */
+let importGroup = '';
+function pickFiles(groupId = '') {
+  if (!mutationAllowed()) return;
+  importGroup = groupId;
+  $('chartFile').click();
+}
 $('chartFile').onchange = (e) => {
-  const files = [...e.target.files];
+  const files = [...e.target.files],
+    group = importGroup;
+  importGroup = '';
   e.target.value = '';
-  handleImports(files).catch((err) => toast('导入失败：' + err.message));
+  handleImports(files, group).catch((err) => toast('导入失败：' + err.message));
 };

@@ -27,12 +27,12 @@ node tools/serve.cjs --fakeuser # 假账号调试模式，见 dev/fakeuser/READM
 | 路径 | 内容 |
 | --- | --- |
 | `dist/` | 完整网站，也是客户端更新时下载的内容 |
-| `dist/js/` | 站点模块，按目录分组：core、chart、preview、settings、show、account、rec、play |
-| `dist/app/`、`dist/css/` | 工作台脚本（按功能拆分）与样式（桌面 / 平板 / 手机分开） |
+| `dist/js/` | 站点模块，按目录分组：core、chart、preview、settings、show、account、rec、play、convert |
+| `dist/app/`、`dist/css/` | 页面与编辑器脚本（按功能拆分）与样式（桌面 / 平板 / 手机分开） |
 | `dist/assets/` | 默认谱面、皮肤、表情、光标等静态资源 |
 | `android/`、`installer/` | 安卓应用与 Windows 安装器源码 |
 | `dev/fakeuser/` | **仅供开发**：编造的账号数据，用于调试账号页。不在 `dist/` 内，不会下发到客户端 |
-| `tests/`、`tools/` | 自动测试；版本同步与本地服务器 |
+| `tests/`、`tools/` | 自动测试；版本同步、文件清单（`tools/manifest.cjs`）、安卓发布与本地服务器 |
 | `docs/` | 设计说明与测试说明，`docs/history/` 为旧版本记录 |
 
 ## 文档
@@ -46,10 +46,11 @@ node tools/serve.cjs --fakeuser # 假账号调试模式，见 dev/fakeuser/READM
 npm install                     # 只有测试和格式化需要
 npm test                        # 全部测试；npm test -- play 只跑名称含 play 的
 npm run format                  # 统一代码格式
-node tools/version.cjs 6.3.0    # 改版本号，并同步到网页、脚本缓存标记与 package.json
+node tools/version.cjs 6.13.0   # 改版本号，并同步到网页、脚本缓存标记与 package.json
+node tools/manifest.cjs         # 改动 dist/ 后（格式化之后）重写 dist/files.json
 ```
 
-客户端比较根目录 `VERSION`，只有数字变大才提示更新，所以每次发布都要改版本号。推送到 `main` 即对客户端生效。
+客户端比较根目录 `VERSION`，只有数字变大才提示更新，所以每次发布都要改版本号。推送到 `main` 即对客户端生效；安卓客户端有变更时另发 APK，见 [android/README.md](android/README.md)。
 
 ## 作者
 

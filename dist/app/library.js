@@ -7,43 +7,9 @@ function updateSongTitles() {
     if (s) el.textContent = s.song.title;
   });
 }
-/* One small cover per song. The object URL is kept until the picture itself changes. Songs not in use
-   read only their picture, without keeping it in memory (6.11.0). */
-const songCovers = new Map();
-let coverRedraw = 0;
+/* Song covers are small thumbnails since 6.13.0 (DCCovers, covers.js): a list never reads full pictures. */
 function songCoverURL(item) {
-  const ch = item.charts.find((c) => c.id === item.activeChartId) || item.charts[0],
-    file = ch?.backgroundName
-      ? DCLocalLibrary.resolve(item, ch, ch.backgroundName, session.songs, assets)[0]
-      : null,
-    meta = file && DCMedia.meta(file.value),
-    id = file ? file.key + ':' + meta.size + ':' + meta.crc : '',
-    known = songCovers.get(item.id);
-  if (known && known.id === id) return known.url || '';
-  if (known?.url) URL.revokeObjectURL(known.url);
-  songCovers.delete(item.id);
-  if (!file) return '';
-  if (!DCMedia.isStub(file.value)) {
-    const url = URL.createObjectURL(new Blob([file.value.data], { type: file.value.mime || 'image/jpeg' }));
-    songCovers.set(item.id, { id, url });
-    return url;
-  }
-  songCovers.set(item.id, { id, url: '' });
-  DCMedia.read(file.key)
-    .then((r) => {
-      if (!r || songCovers.get(item.id)?.id !== id) return;
-      songCovers.set(item.id, {
-        id,
-        url: URL.createObjectURL(new Blob([r.data], { type: r.mime || 'image/jpeg' })),
-      });
-      clearTimeout(coverRedraw);
-      coverRedraw = setTimeout(() => {
-        librarySignature = '';
-        renderLibrary();
-      }, 60);
-    })
-    .catch(() => {});
-  return '';
+  return DCCovers.url(item);
 }
 /* Left: songs. Right: difficulties of the current song. The forms next to them are filled by syncUI. */
 function renderLibrary() {
@@ -77,6 +43,7 @@ function renderLibrary() {
     fakes = (c) => (c.mode === 'show' ? c.showStats.fake : c.notes.filter(C.isFake).length);
   $('songTotal').textContent = session.songs.length;
   $('songLibrary').innerHTML = songTreeView();
+  DCCovers.watch($('songLibrary'));
   $('librarySortBtn').textContent = { name: '曲名', artist: '艺术家' }[session.library.sort] || '先后';
   $('chartList').innerHTML = session.charts
     .map(
@@ -141,7 +108,7 @@ function mergeSongsModal() {
     }
   };
 }
-async function switchSong(id) {
+async function switchSong(id, { load = true } = {}) {
   DCShowEdit.cancel();
   drag = null;
   if (id === session.activeSongId) return;
@@ -162,8 +129,51 @@ async function switchSong(id) {
   librarySignature = '';
   rebuildCaches();
   syncUI();
-  await loadChartAssets();
+  if (load) await loadChartAssets();
   save();
+}
+/** 6.13.0: the editor is the page in use (other pages never load a song's music or pictures). */
+const inEditor = () => !window.DCPages || DCPages.current === 'editor';
+/**
+ * 6.13.0: opens one song at one difficulty, before the library page shows 编辑 or 试玩. Reads the song's
+ * files and decodes its music; t is the DCTask that shows the steps (its 停止 ends the wait).
+ */
+async function openChart(songId, chartId, t) {
+  if (!mutationAllowed()) throw Error('请先完成或取消当前任务');
+  if (songId !== session.activeSongId) {
+    t?.step('切换歌曲');
+    await switchSong(songId, { load: false });
+    if (session.activeSongId !== songId) throw Error('歌曲未能切换');
+  }
+  if (session.activeChartId !== chartId) {
+    session.activeChartId = chartId;
+    selection.clear();
+    rebuildCaches();
+  }
+  const item = activeSong(),
+    bytes = DCMedia.keysOf(item).reduce((n, k) => n + (DCMedia.meta(assets.get(k))?.size || 0), 0);
+  t?.step('读取音乐与图片 · ' + (bytes / 1048576).toFixed(1) + ' MB');
+  await DCMedia.ensureSong(item);
+  t?.check();
+  t?.step('解码音乐');
+  await loadChartAssets();
+  t?.check();
+  syncUI();
+  save();
+  if (!audioBuffer && chart().audioName) toast('对应音乐未在缓存中找到，请重新导入音乐');
+}
+/** 6.13.0: leaving the editor lets go of the song's decoded music, pictures and file bytes. */
+function releaseSong() {
+  pause();
+  cancelAnalysis();
+  audioBuffer = null;
+  loadedAudioName = '';
+  analysis = null;
+  frequencyAudioKey = '';
+  backgroundImage?.close?.();
+  backgroundImage = null;
+  shownBackground = null;
+  DCMedia.trim([]);
 }
 /* The background and cover shown now, by file, so a new song never shows the previous picture. */
 let shownBackground = null;
@@ -348,44 +358,7 @@ function deleteLocalModal(songId, chartId = null) {
     try {
       await writeChain.catch(() => {});
       const plan = DCLocalLibrary.plan(session, assets, { songId, chartId });
-      plan.project.savedAt = Math.max(Date.now(), (session.savedAt || 0) + 1);
-      plan.project.clipboard = [];
-      plan.project.view.selection = [];
-      session = keepUnchanged(plan.project, [songId]);
-      assets = plan.assets;
-      // The library is saved first; the files and analyses nobody uses any more go afterwards.
-      deletionBusy = false;
-      flushSave();
-      await writeChain.catch(() => {});
-      await DCMedia.drop(plan.removedKeys);
-      await DCAnalysisCache.forget(plan.analysisPrefixes, true);
-      if (plan.whole) await DCStore.write({ del: ['backup:' + songId] }).catch(() => {});
-      history = [];
-      future = [];
-      selection.clear();
-      clipboard = [];
-      pendingTiming = null;
-      timingOrigin = null;
-      librarySignature = '';
-      gridSignature = '';
-      if (plan.activeChanged) {
-        position = +session.view.position || 0;
-        audioBuffer = null;
-        loadedAudioName = '';
-        analysis = null;
-        frequencyAudioKey = '';
-        backgroundImage?.close?.();
-        backgroundImage = null;
-        if (coverObjectURL) {
-          URL.revokeObjectURL(coverObjectURL);
-          coverObjectURL = null;
-        }
-      }
-      writeLocal();
-      rebuildCaches();
-      syncUI();
-      if (plan.activeChanged) await loadChartAssets();
-      else if (audioBuffer && !analysis && autoAnalysis()) runAnalysis(false).catch(() => {});
+      await applyDeletion(plan, [songId]);
       $('modal').close();
       toast(
         (plan.whole ? '歌曲及本机缓存已删除' : '难度已删除，其他难度保留') +
@@ -403,6 +376,119 @@ function deleteLocalModal(songId, chartId = null) {
 $('modal').addEventListener('cancel', (e) => {
   if (deletionBusy) e.preventDefault();
 });
+/** Commits a deletion plan (DCLocalLibrary.plan): the library first, then the files nobody uses. */
+async function applyDeletion(plan, songIds) {
+  plan.project.savedAt = Math.max(Date.now(), (session.savedAt || 0) + 1);
+  plan.project.clipboard = [];
+  plan.project.view.selection = [];
+  session = keepUnchanged(plan.project, songIds);
+  assets = plan.assets;
+  // The library is saved first; the files and analyses nobody uses any more go afterwards.
+  deletionBusy = false;
+  flushSave();
+  await writeChain.catch(() => {});
+  await DCMedia.drop(plan.removedKeys);
+  await DCAnalysisCache.forget(plan.analysisPrefixes, true);
+  if (plan.whole) await DCStore.write({ del: songIds.map((id) => 'backup:' + id) }).catch(() => {});
+  history = [];
+  future = [];
+  selection.clear();
+  clipboard = [];
+  pendingTiming = null;
+  timingOrigin = null;
+  librarySignature = '';
+  gridSignature = '';
+  if (plan.activeChanged) {
+    position = +session.view.position || 0;
+    audioBuffer = null;
+    loadedAudioName = '';
+    analysis = null;
+    frequencyAudioKey = '';
+    backgroundImage?.close?.();
+    backgroundImage = null;
+    if (coverObjectURL) {
+      URL.revokeObjectURL(coverObjectURL);
+      coverObjectURL = null;
+    }
+  }
+  writeLocal();
+  rebuildCaches();
+  syncUI();
+  if (plan.activeChanged && inEditor()) await loadChartAssets();
+  else if (audioBuffer && !analysis && autoAnalysis()) runAnalysis(false).catch(() => {});
+}
+/** 6.13.0 管理 → 删除: several whole songs at once, in the task terminal. */
+function deleteSongsModal(songs, done) {
+  if (!mutationAllowed() || !songs.length) return;
+  const bytes = songs.reduce(
+    (n, item) => n + DCMedia.keysOf(item).reduce((m, k) => m + (DCMedia.meta(assets.get(k))?.size || 0), 0),
+    0,
+  );
+  openModal(
+    header('删除 ' + songs.length + ' 首歌曲') +
+      `<div class="modal-content"><p class="modal-copy">将删除下列歌曲的全部难度、音乐、图片与备份副本，约 ${(bytes / 1048576).toFixed(1)} MB。此操作不能撤销，不影响官方商店、背包与账号。</p><ul class="delete-list">${songs
+        .slice(0, 40)
+        .map((s) => `<li>${esc(s.song.title || '未命名歌曲')}<small>${s.charts.length} 个难度</small></li>`)
+        .join(
+          '',
+        )}${songs.length > 40 ? `<li>…另外 ${songs.length - 40} 首</li>` : ''}</ul><button type="button" id="deleteManyBackup">先导出这些歌曲作备份…</button><label class="check-line"><input id="deleteManySaved" type="checkbox"> 我已保存需要的内容，了解删除后不能撤销。</label><div class="modal-actions"><button data-close>取消</button><button id="deleteManyConfirm" class="danger-text" disabled>删除 ${songs.length} 首</button></div></div>`,
+  );
+  $('deleteManySaved').onchange = () => ($('deleteManyConfirm').disabled = !$('deleteManySaved').checked);
+  $('deleteManyBackup').onclick = () => exportModal(songs);
+  $('deleteManyConfirm').onclick = async () => {
+    if (!$('deleteManySaved').checked || !mutationAllowed()) return;
+    $('modal').close();
+    const ids = songs.map((s) => s.id).filter((id) => session.songs.some((s) => s.id === id));
+    const result = await DCTask.run('删除 ' + ids.length + ' 首歌曲', async (t) => {
+      deletionBusy = true;
+      libraryRevision++;
+      pause();
+      cancelAnalysis();
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      try {
+        await writeChain.catch(() => {});
+        t.step('整理要删除的文件');
+        let plan = null;
+        for (const [i, id] of ids.entries()) {
+          t.check();
+          t.progress(i / ids.length);
+          const next = DCLocalLibrary.plan(plan ? plan.project : session, plan ? plan.assets : assets, {
+            songId: id,
+          });
+          plan = plan
+            ? {
+                ...next,
+                activeChanged: plan.activeChanged || next.activeChanged,
+                removedKeys: [...plan.removedKeys, ...next.removedKeys],
+                analysisPrefixes: [...plan.analysisPrefixes, ...next.analysisPrefixes],
+                mediaBytes: plan.mediaBytes + next.mediaBytes,
+              }
+            : next;
+        }
+        t.commit();
+        t.step('写入歌曲库并移除 ' + plan.removedKeys.length + ' 个文件');
+        await applyDeletion(plan, ids);
+        return plan;
+      } finally {
+        deletionBusy = false;
+        flushSave();
+      }
+    });
+    if (result.ok) {
+      toast(
+        '已删除 ' +
+          ids.length +
+          ' 首歌曲' +
+          (result.value.mediaBytes
+            ? ' · 移除媒体约 ' + (result.value.mediaBytes / 1048576).toFixed(1) + ' MB'
+            : ''),
+      );
+      done?.();
+      window.DCPages?.refresh();
+    }
+  };
+}
 function newSongModal() {
   if (!mutationAllowed()) return;
   openModal(

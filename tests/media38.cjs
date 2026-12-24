@@ -104,12 +104,19 @@ async function until(test) {
 (async () => {
   try {
     await w.DCWebSettings.init(hooks);
+    // 6.13.0: no default wallpaper; a page address the user gives is shown in a sandbox.
+    assert(!d.querySelector('#webBackground iframe'), 'no wallpaper by default');
+    assert.equal(p.background.enabled, false);
+    p.background.enabled = true;
+    p.background.url = 'https://wall.invalid/page/';
+    p.background.type = 'page';
+    w.DCWebSettings.apply();
     assert.equal(d.getElementById('webBackground').style.opacity, '0.3');
     assert.equal(
       d.querySelector('#webBackground iframe').getAttribute('sandbox'),
       'allow-scripts allow-same-origin',
     );
-    assert(d.querySelector('#webBackground iframe').src.startsWith('http'));
+    assert(d.querySelector('#webBackground iframe').src.startsWith('https://wall.invalid/'));
     const cv = createCanvas(16, 8),
       c = cv.getContext('2d');
     c.fillStyle = '#55aaff';

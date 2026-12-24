@@ -12,13 +12,36 @@ const DCStorageReport = (() => {
     const parts = key.split(':');
     return parts.length >= 3 ? Number(parts[parts.length - 2]) : NaN;
   };
-  async function measure() {
+  /** Total length of the JSON of the given records, read 25 at a time so they never sit in memory together. */
+  async function jsonBytes(keys, t) {
+    let total = 0;
+    for (let i = 0; i < keys.length; i += 25) {
+      t?.check();
+      for (const v of await DCStore.getMany(keys.slice(i, i + 25))) total += JSON.stringify(v || '').length;
+    }
+    return total;
+  }
+  async function blobBytes(keys) {
+    let total = 0;
+    for (let i = 0; i < keys.length; i += 25)
+      for (const v of await DCStore.getMany(keys.slice(i, i + 25)))
+        total += v?.blob?.size || v?.data?.byteLength || v?.data?.length || 0;
+    return total;
+  }
+  /** t: the DCTask showing the progress (6.13.0), or nothing. */
+  async function measure(t) {
     DCProject.sync(session);
+    t?.step('读取媒体与分析目录');
     const sizes = DCMedia.sizes(),
       analyses = await DCAnalysisCache.entries(),
       songs = [];
     let n = 0;
-    for (const item of session.songs) {
+    t?.step('统计 ' + session.songs.length + ' 首歌曲的谱面');
+    for (const [index, item] of session.songs.entries()) {
+      if (index % 20 === 0) {
+        t?.check();
+        t?.progress((index / session.songs.length) * 0.8);
+      }
       const keys = DCMedia.keysOf(item),
         crcs = new Set(keys.map((k) => sizes.get(k)?.crc)),
         media = keys.reduce((s, k) => s + (sizes.get(k)?.size || 0), 0);
@@ -40,11 +63,14 @@ const DCStorageReport = (() => {
         total: media + chartBytes + analysis,
       });
     }
+    t?.step('统计副本、缩略图与残留文件');
     const keys = await DCStore.keys(),
       backupKeys = keys.filter((k) => k.startsWith('backup:')),
-      backups = (await DCStore.getMany(backupKeys)).reduce((s, v) => s + JSON.stringify(v || '').length, 0),
+      backups = await jsonBytes(backupKeys, t),
+      thumbKeys = keys.filter((k) => k.startsWith(DCCovers.PREFIX)),
+      thumbs = await blobBytes(thumbKeys),
       packageKeys = keys.filter((k) => k.startsWith('package:')),
-      packages = (await DCStore.getMany(packageKeys)).reduce((s, v) => s + (v?.blob?.size || 0), 0),
+      packages = await blobBytes(packageKeys),
       orphanKeys = keys.filter((k) => k.startsWith('asset:') && !assets.has(k.slice(6))),
       quarantineKeys = keys.filter((k) => k.startsWith('quarantine:')),
       legacyKeys = keys.filter((k) => k === 'session' || k === 'assets');
@@ -70,6 +96,8 @@ const DCStorageReport = (() => {
         analysisCount: analyses.length,
         backups,
         backupCount: backupKeys.length,
+        thumbs,
+        thumbCount: thumbKeys.length,
         leftovers: packages,
         leftoverKeys: [...packageKeys, ...legacyKeys, ...orphanKeys],
         quarantine: quarantineKeys.length,
@@ -95,18 +123,21 @@ const DCStorageReport = (() => {
   function row(s) {
     return `<tr><th scope="row">${esc(s.title)}</th><td>${s.charts}</td><td>${mb(s.media)}</td><td>${mb(s.chartBytes)}</td><td>${s.analysis ? mb(s.analysis) : '—'}</td><td><b>${mb(s.total)}</b></td><td>${s.analysis ? `<button type="button" data-drop-analysis="${esc(s.id)}">清除分析</button>` : ''}</td></tr>`;
   }
+  /* 6.13.0: the counting runs in the task terminal (it reads every chart and backup copy). */
   async function open() {
+    const result = await DCTask.run('统计存储明细', (t) => measure(t));
+    if (!result.ok) return;
     openModal(
       header('存储明细') +
         '<div class="modal-content storage-report" id="storageReport"><p class="field-hint" role="status">正在统计…</p></div>',
       true,
     );
-    await render();
+    await render(false, result.value);
   }
-  async function render(all = false) {
+  async function render(all = false, measured = null) {
     const box = $('storageReport');
     if (!box) return;
-    const r = await measure(),
+    const r = measured || (await measure()),
       t = r.totals,
       groups = grouped(r.songs),
       many = r.songs.length > 60,
@@ -127,6 +158,7 @@ ${
 <div><span>谱面</span><b>${mb(t.charts)}</b><small>${session.songs.length} 首歌曲 · ${session.songs.reduce((s, x) => s + x.charts.length, 0)} 个难度</small></div>
 <div><span>分析缓存</span><b>${mb(t.analysis)}</b><small>${t.analysisCount} 份 · 上限 ${mb(r.limit)}</small></div>
 <div><span>副本</span><b>${t.backupCount ? mb(t.backups) : '无'}</b><small>使用中的歌曲各一份，保存完成且 5 分钟无操作后删除</small></div>
+<div><span>曲绘缩略图</span><b>${t.thumbCount ? mb(t.thumbs) + ' · ' + t.thumbCount + ' 张' : '无'}</b><small>歌曲列表用的小图，删除歌曲或更换图片时一起移除</small></div>
 <div><span>旧版残留</span><b>${t.leftoverKeys.length ? mb(t.leftovers) + ' · ' + t.leftoverKeys.length + ' 项' : '无'}</b><small>旧版 ZIP 副本、整库存档和无人使用的文件</small></div>
 </div>
 <div class="storage-actions">${r.device ? '<button type="button" id="clearAppCache">清除缓存</button>' : ''}<label class="field">分析缓存上限<select id="analysisLimit">${limits.map((v) => `<option value="${v}" ${v === current ? 'selected' : ''}>${v >= 1000 ? v / 1000 + ' GB' : v + ' MB'}</option>`).join('')}</select></label><button type="button" id="clearAnalysis">清空全部分析缓存</button><button type="button" id="cleanLeftovers" ${t.leftoverKeys.length ? '' : 'disabled'}>清理旧版残留</button></div>

@@ -203,11 +203,8 @@ async function until(test, message) {
     assert.equal(w.DC.state.settings.lineStyles.sub4.cap, 'round');
     assert.equal(w.DC.state.settings.lineStyles.sub4.width, 2.3);
     assert.equal(w.DC.state.settings.previewOffsets.outer, 7.5);
-    assert(
-      doc.getElementById('webBackground').querySelector('iframe').sandbox === undefined ||
-        doc.getElementById('webBackground').querySelector('iframe').getAttribute('sandbox') ===
-          'allow-scripts',
-    );
+    // 6.13.0: no default wallpaper (the old address no longer answers).
+    assert(!doc.getElementById('webBackground').querySelector('iframe'));
     $('settingsBtn').click();
     $('exportWebSettings').click();
     await until(() => downloads.length > 0, 'website JSON export');
@@ -351,7 +348,8 @@ async function until(test, message) {
     $('exportFormat').value = 'zip';
     $('exportFormat').dispatchEvent(new w.Event('change'));
     $('packageExportForm').dispatchEvent(new w.Event('submit', { cancelable: true, bubbles: true }));
-    assert(downloads.length > before);
+    // 6.13.0: the package is built in the task terminal, then offered.
+    await until(() => downloads.length > before, 'export task');
     const out = await w.DCCore.unzip(await downloads.at(-1).arrayBuffer()),
       index = JSON.parse(new TextDecoder().decode(out.find((f) => f.name === 'dc-show.json').data));
     assert.equal(index.format, 'dc-show-package-2');

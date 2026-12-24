@@ -1,5 +1,5 @@
-/* 6.12.0 pages. The app opens on 主页 (home): only entries. 本地歌曲库 lists the songs; 制谱 (the editor,
-   the old workspace) and 试玩 are opened from it for one song. 工具 and 关于 gather what the 更多 menu had.
+/* 6.12.0 pages. The app opens on 主页 (home): only entries. 本地歌曲库 lists the songs; 编辑 (the editor,
+   the old workspace) and 试玩 are opened from it for one song and one difficulty. 工具 and 关于 gather what the 更多 menu had.
    Pages are layers over the editor: the editor keeps its state while another page is shown, and returning
    from the background keeps the page. The Android back key goes one page up (editor → library → home). */
 'use strict';
@@ -15,9 +15,14 @@ const DCPages = (() => {
     if (current === 'editor' && page !== 'editor') {
       pause();
       flushSave(false);
+      // 6.13.0: the other pages hold no song: its music and pictures are let go until it opens again.
+      releaseSong();
+    }
+    if (page !== 'library') {
+      for (const m of $$('.pop-menu')) m.hidden = true;
     }
     current = page;
-    document.documentElement.dataset.page = page;
+    document.documentElement.dataset.appPage = page;
     for (const [name, id] of Object.entries(LAYERS)) $(id).hidden = name !== page;
     if (page === 'home') renderHome();
     if (page === 'library') renderLibraryPage();
@@ -53,7 +58,15 @@ const DCPages = (() => {
   addEventListener('online', renderNet);
   addEventListener('offline', renderNet);
 
-  /* ---- 本地歌曲库 ---- */
+  /* ---- 本地歌曲库 (6.13.0) ----
+     No song is opened on this page: it shows the outline of the library and thumbnails of the covers that
+     are on screen. Group tabs choose what is listed; a song opens in a bottom sheet, where a difficulty is
+     picked before 编辑 or 试玩 loads it (DCTask, with 停止). ⚙ 管理 ticks songs for export, moving or
+     deleting several at once. */
+  let tab = 'all',
+    managing = false,
+    pickedChart = null;
+  const ticked = new Set();
   const matches = (item) => {
     if (!query) return true;
     const q = query.toLowerCase();
@@ -61,84 +74,188 @@ const DCPages = (() => {
       (item.song.title || '').toLowerCase().includes(q) || (item.song.artist || '').toLowerCase().includes(q)
     );
   };
+  function listed() {
+    const songs = libraryTree().flatMap((t) => t.songs);
+    return songs.filter(
+      (s) => (tab === 'all' || (tab === 'none' ? !s.groupId : s.groupId === tab)) && matches(s),
+    );
+  }
+  const tierColor = (c) => C.LEVELS[c.tier]?.color || 'var(--accent)';
   function card(item) {
-    const cover = songCoverURL(item),
-      chosen = item.id === picked,
-      levels = item.charts
-        .map(
-          (c) =>
-            `<i style="--tier:${C.LEVELS[c.tier]?.color || 'var(--accent)'}">${esc(String(c.level))}</i>`,
-        )
-        .join('');
-    return `<button type="button" class="lib-card ${chosen ? 'selected' : ''} ${item.id === session.activeSongId ? 'current' : ''}" data-lib-song="${esc(item.id)}" aria-pressed="${chosen}"><span class="lib-cover">${cover ? `<img src="${cover}" alt="" loading="lazy" decoding="async">` : 'DC'}</span><span class="lib-text"><b>${esc(item.song.title || '未命名歌曲')}</b><small>${esc(item.song.artist || '未填写艺术家')}</small><span class="lib-levels">${levels}</span></span></button>`;
+    const chosen = managing ? ticked.has(item.id) : item.id === picked;
+    return `<button type="button" class="lib-card ${chosen ? 'selected' : ''}" data-lib-song="${esc(item.id)}" aria-pressed="${chosen}">${managing ? `<span class="lib-tick" aria-hidden="true">${chosen ? '✓' : ''}</span>` : ''}${DCCovers.slot(item, 'lib-cover')}<b>${esc(item.song.title || '未命名歌曲')}</b><small>${esc(item.song.artist || '未填写艺术家')}</small><span class="lib-levels">${item.charts
+      .map((c) => `<i style="--tier:${tierColor(c)}">${esc(String(c.level))}</i>`)
+      .join('')}</span></button>`;
+  }
+  function renderTabs() {
+    const groups = libraryGroups(),
+      none = session.songs.filter((s) => !s.groupId).length;
+    if (tab !== 'all' && tab !== 'none' && !groups.some((g) => g.id === tab)) tab = 'all';
+    const tabs = [
+      ['all', '全部', session.songs.length],
+      ...groups.map((g) => [g.id, g.name, session.songs.filter((s) => s.groupId === g.id).length]),
+      ...(groups.length && none ? [['none', '未分组', none]] : []),
+    ];
+    $('libGroupTabs').innerHTML = tabs
+      .map(
+        ([id, name, n]) =>
+          `<button type="button" role="tab" data-lib-tab="${esc(id)}" aria-selected="${id === tab}" class="${id === tab ? 'active' : ''}">${esc(name)} <small>${n}</small></button>`,
+      )
+      .join('');
+    $$('[data-lib-tab]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          tab = b.dataset.libTab;
+          renderLibraryPage();
+        }),
+    );
   }
   function renderLibraryPage() {
     if (!session) return;
-    if (!session.songs.some((s) => s.id === picked)) picked = session.activeSongId;
     $('libPageCount').textContent = session.songs.length + ' 首';
-    const tree = libraryTree()
-      .map(({ group, songs }) => ({ group, songs: songs.filter(matches) }))
-      .filter(({ group, songs }) => songs.length || (group && !query));
+    $('libSortName').textContent = LIBRARY_SORTS.find(([id]) => id === session.library.sort)?.[1] || '';
+    renderTabs();
+    const songs = listed();
     $('libPageList').innerHTML =
-      tree
-        .map(({ group, songs }) =>
-          !group
-            ? `<section class="lib-group open"><h3>未分组 <small>${songs.length}</small></h3><div class="lib-grid">${songs.map(card).join('')}</div></section>`
-            : `<section class="lib-group ${group.open || query ? 'open' : ''}"><button type="button" class="lib-group-head" data-lib-group="${esc(group.id)}" aria-expanded="${!!(group.open || query)}"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg><b>${esc(group.name)}</b><small>${songs.length}</small></button><div class="lib-grid">${songs.map(card).join('') || '<p class="field-hint">空分组</p>'}</div></section>`,
-        )
-        .join('') ||
-      `<p class="lib-empty">${query ? '没有找到匹配的歌曲' : '歌曲库是空的：点“导入”或“新建歌曲”'}</p>`;
-    $$('[data-lib-song]').forEach(
-      (b) =>
-        (b.onclick = () => {
-          picked = b.dataset.libSong;
-          renderLibraryPage();
-        }),
-    );
-    $$('[data-lib-group]').forEach(
-      (b) =>
-        (b.onclick = () => {
-          const group = libraryGroups().find((g) => g.id === b.dataset.libGroup);
-          if (!group) return;
-          group.open = !group.open;
-          librarySignature = '';
-          save();
-          renderLibraryPage();
-        }),
-    );
-    renderDetail();
+      songs.map(card).join('') ||
+      `<p class="lib-empty">${query ? '没有找到匹配的歌曲' : tab === 'all' ? '歌曲库是空的：点“新建”添加歌曲' : '这个分组里还没有歌曲'}</p>`;
+    DCCovers.watch($('libPageList'));
+    $$('[data-lib-song]').forEach((b) => (b.onclick = () => pick(b.dataset.libSong)));
+    renderManageBar();
+    if (!managing && picked && session.songs.some((s) => s.id === picked)) renderSheet();
+    else closeSheet();
   }
-  function renderDetail() {
-    const item = session.songs.find((s) => s.id === picked);
-    if (!item) {
-      $('libPageDetail').innerHTML = '<p class="field-hint">选择一首歌曲</p>';
+  /** One card changes; the rest of the list stays as it is. */
+  function redrawCard(id) {
+    const el = document.querySelector(`[data-lib-song="${String(id).replace(/["\\]/g, '\\$&')}"]`),
+      item = session.songs.find((s) => s.id === id);
+    if (!el || !item) return;
+    el.outerHTML = card(item);
+    const fresh = document.querySelector(`[data-lib-song="${String(id).replace(/["\\]/g, '\\$&')}"]`);
+    fresh.onclick = () => pick(id);
+    DCCovers.watch(fresh);
+  }
+  function pick(id) {
+    if (managing) {
+      if (ticked.has(id)) ticked.delete(id);
+      else ticked.add(id);
+      redrawCard(id);
+      renderManageBar();
       return;
     }
-    const cover = songCoverURL(item),
-      group = libraryGroups().find((g) => g.id === item.groupId);
-    $('libPageDetail').innerHTML =
-      `<div class="lib-detail-cover">${cover ? `<img src="${cover}" alt="">` : '<span>DC</span>'}</div><h3>${esc(item.song.title || '未命名歌曲')}</h3><p class="lib-detail-artist">${esc(item.song.artist || '未填写艺术家')}</p><p class="field-hint">${group ? '分组 ' + esc(group.name) + ' · ' : ''}${item.charts.length} 个难度</p><ol class="lib-detail-charts">${item.charts
+    const before = picked;
+    picked = id;
+    pickedChart = null;
+    if (before && before !== id) redrawCard(before);
+    redrawCard(id);
+    renderSheet();
+  }
+  function closeSheet() {
+    $('libSheet').hidden = true;
+    $('libSheet').innerHTML = '';
+    document.documentElement.classList.remove('lib-sheet-open');
+  }
+  function renderSheet() {
+    const item = session.songs.find((s) => s.id === picked);
+    if (!item) return closeSheet();
+    if (!item.charts.some((c) => c.id === pickedChart))
+      pickedChart = item.charts.length === 1 ? item.charts[0].id : null;
+    const group = libraryGroups().find((g) => g.id === item.groupId),
+      ready = !!pickedChart;
+    $('libSheet').hidden = false;
+    document.documentElement.classList.add('lib-sheet-open');
+    $('libSheet').innerHTML =
+      `<div class="lib-sheet-head">${DCCovers.slot(item, 'lib-sheet-cover')}<div><h3>${esc(item.song.title || '未命名歌曲')}</h3><p>${esc(item.song.artist || '未填写艺术家')}${group ? ' · ' + esc(group.name) : ''}</p></div><button type="button" class="lib-sheet-close" id="libSheetClose" aria-label="关闭">×</button></div><p class="lib-sheet-label">选择难度</p><div class="lib-charts" role="radiogroup" aria-label="难度">${item.charts
         .map(
           (c) =>
-            `<li style="--tier:${C.LEVELS[c.tier]?.color || 'var(--accent)'}"><b>${esc(String(c.level))}</b><span>${esc(c.name)}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${esc(C.LEVELS[c.tier]?.name || '')}</small></span></li>`,
+            `<button type="button" role="radio" data-lib-chart="${esc(c.id)}" aria-checked="${c.id === pickedChart}" class="${c.id === pickedChart ? 'active' : ''}" style="--tier:${tierColor(c)}"><b>${esc(String(c.level))}</b><span>${esc(c.name)}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${esc(C.LEVELS[c.tier]?.name || '')}</small></span></button>`,
         )
         .join(
           '',
-        )}</ol><div class="lib-detail-actions"><button type="button" class="primary" id="libOpenEditor"><svg class="icon" aria-hidden="true"><use href="#i-edit"></use></svg>制谱</button><button type="button" id="libOpenPlay"><svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>试玩</button><button type="button" id="libExport"><svg class="icon" aria-hidden="true"><use href="#i-export"></use></svg>导出</button><button type="button" id="libDelete" class="danger-text">删除…</button></div>`;
-    $('libOpenEditor').onclick = () => openSong(item.id, () => show('editor'));
-    $('libOpenPlay').onclick = () => openSong(item.id, () => $('playLabBtn').click());
-    $('libExport').onclick = () => openSong(item.id, () => $('exportBtn').click());
-    $('libDelete').onclick = () => deleteLocalModal(item.id);
+        )}</div><div class="lib-sheet-actions"><button type="button" class="primary" id="libOpenEditor" ${ready ? '' : 'disabled'}><span aria-hidden="true">✏️</span>编辑</button><button type="button" id="libOpenPlay" ${ready && !isShowChart(item) ? '' : 'disabled'}><span aria-hidden="true">🎮</span>试玩</button></div><p class="field-hint" id="libSheetHint">${ready ? (isShowChart(item) ? '秀谱暂不支持试玩，可以编辑。' : '') : '先选一个难度，再编辑或试玩。'}</p>`;
+    DCCovers.watch($('libSheet'));
+    $('libSheetClose').onclick = () => {
+      const was = picked;
+      picked = null;
+      closeSheet();
+      redrawCard(was);
+    };
+    $$('[data-lib-chart]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          pickedChart = b.dataset.libChart;
+          renderSheet();
+        }),
+    );
+    $('libOpenEditor').onclick = () => openSong(item.id, pickedChart, 'edit');
+    $('libOpenPlay').onclick = () => openSong(item.id, pickedChart, 'play');
   }
-  async function openSong(id, then) {
-    if (id !== session.activeSongId) await switchSong(id);
-    if (session.activeSongId === id) then();
+  const isShowChart = (item) => item.charts.find((c) => c.id === pickedChart)?.mode === 'show';
+
+  /* ⚙ 管理: several songs at once. */
+  function setManaging(on) {
+    managing = on;
+    if (!on) ticked.clear();
+    $('libManageBtn').setAttribute('aria-pressed', String(on));
+    $('libManageBtn').classList.toggle('active', on);
+    renderLibraryPage();
   }
-  /** Redraws the library page when it is shown (covers read later, songs added or removed). */
+  function renderManageBar() {
+    $('libManageBar').hidden = !managing;
+    document.documentElement.classList.toggle('lib-managing', managing);
+    if (!managing) return;
+    for (const id of [...ticked]) if (!session.songs.some((s) => s.id === id)) ticked.delete(id);
+    $('libPickedCount').textContent = ticked.size ? `已选 ${ticked.size} 首` : '点歌曲来选择';
+    for (const id of ['libExportPicked', 'libDeletePicked', 'libMoveTo']) $(id).disabled = !ticked.size;
+    $('libMoveTo').innerHTML =
+      '<option value="" selected disabled>选择分组…</option><option value="-">未分组</option>' +
+      libraryGroups()
+        .map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`)
+        .join('');
+  }
+  const tickedSongs = () => session.songs.filter((s) => ticked.has(s.id));
+
+  /** Opens a song at one difficulty in the editor or the playtest, through the task terminal. */
+  async function openSong(id, chartId, mode) {
+    const item = session.songs.find((s) => s.id === id),
+      ch = item?.charts.find((c) => c.id === chartId);
+    if (!item || !ch) return;
+    const result = await DCTask.run(
+      (mode === 'play' ? '试玩：' : '编辑：') + (item.song.title || '未命名歌曲') + ' · ' + ch.name,
+      async (t) => {
+        t.step('保存未写入的修改');
+        if (saveTimer) flushSave(false);
+        t.step('读取谱面 · ' + ch.notes.length + ' 个音符');
+        await openChart(id, chartId, t);
+        t.check();
+        t.progress(0.95, '准备' + (mode === 'play' ? '试玩' : '编辑界面'));
+      },
+    );
+    if (!result.ok) return;
+    if (mode === 'play') $('playLabBtn').click();
+    else {
+      show('editor');
+      // On a phone the editor opens on its notes, not on its own song list.
+      if (deviceKind() === 'phone') openWorkspace();
+    }
+  }
+
+  /** The library page and the home page show again what changed (songs added, renamed, removed). */
   function refresh() {
     if (current === 'library') renderLibraryPage();
     if (current === 'home') renderHome();
   }
+
+  function menu(button, box, on) {
+    const open = on ?? box.hidden;
+    for (const m of $$('.pop-menu')) m.hidden = true;
+    for (const b of $$('[aria-haspopup="menu"]')) b.setAttribute('aria-expanded', 'false');
+    box.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+  }
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.menu-wrap')) for (const m of $$('.pop-menu')) m.hidden = true;
+  });
 
   function bind() {
     DCUpdateTerminal.setup({ esc, header, open: openModal });
@@ -163,14 +280,55 @@ const DCPages = (() => {
       query = $('libSearch').value.trim();
       renderLibraryPage();
     };
-    $('libPageImport').onclick = () => $('addSongsBtn').click();
-    $('libPageNew').onclick = () => $('newSongBtn').click();
-    $('libPageManage').onclick = () => $('libraryManageBtn').click();
-    $('libPageSort').onclick = () => {
-      $('librarySortBtn').click();
+    $('libSortBtn').onclick = () => {
+      $('libSortMenu').innerHTML = LIBRARY_SORTS.map(
+        ([id, label]) =>
+          `<button type="button" role="menuitemradio" aria-checked="${id === session.library.sort}" data-lib-sort="${id}">${id === session.library.sort ? '✓ ' : ''}${esc(label)}</button>`,
+      ).join('');
+      $$('[data-lib-sort]').forEach(
+        (b) =>
+          (b.onclick = () => {
+            session.library.sort = b.dataset.libSort;
+            librarySignature = '';
+            menu($('libSortBtn'), $('libSortMenu'), false);
+            save();
+            renderLibraryPage();
+          }),
+      );
+      menu($('libSortBtn'), $('libSortMenu'));
+    };
+    $('libNewBtn').onclick = () => menu($('libNewBtn'), $('libNewMenu'));
+    $$('[data-lib-new]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          menu($('libNewBtn'), $('libNewMenu'), false);
+          if (b.dataset.libNew === 'blank') newSongModal();
+          else pickFiles(tab !== 'all' && tab !== 'none' ? tab : '');
+        }),
+    );
+    $('libManageBtn').onclick = () => setManaging(!managing);
+    $('libManageDone').onclick = () => setManaging(false);
+    $('libPickAll').onclick = () => {
+      for (const s of listed()) ticked.add(s.id);
       renderLibraryPage();
     };
-    $('libPageStorage').onclick = () => $('storageBtn').click();
+    $('libPickNone').onclick = () => {
+      ticked.clear();
+      renderLibraryPage();
+    };
+    $('libMoveTo').onchange = () => {
+      const target = $('libMoveTo').value,
+        moved = ticked.size;
+      if (!moved) return;
+      for (const s of tickedSongs()) s.groupId = target === '-' ? '' : target;
+      librarySignature = '';
+      save();
+      toast(`已将 ${moved} 首歌曲移到${target === '-' ? '未分组' : '“' + groupName(target) + '”'}`);
+      renderLibraryPage();
+    };
+    $('libExportPicked').onclick = () => exportModal(tickedSongs());
+    $('libDeletePicked').onclick = () => deleteSongsModal(tickedSongs(), () => setManaging(false));
+    $('libGroupsBtn').onclick = () => libraryManager(new Set(ticked));
     const tools = {
       keytest: () => {
         $('playLabBtn').click();
@@ -180,7 +338,9 @@ const DCPages = (() => {
       rec: () => $('recLabBtn').click(),
       skin: () => $('skinBtn').click(),
       storage: () => $('storageBtn').click(),
-      import: () => $('importBtn').click(),
+      import: () => pickFiles(''),
+      convert: () => DCConvert.open(),
+      tasklog: () => DCTask.historyModal(),
       export: () => $('exportBtn').click(),
       guide: () => $('userGuideBtn').click(),
       dev: () => $('devGuideBtn').click(),
@@ -201,6 +361,10 @@ const DCPages = (() => {
     get picked() {
       return picked;
     },
+    get tab() {
+      return tab;
+    },
+    open: openSong,
   };
 })();
 window.DCPages = DCPages;
