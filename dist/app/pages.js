@@ -63,14 +63,23 @@ const DCPages = (() => {
     $('homeLibraryCount').textContent = session ? session.songs.length + ' 首歌曲' : '';
     renderNet();
   }
+  // 6.16.0: the system's network state in the app (DCNet), not navigator.onLine, which a WebView keeps true.
   function renderNet() {
-    const on = navigator.onLine !== false;
-    $('homeNet').textContent = on ? '在线' : '离线';
+    const state = window.DCNet ? DCNet.state() : navigator.onLine === false ? 'offline' : 'online',
+      on = state === 'online';
+    $('homeNet').lastChild.textContent = on ? '在线' : state === 'limited' ? '网络受限' : '离线';
     $('homeNet').classList.toggle('offline', !on);
-    $('homeNet').title = on ? '已连接网络' : '未连接网络：本地歌曲、制谱和试玩照常可用';
+    $('homeNet').title = on
+      ? '已连接网络'
+      : state === 'limited'
+        ? '已连接 Wi-Fi 或移动网络，但无法访问互联网：本地歌曲、制谱和试玩照常可用'
+        : '未连接网络：本地歌曲、制谱和试玩照常可用';
   }
-  addEventListener('online', renderNet);
-  addEventListener('offline', renderNet);
+  if (window.DCNet) DCNet.on(renderNet);
+  else {
+    addEventListener('online', renderNet);
+    addEventListener('offline', renderNet);
+  }
 
   /* ---- 本地歌曲库 (6.13.0) ----
      No song is opened on this page: it shows the outline of the library and thumbnails of the covers that
@@ -233,22 +242,34 @@ const DCPages = (() => {
   }
   function renderSheet() {
     const item = session.songs.find((s) => s.id === picked);
-    if (!item) return closeSheet();
-    if (!item.charts.some((c) => c.id === pickedChart))
+    if (!item) {
+      stopPreview();
+      return closeSheet();
+    }
+    // '' = the user took the choice back; a song with one difficulty starts with it chosen otherwise.
+    if (pickedChart !== '' && !item.charts.some((c) => c.id === pickedChart))
       pickedChart = item.charts.length === 1 ? item.charts[0].id : null;
+    if (pickedChart && !item.charts.some((c) => c.id === pickedChart)) pickedChart = null;
     const group = libraryGroups().find((g) => g.id === item.groupId),
-      ready = !!pickedChart;
+      ready = !!pickedChart,
+      chosen = item.charts.find((c) => c.id === pickedChart),
+      // 6.16.0: a chosen difficulty can be edited or played; the song's own actions need no choice.
+      songWide = ready ? 'disabled title="先再点一次所选难度，取消选择"' : '',
+      merge =
+        session.songs.length > 1
+          ? songWide
+          : 'disabled title="歌曲库里只有这一首歌，没有可以合并的另一条记录"';
     $('libSheet').hidden = false;
     document.documentElement.classList.add('lib-sheet-open');
     $('libSheet').innerHTML =
       `<div class="lib-sheet-head">${DCCovers.slot(item, 'lib-sheet-cover')}<div><h3>${esc(item.song.title || '未命名歌曲')}</h3><p>${esc(item.song.artist || '未填写艺术家')}${group ? ' · ' + esc(group.name) : ''}</p><button type="button" id="libPreview" class="lib-preview" data-state="${preview.state}" ${preview.state ? '' : 'hidden'}>${PREVIEW_TEXT[preview.state] || ''}</button></div><button type="button" class="lib-sheet-close" id="libSheetClose" aria-label="取消选择">×</button></div><p class="lib-sheet-label">选择难度</p><div class="lib-charts" role="radiogroup" aria-label="难度">${item.charts
         .map(
           (c) =>
-            `<div class="lib-chart"><button type="button" role="radio" data-lib-chart="${esc(c.id)}" aria-checked="${c.id === pickedChart}" class="${c.id === pickedChart ? 'active' : ''}" style="--tier:${tierColor(c)}"><b>${esc(String(c.level))}</b><span>${esc(c.name)}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${esc(C.LEVELS[c.tier]?.name || '')}</small></span></button>${item.charts.length > 1 ? `<button type="button" class="lib-chart-delete" data-lib-chart-delete="${esc(c.id)}" title="删除这个难度" aria-label="删除难度 ${esc(c.name)}">×</button>` : ''}</div>`,
+            `<div class="lib-chart"><button type="button" role="radio" data-lib-chart="${esc(c.id)}" aria-checked="${c.id === pickedChart}" class="${c.id === pickedChart ? 'active' : ''}" style="--tier:${tierColor(c)}"><b>${esc(String(c.level))}</b><span>${esc(c.name)}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${esc(C.LEVELS[c.tier]?.name || '')}${c.creator ? ' · ' + esc(c.creator) : ''}</small></span></button></div>`,
         )
         .join(
           '',
-        )}</div><div class="lib-sheet-actions"><button type="button" class="primary" id="libOpenEditor" ${ready ? '' : 'disabled'}><span aria-hidden="true">✏️</span>编辑</button><button type="button" id="libOpenPlay" ${ready && !isShowChart(item) ? '' : 'disabled'}><span aria-hidden="true">🎮</span>试玩</button></div><p class="field-hint" id="libSheetHint">${ready ? (isShowChart(item) ? '秀谱暂不支持试玩，可以编辑。' : '') : '先选一个难度，再编辑或试玩。'}</p><div class="lib-sheet-more"><button type="button" id="libAutoChart" ${ready && !isShowChart(item) ? '' : 'disabled'} title="按所选难度的音乐和节奏自动写一个新的经典难度（名称带 AUTO），原难度不变"><svg class="icon" aria-hidden="true"><use href="#i-magic"></use></svg> 自动写谱 <small>实验室</small></button><button type="button" id="libAddClassic">＋ 经典难度</button><button type="button" id="libAddShow">＋ 秀谱难度</button><button type="button" id="libMerge" ${session.songs.length > 1 ? '' : 'disabled'}>⇄ 合并同一首歌的难度…</button></div>`;
+        )}</div><div class="lib-sheet-actions"><button type="button" class="primary" id="libOpenEditor" ${ready ? '' : 'disabled'}><span aria-hidden="true">✏️</span>编辑</button><button type="button" id="libOpenPlay" ${ready && !isShowChart(item) ? '' : 'disabled'}><span aria-hidden="true">🎮</span>试玩</button></div><p class="field-hint" id="libSheetHint">${ready ? `已选「${esc(chosen.name)}」${isShowChart(item) ? '（秀谱暂不支持试玩，可以编辑）' : ''}：可以编辑或试玩；再点一次这个难度取消选择。` : '点一个难度来编辑或试玩；不选难度时可以新增、删除难度，自动写谱或合并。'}</p><div class="lib-sheet-more"><div class="lib-sheet-row"><button type="button" id="libAddClassic" ${songWide}>＋ 经典难度</button><button type="button" id="libAddShow" ${songWide}>＋ 秀谱难度</button><button type="button" id="libDeleteChart" class="danger-text" ${songWide}><svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg> 删除难度…</button></div><div class="lib-sheet-row"><button type="button" id="libAutoChart" ${ready ? songWide : ''} title="按这首歌的音乐和节奏自动写一个新的经典难度（名称带 AUTO），原有难度不变"><svg class="icon" aria-hidden="true"><use href="#i-magic"></use></svg> 自动写谱 <small>实验室</small></button><button type="button" id="libMerge" ${merge}>⇄ 合并同一首歌的难度…</button></div></div>`;
     DCCovers.watch($('libSheet'));
     $('libSheetClose').onclick = unpick;
     $('libPreview').onclick = () => {
@@ -258,18 +279,17 @@ const DCPages = (() => {
           () => {},
         );
     };
+    // 6.16.0: a second tap on the chosen difficulty takes the choice back.
     $$('[data-lib-chart]').forEach(
       (b) =>
         (b.onclick = () => {
-          pickedChart = b.dataset.libChart;
+          pickedChart = pickedChart === b.dataset.libChart ? '' : b.dataset.libChart;
           renderSheet();
         }),
     );
-    $$('[data-lib-chart-delete]').forEach(
-      (b) => (b.onclick = () => deleteLocalModal(item.id, b.dataset.libChartDelete)),
-    );
+    $('libDeleteChart').onclick = () => deleteChartPicker(item);
     // A new difficulty is made in the editor (BPM, music and undo are there): the song opens first.
-    const firstChart = () => pickedChart || item.charts[0].id;
+    const firstChart = () => pickedChart || (item.charts.find((c) => c.mode !== 'show') || item.charts[0]).id;
     $('libAddClassic').onclick = () => openSong(item.id, firstChart(), 'edit', addClassicChart);
     $('libAddShow').onclick = () => openSong(item.id, firstChart(), 'edit', addShowChart);
     $('libMerge').onclick = () => {
@@ -277,11 +297,28 @@ const DCPages = (() => {
       mergeSongsModal(item.id);
     };
     // 自动写谱 makes a new difficulty from the chosen one, in the editor (music and analysis are there).
-    $('libAutoChart').onclick = () => openSong(item.id, pickedChart, 'edit', generatorModal);
+    $('libAutoChart').onclick = () => openSong(item.id, firstChart(), 'edit', generatorModal);
     $('libOpenEditor').onclick = () => openSong(item.id, pickedChart, 'edit');
     $('libOpenPlay').onclick = () => openSong(item.id, pickedChart, 'play');
   }
   const isShowChart = (item) => item.charts.find((c) => c.id === pickedChart)?.mode === 'show';
+  /* 6.16.0 删除难度…: which one first, then the usual question (backup, and the song goes with its last one). */
+  function deleteChartPicker(item) {
+    openModal(
+      header('删除难度') +
+        `<div class="modal-content"><p class="modal-copy">要删除《${esc(item.song.title || '未命名歌曲')}》的哪个难度？</p><div class="lib-delete-list">${item.charts
+          .map(
+            (c) =>
+              `<button type="button" data-delete-chart="${esc(c.id)}" style="--tier:${tierColor(c)}"><b>${esc(String(c.level))}</b><span>${esc(c.name)}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${esc(C.LEVELS[c.tier]?.name || '')}${c.creator ? ' · 谱师 ' + esc(c.creator) : ''}</small></span></button>`,
+          )
+          .join(
+            '',
+          )}</div>${item.charts.length === 1 ? '<p class="notice">这是这首歌唯一的难度，删除后整首歌会一并移除。</p>' : ''}<div class="modal-actions"><button data-close>取消</button></div></div>`,
+    );
+    $$('[data-delete-chart]').forEach(
+      (b) => (b.onclick = () => deleteLocalModal(item.id, b.dataset.deleteChart)),
+    );
+  }
 
   /* ⚙ 管理: several songs at once. */
   function setManaging(on) {
@@ -426,7 +463,7 @@ const DCPages = (() => {
         (b.onclick = () => {
           menu($('libNewBtn'), $('libNewMenu'), false);
           if (b.dataset.libNew === 'blank') newSongModal();
-          else pickFiles(tab !== 'all' && tab !== 'none' ? tab : '');
+          else pickFiles(tab !== 'all' && tab !== 'none' ? tab : '', b.dataset.libNew);
         }),
     );
     $('libManageBtn').onclick = () => setManaging(!managing);

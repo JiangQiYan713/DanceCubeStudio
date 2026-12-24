@@ -12,7 +12,7 @@
       library ||
       new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = 'vendor/jsQR.js?v=6.15.0';
+        script.src = 'vendor/jsQR.js?v=6.16.0';
         script.onload = () => resolve(root.jsQR);
         script.onerror = () => {
           library = null;

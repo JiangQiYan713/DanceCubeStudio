@@ -2852,3 +2852,50 @@ html[data-device='pc'] .power-dialog .account-picker-panel {
   font-weight: 500;
   opacity: 0.7;
 }
+
+/* 6.16.0: the guest's 概览 */
+.guest-home h3 {
+  margin: 0 0 6px;
+}
+.guest-entries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 12px 0 18px;
+}
+.guest-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px 16px;
+  text-align: left;
+  border-radius: 12px;
+}
+.guest-entry b {
+  font-size: 1.05em;
+}
+.guest-entry,
+.guest-entry small {
+  white-space: normal;
+}
+.guest-entry small {
+  color: var(--muted);
+  line-height: 1.4;
+}
+.account-picker-row button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.account-offline {
+  margin: 10px 0 0;
+}
+/* On a phone the 概览 already lists the entries above it. */
+html[data-device='phone'] .guest-entries {
+  display: none;
+}
+.guest-home .button-row button {
+  width: auto;
+  min-height: 40px;
+  padding: 8px 18px;
+}

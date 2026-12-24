@@ -6,6 +6,9 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -275,6 +278,12 @@ public class MainActivity extends Activity {
             String value = getSharedPreferences(PREFS, MODE_PRIVATE).getString(PAGE_GONE, "");
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(PAGE_GONE).apply();
             return value;
+        }
+
+        /** 6.16.0: "online", "limited" (connected, but the system found no internet) or "offline". */
+        @JavascriptInterface
+        public String network() {
+            return networkState();
         }
 
         @JavascriptInterface
@@ -565,6 +574,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(exports, "DCAndroid");
         web.addJavascriptInterface(direction, "DCScreen");
         web.addJavascriptInterface(new UpdateBridge(), "DCUpdate");
+        watchNetwork();
         sync = new SyncBridge(this, (function, json) -> runOnUiThread(() -> {
             if (web != null)
                 web.evaluateJavascript("window." + function + "&&window." + function + "(" + JSONObject.quote(json) + ")", null);
@@ -794,6 +804,54 @@ public class MainActivity extends Activity {
         if (focus) immersive();
     }
 
+    /* 6.16.0: the system's own view of the network, for the page's 在线 / 离线 (navigator.onLine stays true
+       in a WebView without this). Needs ACCESS_NETWORK_STATE, which is granted at installation. */
+    private ConnectivityManager.NetworkCallback netWatch;
+
+    private String networkState() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            Network net = cm == null ? null : cm.getActiveNetwork();
+            NetworkCapabilities caps = net == null ? null : cm.getNetworkCapabilities(net);
+            if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return "offline";
+            return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ? "online" : "limited";
+        } catch (RuntimeException e) {
+            return "unknown";
+        }
+    }
+
+    private void watchNetwork() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (cm == null || netWatch != null) return;
+            netWatch = new ConnectivityManager.NetworkCallback() {
+                private void tell() {
+                    runOnUiThread(() -> {
+                        if (web != null) web.evaluateJavascript("window.DCNetChanged&&window.DCNetChanged()", null);
+                    });
+                }
+
+                @Override
+                public void onAvailable(Network network) {
+                    tell();
+                }
+
+                @Override
+                public void onLost(Network network) {
+                    tell();
+                }
+
+                @Override
+                public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+                    tell();
+                }
+            };
+            cm.registerDefaultNetworkCallback(netWatch);
+        } catch (RuntimeException e) {
+            netWatch = null;
+        }
+    }
+
     @Override
     protected void onPause() {
         if (web != null) {
@@ -813,6 +871,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (server != null) server.close();
+        if (netWatch != null) {
+            try {
+                ((ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netWatch);
+            } catch (RuntimeException ignored) {
+                // Already gone.
+            }
+        }
         if (web != null) {
             web.removeJavascriptInterface("DCAndroid");
             web.removeJavascriptInterface("DCScreen");

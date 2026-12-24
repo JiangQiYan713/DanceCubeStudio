@@ -95,7 +95,11 @@ w.HTMLMediaElement.prototype.pause = function () {
     assert.equal(row.querySelector('.lib-tab-sep').textContent, '|');
     assert(row.contains($('libGroupsBtn')));
     assert.match($('libGroupsBtn').textContent, /分组管理/);
-    assert.match($('libManageBtn').textContent, /多选/, 'not mistaken for the settings');
+    // 6.16.0: ⚙ 歌曲整理 and ＋ 新建歌曲, with their words on every device.
+    assert.match($('libManageBtn').textContent, /歌曲整理/);
+    assert($('libManageBtn').querySelector('use[href="#i-settings"]'));
+    assert.match($('libNewBtn').textContent, /新建歌曲/);
+    assert($('libSortBtn').closest('.lib-search-row').contains($('libSearch')), '排序 beside the search');
 
     // ---- Choosing a song plays its music from the start, over and over ----
     doc.querySelector('[data-lib-song="' + preview.id + '"]').click();
@@ -116,7 +120,25 @@ w.HTMLMediaElement.prototype.pause = function () {
     // Choosing again, then opening the editor, stops it too.
     doc.querySelector('[data-lib-song="' + preview.id + '"]').click();
     await until(() => playing.size === 1, 'playing again');
-    doc.querySelector('[data-lib-chart]').click();
+    // 6.16.0: a song with one difficulty starts with it chosen; a second tap takes the choice back.
+    const chip = () => doc.querySelector('[data-lib-chart]');
+    if (chip().getAttribute('aria-checked') === 'true') chip().click();
+    assert.equal(chip().getAttribute('aria-checked'), 'false', 'choice taken back');
+    assert($('libOpenEditor').disabled && $('libOpenPlay').disabled, '编辑 / 试玩 need a difficulty');
+    for (const id of ['libAddClassic', 'libAddShow', 'libDeleteChart', 'libAutoChart'])
+      assert.equal($(id).disabled, false, id + ' without a choice');
+    assert.equal($('libMerge').disabled, w.DC.state.songs.length < 2, '合并 needs another song');
+    assert(!doc.querySelector('.lib-chart-delete'), 'no × on the difficulties');
+    assert.match($('libDeleteChart').textContent, /删除难度/);
+    assert($('libDeleteChart').parentElement.contains($('libAddClassic')), 'in one row with 新增');
+    $('libDeleteChart').click();
+    await until(() => $('modal').open && doc.querySelector('[data-delete-chart]'), 'which difficulty');
+    $('modal').close();
+    chip().click();
+    assert.equal(chip().getAttribute('aria-checked'), 'true');
+    assert.equal($('libOpenEditor').disabled, false);
+    for (const id of ['libAddClassic', 'libAddShow', 'libDeleteChart', 'libAutoChart', 'libMerge'])
+      assert.equal($(id).disabled, true, id + ' greyed while a difficulty is chosen');
     assert.equal(playing.size, 1, 'choosing a difficulty keeps it');
     $('libOpenEditor').click();
     assert.equal(playing.size, 0, 'stopped on opening');

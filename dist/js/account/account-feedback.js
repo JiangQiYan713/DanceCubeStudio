@@ -163,7 +163,7 @@
   }
   /** Why the current account may not comment or rate, or '' when it may. */
   function blocker({ info, userId, comments = [], signedIn = true }) {
-    if (!signedIn) return '登录后才能评分和评论。';
+    if (!signedIn) return '游客模式只能查看评分与评论；登录后才能评分、评论和点赞。';
     if (!info?.IsPlayed) return '在机台上玩过这张谱面后才能评分和评论（官方规则）。';
     if (userId && String(info.OwnerID) === String(userId)) return '不能评分或评论自己的谱面。';
     if (comments.some((c) => String(c.UserID) === String(userId))) return 'already';
@@ -188,7 +188,7 @@
       return `<p class="field-hint">还没有玩家评分${s.mine ? ' · 我给了 ' + s.mine + ' 星' : ''}</p>`;
     return `<div class="rating"><div class="rating-score"><b>${s.score.toFixed(2)}</b>${stars(s.score)}<small>${s.count.toLocaleString('zh-CN')} 人评分${s.mine ? ' · 我给了 ' + s.mine + ' 星' : ''}</small></div><div class="rating-bars">${s.share.map(([n, p]) => `<div><span>${n} 星</span><i><em style="width:${(p * 100).toFixed(1)}%"></em></i><small>${(p * 100).toFixed(1)}%</small></div>`).join('')}</div></div>`;
   }
-  function commentView(row, e, { userId, owner } = {}) {
+  function commentView(row, e, { userId, owner, guest = false } = {}) {
     const face = A.mediaURL(row.HeadimgURL),
       id = number(row.UserID),
       facts = [
@@ -198,7 +198,7 @@
       replies = Array.isArray(row.ReplyList) ? row.ReplyList : [],
       mine = userId && String(id) === String(userId),
       body = display(row.Content, e);
-    return `<article class="comment${mine ? ' mine' : ''}" data-topic="${e(row.TopicID)}"><span class="account-face">${face ? `<img src="${e(face)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>'}</span><div><header><b>${e(row.UserName || '玩家')}</b>${id ? `<button type="button" class="comment-user" data-comment-user="${id}" title="查看玩家主页">ID ${id}</button>` : ''}${mine ? '<em class="tiny-tag">我</em>' : ''}${number(row.Score) ? stars(number(row.Score)) : ''}<small>${e(facts.join(' · '))}</small></header><div class="comment-body">${body || '<p>（没有文字）</p>'}</div>${replies.map((r) => `<div class="comment-reply"><b>谱师回复</b><div class="comment-body">${display(r.Content, e)}</div><small>${e(r.AddTimeText || '')}</small>${owner ? `<button type="button" class="comment-tool" data-comment-delete="${e(r.TopicID)}" data-comment-kind="回复">删除</button>` : ''}</div>`).join('')}<footer><button type="button" class="comment-tool${row.IsLiked === true || row.IsLiked === 'True' ? ' on' : ''}" data-comment-like="${e(row.TopicID)}" aria-pressed="${row.IsLiked === true || row.IsLiked === 'True'}">赞 ${number(row.LikeCount) || 0}</button>${owner && !mine ? `<button type="button" class="comment-tool" data-comment-reply="${e(row.TopicID)}">回复</button>` : ''}${mine ? `<button type="button" class="comment-tool" data-comment-delete="${e(row.TopicID)}" data-comment-kind="评论">删除我的评论</button>` : ''}</footer></div></article>`;
+    return `<article class="comment${mine ? ' mine' : ''}" data-topic="${e(row.TopicID)}"><span class="account-face">${face ? `<img src="${e(face)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>'}</span><div><header><b>${e(row.UserName || '玩家')}</b>${id ? `<button type="button" class="comment-user" data-comment-user="${id}" ${guest ? 'disabled title="游客模式不支持：玩家主页需要登录"' : 'title="查看玩家主页"'}>ID ${id}</button>` : ''}${mine ? '<em class="tiny-tag">我</em>' : ''}${number(row.Score) ? stars(number(row.Score)) : ''}<small>${e(facts.join(' · '))}</small></header><div class="comment-body">${body || '<p>（没有文字）</p>'}</div>${replies.map((r) => `<div class="comment-reply"><b>谱师回复</b><div class="comment-body">${display(r.Content, e)}</div><small>${e(r.AddTimeText || '')}</small>${owner ? `<button type="button" class="comment-tool" data-comment-delete="${e(r.TopicID)}" data-comment-kind="回复">删除</button>` : ''}</div>`).join('')}<footer><button type="button" class="comment-tool${row.IsLiked === true || row.IsLiked === 'True' ? ' on' : ''}" data-comment-like="${e(row.TopicID)}" ${guest ? 'disabled title="游客模式不支持：点赞需要登录"' : ''} aria-pressed="${row.IsLiked === true || row.IsLiked === 'True'}">赞 ${number(row.LikeCount) || 0}</button>${owner && !mine ? `<button type="button" class="comment-tool" data-comment-reply="${e(row.TopicID)}">回复</button>` : ''}${mine ? `<button type="button" class="comment-tool" data-comment-delete="${e(row.TopicID)}" data-comment-kind="评论">删除我的评论</button>` : ''}</footer></div></article>`;
   }
   /** The formatting bar and the writing area. Emoji are added as pictures of this site's copies. */
   function editorView(e, { tips = '写下评论…', starsWanted = true, mine = 0 } = {}) {
@@ -443,7 +443,7 @@
         comments.push(...rows);
         list.insertAdjacentHTML(
           'beforeend',
-          rows.map((row) => commentView(row, e, { userId: h.userId, owner })).join(''),
+          rows.map((row) => commentView(row, e, { userId: h.userId, owner, guest: !signedIn })).join(''),
         );
         if (!shown) list.innerHTML = '<p class="field-hint">还没有评论</p>';
         more.hidden = rows.length < PAGE;

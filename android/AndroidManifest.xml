@@ -2,6 +2,8 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 6.16.0: whether the device is online (主页 在线 / 离线, 官方账号); granted at installation. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Asked for only when the user opens the machine login scanner. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Updating the app itself. Android asks the user before the first installation, and again for each one. -->

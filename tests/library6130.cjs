@@ -127,8 +127,10 @@ async function idb(run) {
     assert.equal($('libNewMenu').hidden, false);
     assert.deepEqual(plain([...doc.querySelectorAll('[data-lib-new]')].map((b) => b.dataset.libNew)), [
       'blank',
-      'file',
+      'package',
+      'media',
     ]);
+    assert.match($('libNewMenu').textContent, /自制谱商店直接下载到本地歌曲库/);
     doc.body.click();
     assert.equal($('libNewMenu').hidden, true);
 

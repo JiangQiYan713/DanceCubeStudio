@@ -545,9 +545,17 @@ async function importFiles(fileList, groupId, t) {
 }
 /** 6.13.0: the file chooser of 新建 → 从文件添加; songs go into groupId (the library page's tab). */
 let importGroup = '';
-function pickFiles(groupId = '') {
+/* 6.16.0: 导入谱包 and 导入音乐媒体 are two entries; the file list offers what each one takes (both still go
+   through handleImports, so a file of the other kind is read all the same). */
+const PICK_ACCEPT = {
+  package: '.zip,.mcz,.mc,.json,.txt',
+  media: 'audio/*,video/*,.ogg,.mp3,.wav,.flac,.m4a,.mp4,.webm',
+  all: '.zip,.mcz,.mc,.json,.txt,audio/*,video/*',
+};
+function pickFiles(groupId = '', kind = 'all') {
   if (!mutationAllowed()) return;
   importGroup = groupId;
+  $('chartFile').accept = PICK_ACCEPT[kind] || PICK_ACCEPT.all;
   $('chartFile').click();
 }
 $('chartFile').onchange = (e) => {

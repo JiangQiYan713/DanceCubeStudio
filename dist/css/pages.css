@@ -1718,3 +1718,191 @@ html[data-theme='ember'] .home-fx-dots i {
     animation: none;
   }
 }
+
+/* 6.16.0: search and sort in one row; 新建歌曲 and 歌曲整理 keep their words on every device. */
+.lib-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 320px;
+  max-width: 480px;
+  min-width: 0;
+}
+.lib-search-row .lib-search {
+  flex: 1 1 auto;
+  max-width: none;
+  min-width: 0;
+}
+.lib-search-row .menu-wrap {
+  flex: none;
+}
+html[data-device='phone'] .lib-search-row {
+  order: 5;
+  flex-basis: 100%;
+  max-width: none;
+}
+html[data-device='phone'] .page-actions button.lib-labelled span {
+  display: inline;
+}
+.lib-search-row .lib-search {
+  order: 0;
+  flex-basis: auto;
+}
+.pop-menu button,
+.pop-menu button small {
+  white-space: normal;
+}
+.pop-menu button b {
+  white-space: nowrap;
+}
+.pop-menu-note {
+  margin: 4px 10px 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+/* Group tabs wrap onto more lines; 分组管理 stays at the right end and never scrolls away. */
+.lib-tab-row {
+  align-items: flex-start;
+}
+.lib-tab-row .lib-tabs {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  overflow: visible;
+  margin-right: 0;
+}
+.lib-tab-row .lib-tab-sep,
+.lib-tab-row .lib-groups-btn {
+  margin-top: 16px;
+}
+.lib-tab-row .lib-tab-sep {
+  line-height: 34px;
+}
+.lib-tab-row .lib-groups-btn {
+  margin-left: auto;
+}
+
+/* 6.16.0: the song window's own actions in rows; greyed while a difficulty is chosen. */
+.lib-sheet-more {
+  display: grid;
+  gap: 6px;
+}
+.lib-sheet-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lib-sheet-row button {
+  flex: 1 1 120px;
+  min-height: 40px;
+}
+.lib-sheet-more button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.lib-sheet-more button .icon {
+  width: 15px;
+  height: 15px;
+}
+.lib-sheet-more button:disabled,
+.lib-sheet-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.lib-delete-list {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+.lib-delete-list button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  text-align: left;
+  border-left: 4px solid var(--tier);
+}
+.lib-delete-list button b {
+  min-width: 2.2em;
+  font-size: 1.2em;
+  color: var(--tier);
+}
+.lib-delete-list button span {
+  display: flex;
+  flex-direction: column;
+}
+.lib-delete-list small {
+  color: var(--muted);
+}
+
+/* 6.16.0: 音乐内容比对 in the merge window */
+.merge-audio {
+  margin-top: 12px;
+}
+.merge-kind {
+  margin: 4px 0 8px;
+  font-weight: 600;
+}
+.merge-kind[data-kind='edited'] {
+  color: var(--warn, #e7b94c);
+}
+.merge-kind[data-kind='different'] {
+  color: var(--danger, #ff6b7f);
+}
+.merge-bar {
+  display: grid;
+  grid-template-columns: 4.5em 1fr 4em;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+  font-size: 12px;
+}
+.merge-bar-track {
+  position: relative;
+  height: 14px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(
+    45deg,
+    var(--panel2),
+    var(--panel2) 4px,
+    var(--border) 4px,
+    var(--border) 8px
+  );
+  overflow: hidden;
+}
+.merge-piece {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: hsl(calc(var(--hue) + 190) 70% 55%);
+}
+.merge-pieces {
+  margin: 8px 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.merge-pieces .only {
+  color: var(--muted);
+}
+.merge-warn-line {
+  display: block;
+  color: var(--warn, #e7b94c);
+}
+
+.merge-keep label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+  margin: 6px 0;
+}
+.merge-keep input[type='radio'] {
+  width: auto;
+  flex: none;
+  margin-top: 3px;
+}

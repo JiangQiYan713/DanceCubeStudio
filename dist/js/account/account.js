@@ -72,6 +72,14 @@
   }
   /* 6.15.0 游客查看: no account in use, only the official public data (排行榜, browsing the shop). */
   let guestMode = false;
+  // 6.16.0, checked against the official service without a token: rankings, the shop, its details,
+  // ratings and comments answer; search, player and team pages, and every 我的 list refuse (401).
+  const GUEST_INFO = {
+      ranking: '歌曲、积分、全民星、段位与战队排行（本店排名需要登录）',
+      shop: '浏览自制谱、查看详情、评分与评论（下载、购买、评论需要登录）',
+    },
+    GUEST_LOCKED =
+      '玩家 / 战队搜索与主页、最近游玩、最佳成绩、成绩截图、战队、收藏、订单、自制谱背包、创作者中心、道具装扮、机台设置、个人信息、本店排名、谱包下载、购买、评分、评论与点赞。';
   const guest = () => guestMode && !active();
   function cancelViewReads() {
     for (const controller of requestControllers) if (controller.apiReadOnly) controller.abort();
@@ -365,7 +373,8 @@
     login.show(vault.expired);
   }
   /* A new login must not run inside another account's environment. */
-  function addAccount() {
+  async function addAccount() {
+    if (!(await reachable())) return;
     guestMode = false;
     vault.switchTo('');
     enter();
@@ -404,7 +413,20 @@
     status('');
     scan.show();
   }
+  /* 6.16.0: an account opens only when the official service answers; otherwise the picker stays. */
+  async function reachable() {
+    if (!root.DCNet) return true;
+    if (root.DCNet.online() && (await root.DCNet.reach(A.BASE + '/', 5000))) return true;
+    hooks.toast(
+      root.DCNet.state() === 'offline'
+        ? '当前没有网络，账号暂不可用；可以用游客身份查看'
+        : '无法连接舞立方官方服务，请检查网络后重试',
+    );
+    page.openPicker();
+    return false;
+  }
   async function switchAccount(key) {
+    if (!(await reachable())) return;
     guestMode = false;
     if (key !== vault.activeKey) {
       vault.switchTo(key);
@@ -444,6 +466,10 @@
     const run = ++viewRun;
     page.show(my.tab);
     status('');
+    if (guest() && my.tab === 'overview') {
+      guestHome();
+      return;
+    }
     if (guest() && !['shop', 'ranking'].includes(my.tab)) {
       content().innerHTML =
         '<p class="empty-state guest-blocked">游客模式不支持（这部分官方数据需要登录才能读取）。</p>';
@@ -1013,21 +1039,19 @@
           '',
         )}</ul></details><section id="musicBuy" class="music-buy"></section><p class="field-hint">仅转换接口返回的文件；转换后的原生 ZIP 及媒体保存在本机，不上传你的编辑修改。账号有效期不会改变谱面作者的使用要求。</p><progress id="musicLoadProgress" max="1" value="0" hidden></progress><section id="musicFeedback" class="music-feedback"></section>`;
       status('');
-      if (active())
-        root.DCAccountFeedback.render({
-          box: $('musicFeedback'),
-          musicId: id,
-          info,
-          userId: active()?.user?.id || '',
-          request,
-          esc: hooks.esc,
-          status,
-          openPlayer,
-          isCurrent: () => run === viewRun,
-        });
-      else
-        $('musicFeedback').innerHTML =
-          '<p class="field-hint guest-off">评分与评论：游客模式不支持（登录后可查看）。</p>';
+      // 6.16.0: the official ratings and comments are public, so a guest reads them too (without
+      // a token); rating, writing, likes and player pages stay with a login.
+      root.DCAccountFeedback.render({
+        box: $('musicFeedback'),
+        musicId: id,
+        info,
+        userId: active()?.user?.id || '',
+        request: active() ? request : (path, options = {}) => request(path, { ...options, auth: false }),
+        esc: hooks.esc,
+        status,
+        openPlayer,
+        isCurrent: () => run === viewRun,
+      });
       if (active() && root.DCAccountBuy)
         root.DCAccountBuy.render({
           box: $('musicBuy'),
@@ -1590,8 +1614,27 @@
     guestMode = true;
     if (vault.activeKey) vault.switchTo('');
     enter();
-    my.tab = 'ranking';
+    my.tab = 'overview';
     render();
+  }
+  /* 6.16.0: the guest's 概览, like an account's: the entries it can open, and what needs a login. */
+  function guestHome() {
+    const e = hooks.esc,
+      offline = root.DCNet && !root.DCNet.online();
+    content().innerHTML = `<section class="guest-home"><h3>游客查看</h3><p class="account-note">不登录，只读取官方对所有人公开的数据；不保存任何账号信息。${offline ? '<br><b>当前没有网络：</b>联网后才能读取。' : ''}</p><div class="guest-entries">${root.DCAccountPage.GUEST_TABS.filter(
+      (k) => k !== 'overview',
+    )
+      .map(
+        (k) =>
+          `<button type="button" class="guest-entry" data-guest-go="${e(k)}"><b>${e(labels[k])}</b><small>${e(GUEST_INFO[k] || '')}</small></button>`,
+      )
+      .join(
+        '',
+      )}</div><h4>需要登录</h4><p class="field-hint">${e(GUEST_LOCKED)}</p><div class="button-row"><button type="button" class="primary" id="guestLogin">登录账号</button></div></section>`;
+    content()
+      .querySelectorAll('[data-guest-go]')
+      .forEach((b) => (b.onclick = () => go(b.dataset.guestGo)));
+    $('guestLogin').onclick = addAccount;
   }
   /* Leaves every account, e.g. for a full reset. */
   function clear() {

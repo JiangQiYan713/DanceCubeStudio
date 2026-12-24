@@ -254,6 +254,14 @@ w.fetch = async (input, init = {}) => {
     const pickerRows = [...doc.querySelectorAll('.account-picker-row')];
     assert(pickerRows.at(-2).contains($('accountGuest')) && pickerRows.at(-1).contains($('accountAdd')));
     $('accountGuest').click();
+    // 6.16.0: a guest starts on its 概览, with the entries it can open.
+    await until(() => doc.querySelector('[data-guest-go="ranking"]'), 'guest overview');
+    assert.deepEqual(
+      [...doc.querySelectorAll('[data-guest-go]')].map((b) => b.dataset.guestGo),
+      ['ranking', 'shop'],
+    );
+    assert.match($('accountBody').textContent, /需要登录/);
+    doc.querySelector('[data-guest-go="ranking"]').click();
     await until(() => doc.querySelector('.pub-song'), 'song list');
     assert(w.DCAccount.isGuest());
     const publicBody = {

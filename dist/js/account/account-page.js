@@ -3,6 +3,7 @@
 'use strict';
 (function (root) {
   const $ = (id) => document.getElementById(id);
+  // 6.16.0: 玩家 / 战队搜索 is official data; 收藏 and 订单 are the account's own; 我的发布 is 创作者中心.
   const SECTIONS = [
     [
       '我的',
@@ -12,19 +13,23 @@
         ['scores', '最佳成绩', 'chart'],
         ['snapshots', '成绩截图', 'image'],
         ['team', '战队', 'team'],
+        ['favorites', '收藏', 'heart'],
+        ['orders', '订单', 'receipt'],
+      ],
+    ],
+    [
+      '官方数据',
+      [
+        ['ranking', '排行榜', 'chart'],
         ['people', '玩家 / 战队搜索', 'search'],
       ],
     ],
-    // 6.15.0: the official rankings (also for 游客).
-    ['官方数据', [['ranking', '排行榜', 'chart']]],
     [
       '自制谱',
       [
         ['bag', '自制谱背包', 'bag'],
         ['shop', '自制谱商店', 'shop'],
-        ['favorites', '收藏', 'heart'],
-        ['published', '我的发布', 'upload'],
-        ['orders', '订单', 'receipt'],
+        ['published', '创作者中心', 'upload'],
       ],
     ],
     [
@@ -37,7 +42,7 @@
     ],
   ];
   /* 6.15.0 游客查看: without an account only what the official service shows to everyone. */
-  const GUEST_TABS = ['ranking', 'shop'];
+  const GUEST_TABS = ['overview', 'ranking', 'shop'];
   const labels = Object.fromEntries(
     SECTIONS.flatMap(([, items]) => items.map(([key, label]) => [key, label])),
   );
@@ -56,7 +61,8 @@
   function create(h) {
     const e = h.esc;
     let view = '';
-    const isOpen = () => !!$('accountPage') && !$('accountPage').hidden;
+    const isOpen = () => !!$('accountPage') && !$('accountPage').hidden,
+      phone = () => document.documentElement.dataset.device === 'phone';
     const face = (user, size = '') =>
       `<span class="account-face ${size}">${user?.avatar ? `<img src="${e(user.avatar)}" alt="" referrerpolicy="no-referrer">` : icon('user')}</span>`;
 
@@ -119,7 +125,7 @@
       const guest = !user && !!h.guest?.();
       $('accountHero').innerHTML = user
         ? `${h.portrait() || face(user, 'large')}<div><b>${e(user.name)}</b><small>ID ${e(user.id || '待读取')}</small><small>${account.expired ? '登录已过期' : '登录有效至 ' + until(account.expiresAt) + (account.renewable ? ' · 到期前自动续期' : '')}</small><button type="button" id="accountToken" class="account-token">Token 刷新与记录</button></div>`
-        : `${face(null, 'large')}<div><b>游客</b><small>${guest ? '游客模式：只能查看官方公开数据（排行榜、浏览自制谱商店）' : '登录后可使用背包、成绩与机台功能'}</small>${guest ? '<button type="button" id="accountGuestLogin" class="account-token">登录账号</button>' : ''}</div>`;
+        : `${face(null, 'large')}<div><b>游客</b><small>${guest ? '游客模式：只能查看官方公开数据（排行榜、自制谱商店与评论）' : '登录后可使用背包、成绩与机台功能'}</small>${guest ? '<button type="button" id="accountGuestLogin" class="account-token">登录账号</button>' : ''}</div>`;
       $('accountLogout').hidden = !user;
       $('accountScan').hidden = !user;
       $('accountPage').classList.toggle('guest-mode', guest);
@@ -128,7 +134,13 @@
         .forEach((b) => (b.hidden = guest && !GUEST_TABS.includes(b.dataset.accountTab)));
       $('accountPage')
         .querySelectorAll('.account-tab-group')
-        .forEach((g) => (g.hidden = ![...g.querySelectorAll('[data-account-tab]')].some((b) => !b.hidden)));
+        .forEach(
+          (g) =>
+            (g.hidden = ![...g.querySelectorAll('[data-account-tab]')].some(
+              // On a phone 概览 is the page itself, not an entry: a guest's 我的 would be empty.
+              (b) => !b.hidden && !(guest && phone() && b.dataset.accountTab === 'overview'),
+            )),
+        );
       if ($('accountGuestLogin')) $('accountGuestLogin').onclick = () => h.onLogin();
       if ($('accountToken')) $('accountToken').onclick = () => h.onToken?.();
       $('accountPage')
@@ -159,7 +171,7 @@
       }
       if (!isOpen()) return false;
       const phone = document.documentElement.dataset.device === 'phone',
-        usable = h.accounts().some((a) => a.active && !a.expired);
+        usable = h.accounts().some((a) => a.active && !a.expired) || !!h.guest?.();
       if (view === 'scan' || (phone && view !== 'overview' && usable)) h.onSection('overview');
       else hide();
       return true;
@@ -170,6 +182,9 @@
         rows = h.accounts();
       layer.id = 'accountPicker';
       layer.className = 'account-picker';
+      // 6.16.0: without a network only 游客查看 opens (it says what cannot be read); a saved account or a
+      // new login would only fail.
+      const offline = !!root.DCNet && !root.DCNet.online();
       // 6.14.0: a window in the middle of the screen; each account says how its login stands.
       const state = (a) =>
         a.expired
@@ -177,7 +192,7 @@
             ? '<span class="session-state warn">已过期 · 点击自动续期</span>'
             : '<span class="session-state bad">需要重新登录</span>'
           : `<span class="session-state ok">登录有效 · 至 ${e(until(a.expiresAt))}</span>`;
-      layer.innerHTML = `<div class="account-picker-panel" role="dialog" aria-modal="true" aria-label="选择账号"><div class="account-picker-head"><h3>选择账号 <small>${rows.length ? rows.length + ' 个已保存' : '还没有登录'}</small></h3><button type="button" class="account-picker-close" id="accountPickerClose" aria-label="关闭">×</button></div><div class="account-picker-list">${rows.map((a) => `<div class="account-picker-row ${a.active ? 'active' : ''} ${a.expired ? 'expired' : ''}"><button data-account-open="${e(a.key)}" title="${e(a.user.name)}">${face(a.user, 'large')}<b>${e(a.user.name)}</b>${a.active ? '<small>当前账号</small>' : ''}${state(a)}</button><button class="account-remove" data-account-remove="${e(a.key)}" aria-label="移除 ${e(a.user.name)}" title="从本机移除">×</button></div>`).join('')}<div class="account-picker-row guest-row"><button id="accountGuest" title="不登录，只看官方公开数据"><span class="account-face large guest">${icon('chart')}</span><b>游客查看</b><small>排行榜 · 浏览商店</small></button></div><div class="account-picker-row"><button id="accountAdd" title="登录${rows.length ? '另一个' : ''}账号"><span class="account-face large empty">${icon('plus')}</span><b>${rows.length ? '添加账号' : '登录'}</b><small>扫码或短信</small></button></div></div><p class="field-hint">点头像进入该账号的主页。每个账号的背包、成绩与设置各自独立；登录信息只保存在本机。“游客查看”不需要登录，只能看排行榜等官方公开数据和浏览自制谱商店。</p></div>`;
+      layer.innerHTML = `<div class="account-picker-panel" role="dialog" aria-modal="true" aria-label="选择账号"><div class="account-picker-head"><h3>选择账号 <small>${rows.length ? rows.length + ' 个已保存' : '还没有登录'}</small></h3><button type="button" class="account-picker-close" id="accountPickerClose" aria-label="关闭">×</button></div><div class="account-picker-list">${rows.map((a) => `<div class="account-picker-row ${a.active ? 'active' : ''} ${a.expired ? 'expired' : ''}"><button data-account-open="${e(a.key)}" title="${offline ? '离线：需要联网才能使用账号' : e(a.user.name)}" ${offline ? 'disabled' : ''}>${face(a.user, 'large')}<b>${e(a.user.name)}</b>${a.active ? '<small>当前账号</small>' : ''}${offline ? '<span class="session-state bad">离线 · 需要联网</span>' : state(a)}</button><button class="account-remove" data-account-remove="${e(a.key)}" aria-label="移除 ${e(a.user.name)}" title="从本机移除">×</button></div>`).join('')}<div class="account-picker-row guest-row"><button id="accountGuest" title="不登录，只看官方公开数据"><span class="account-face large guest">${icon('chart')}</span><b>游客查看</b><small>排行榜 · 商店 · 评论</small></button></div><div class="account-picker-row"><button id="accountAdd" title="${offline ? '离线：需要联网才能登录' : '登录' + (rows.length ? '另一个' : '') + '账号'}" ${offline ? 'disabled' : ''}><span class="account-face large empty">${icon('plus')}</span><b>${rows.length ? '添加账号' : '登录'}</b><small>扫码或短信</small></button></div></div>${offline ? '<p class="merge-warning account-offline">当前没有网络：已保存的账号和登录暂不可用，只能以游客身份进入。</p>' : ''}<p class="field-hint">点头像进入该账号的主页。每个账号的背包、成绩与设置各自独立；登录信息只保存在本机。“游客查看”不需要登录，只能看排行榜、自制谱商店和评论等官方公开数据。</p></div>`;
       document.body.append(layer);
       layer.onclick = (event) => {
         if (event.target === layer) closePicker();
@@ -209,6 +224,10 @@
       });
       layer.querySelector('button').focus();
     }
+    // The picker follows the network while it is open.
+    root.DCNet?.on(() => {
+      if ($('accountPicker') && !$('accountConfirm')) openPicker();
+    });
     function closePicker() {
       $('accountPicker')?.remove();
       $('accountConfirm')?.remove();
@@ -238,5 +257,5 @@
     });
     return { show, refresh, hide, back, openPicker, isOpen, group, view: () => view };
   }
-  root.DCAccountPage = { create, labels, SECTIONS };
+  root.DCAccountPage = { create, labels, SECTIONS, GUEST_TABS };
 })(typeof window === 'undefined' ? globalThis : window);

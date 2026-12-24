@@ -90,6 +90,104 @@ async function mergeDuration(item) {
     URL.revokeObjectURL(url);
   }
 }
+/* m:ss.s — 6.16.0: rounded once, so 239.96 s is 4:00.0 and never 3:60. */
+function mergeClock(v) {
+  if (v === null || !Number.isFinite(v)) return '无法读取';
+  const tenths = Math.round(Math.max(0, v) * 10),
+    sec = (tenths % 600) / 10;
+  return Math.floor(tenths / 600) + ':' + (sec < 10 ? '0' : '') + sec.toFixed(1);
+}
+/** Same tempo, or one is twice the other (230 and 115 count the same music). */
+function mergeBpm(a, b) {
+  if (!(a > 0 && b > 0)) return { ok: null, note: '' };
+  const r = a > b ? a / b : b / a;
+  if (Math.abs(r - 1) < 1e-6) return { ok: true, note: '' };
+  if (Math.abs(r - 2) < 2e-3 || Math.abs(r - 4) < 4e-3)
+    return { ok: true, note: '（' + Math.round(r) + ' 倍关系，同一节奏）' };
+  return { ok: false, note: '' };
+}
+
+/* ---- 6.16.0: what two recordings share, from their sound (DCAudioAlign in a worker) ---- */
+const alignCache = new Map();
+async function alignFeatures(file, say) {
+  const key = file.meta.size + ':' + file.meta.crc;
+  if (alignCache.has(key)) return alignCache.get(key);
+  const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (typeof Worker === 'undefined' || !Offline || !window.DCAudioAlign)
+    throw Error('此环境不能解码和比对音乐');
+  const record = DCMedia.isStub(file.value) ? await DCMedia.read(file.key) : file.value;
+  if (!record?.data) throw Error('读不到音乐文件');
+  say('解码 ' + file.name.split('/').pop());
+  const buffer = await new Offline(1, 1, 22050).decodeAudioData(record.data.slice().buffer),
+    mono = new Float32Array(buffer.length);
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const d = buffer.getChannelData(c);
+    for (let i = 0; i < d.length; i++) mono[i] += d[i] / buffer.numberOfChannels;
+  }
+  const worker = new Worker('js/chart/align-worker.js?v=6.16.0');
+  try {
+    const fx = await new Promise((resolve, reject) => {
+      worker.onmessage = (e) => {
+        if (e.data.type === 'progress')
+          say('分析 ' + file.name.split('/').pop() + ' · ' + Math.round(e.data.value * 100) + '%');
+        if (e.data.type === 'done') resolve(e.data.fx);
+        if (e.data.type === 'error') reject(Error(e.data.message));
+      };
+      worker.onerror = (e) => reject(Error(e.message || '分析失败'));
+      worker.postMessage({ samples: mono.buffer, rate: buffer.sampleRate }, [mono.buffer]);
+    });
+    alignCache.set(key, fx);
+    while (alignCache.size > 4) alignCache.delete(alignCache.keys().next().value);
+    return fx;
+  } finally {
+    worker.terminate();
+  }
+}
+/** Notes of a song's difficulties whose time has no music in the other recording. */
+function mergeStranded(item, map) {
+  let count = 0;
+  for (const ch of item.charts) {
+    if (ch.stub || !Array.isArray(ch.notes)) continue;
+    for (const n of ch.notes) {
+      const t = C.beatToTime(ch, C.beatValue(n.beat));
+      if (Number.isFinite(t) && map(t) === null) count++;
+    }
+  }
+  return count;
+}
+async function mergeAlign(target, source, report, say) {
+  // Both at once: each recording is measured in its own worker.
+  const [fa, fb] = await Promise.all([
+    alignFeatures(report.audio.target, say),
+    alignFeatures(report.audio.source, say),
+  ]);
+  say('比对两份音乐');
+  const result = await DCAudioAlign.compare(fa, fb, () => new Promise((r) => setTimeout(r, 0)));
+  const [liveTarget, liveSource] = [await ensureCharts(target.id), await ensureCharts(source.id)];
+  result.strandedSource = mergeStranded(liveSource, (t) => DCAudioAlign.mapBack(result, t));
+  result.strandedTarget = mergeStranded(liveTarget, (t) => DCAudioAlign.mapForward(result, t));
+  result.main = DCAudioAlign.mainShift(result);
+  return result;
+}
+/** Two bars, one per recording: the shared pieces in matching colours, the rest hatched. */
+function mergeTimeline(align, names) {
+  const span = Math.max(align.sound.a.end, align.sound.b.end, 1),
+    pct = (t) => ((Math.max(0, t) / span) * 100).toFixed(2) + '%',
+    bar = (side, end, label) =>
+      `<div class="merge-bar"><span class="merge-bar-name">${esc(label)}</span><div class="merge-bar-track" style="width:${pct(end)}">${align.pieces
+        .map(
+          (p, i) =>
+            `<i class="merge-piece" style="left:${((p[side][0] / end) * 100).toFixed(2)}%;width:${(((p[side][1] - p[side][0]) / end) * 100).toFixed(2)}%;--hue:${(i * 67) % 360}" title="${mergeClock(p[side][0])}–${mergeClock(p[side][1])}"></i>`,
+        )
+        .join('')}</div><small>${mergeClock(end)}</small></div>`;
+  return bar('a', align.sound.a.end, names[0]) + bar('b', align.sound.b.end, names[1]);
+}
+const ALIGN_KIND = {
+  same: '同一份音乐，时间完全对齐',
+  shifted: '同一首音乐，只是开头或结尾的长短不同',
+  edited: '同一首音乐的不同剪辑：有共同的段落，也有只在一边的段落',
+  different: '没有找到共同的音乐段落：可能不是同一首歌',
+};
 async function mergeCheck(target, source) {
   const [ta, sa] = [mergeFile(target, 'audioName'), mergeFile(source, 'audioName')],
     [tc, sc] = [mergeFile(target, 'backgroundName'), mergeFile(source, 'backgroundName')],
@@ -97,8 +195,7 @@ async function mergeCheck(target, source) {
     [td, sd] = await Promise.all([mergeDuration(target), mergeDuration(source)]);
   const sameFile = (x, y) =>
     !x && !y ? true : !x || !y ? false : x.meta.size === y.meta.size && x.meta.crc === y.meta.crc;
-  const time = (v) =>
-    v === null ? '无法读取' : Math.floor(v / 60) + ':' + String(Math.round(v % 60)).padStart(2, '0');
+  const time = mergeClock;
   const fileText = (f) =>
     f ? f.name.split('/').pop() + ' · ' + Math.max(1, Math.round(f.meta.size / 1024)) + ' KB' : '没有';
   const rows = [
@@ -110,7 +207,7 @@ async function mergeCheck(target, source) {
       mergeText(target.song.title) === mergeText(source.song.title),
     ],
     [1, '音乐时长', time(td), time(sd), td === null || sd === null ? null : Math.abs(td - sd) <= 0.5],
-    [1, 'BPM', String(tt.bpm), String(st.bpm), Math.abs(tt.bpm - st.bpm) < 1e-6],
+    [1, 'BPM', String(tt.bpm), String(st.bpm) + mergeBpm(tt.bpm, st.bpm).note, mergeBpm(tt.bpm, st.bpm).ok],
     [1, 'Offset', tt.offset + ' ms', st.offset + ' ms', Math.abs(tt.offset - st.offset) < 0.5],
     [
       2,
@@ -122,7 +219,13 @@ async function mergeCheck(target, source) {
     [3, '音乐文件', fileText(ta), fileText(sa), sameFile(ta, sa)],
     [3, '曲绘', fileText(tc), fileText(sc), sameFile(tc, sc)],
   ];
-  return { rows, audio: { target: ta, source: sa }, cover: { target: tc, source: sc } };
+  return {
+    rows,
+    audio: { target: ta, source: sa },
+    cover: { target: tc, source: sc },
+    durations: [td, sd],
+    timing: [tt, st],
+  };
 }
 function mergeSongsModal(targetId = session.activeSongId) {
   if (!mutationAllowed()) return;
@@ -146,6 +249,139 @@ function mergeSongsModal(targetId = session.activeSongId) {
   );
   let report = null,
     run = 0;
+  const mark = (ok) =>
+    ok === null
+      ? '<i class="merge-unknown">?</i>'
+      : ok
+        ? '<i class="merge-ok">✓</i>'
+        : '<i class="merge-bad">✗</i>';
+  const tiers = {
+    1: '第一级：曲名、音乐时长、BPM、Offset',
+    2: '第二级：艺术家',
+    3: '第三级：音乐文件与曲绘',
+  };
+  const chartList = (item) =>
+    item.charts
+      .map(
+        (c) =>
+          `${esc(c.name)}${c.level !== undefined ? ' ' + esc(String(c.level)) : ''}${c.creator ? ' · ' + esc(c.creator) : ''}`,
+      )
+      .join('<br>');
+  /* The rows the music comparison can settle: the length, and whether the beat grids meet once the
+     recordings are lined up. */
+  const settle = (result) => {
+    const rows = result.rows.map((r) => [...r]),
+      al = result.align;
+    if (!al) return rows;
+    const [td, sd] = result.durations;
+    if (rows[1][4] === false && (al.kind === 'same' || al.kind === 'shifted')) {
+      rows[1][4] = true;
+      rows[1][3] += '（音乐相同，只是' + (sd < td ? '更短' : '更长') + '）';
+    }
+    const shift = al.main;
+    if (shift !== null) {
+      const [tt, st] = result.timing,
+        beat = 60 / Math.max(tt.bpm || 0, st.bpm || 0, 1),
+        // The first beat of each chart, in the target's music.
+        a0 = -(tt.offset || 0) / 1000,
+        b0 = -(st.offset || 0) / 1000 - shift,
+        d = ((((a0 - b0) % beat) + beat * 1.5) % beat) - beat / 2;
+      rows[3][3] += ' · 对齐后节拍差 ' + Math.round(d * 1000) + ' ms';
+      rows[3][4] = Math.abs(d) < 0.015;
+    }
+    return rows;
+  };
+  let alignNote = '';
+  const draw = () => {
+    const result = report,
+      source = session.songs.find((s) => s.id === $('mergeSourceSong').value),
+      rows = settle(result),
+      al = result.align,
+      kept = {
+        mergeAudio: document.querySelector('input[name="mergeAudio"]:checked')?.value,
+        mergeCover: document.querySelector('input[name="mergeCover"]:checked')?.value,
+        sure: $('mergeSure')?.checked,
+      };
+    const firstBad = rows.some((r) => r[0] === 1 && r[4] === false),
+      audioDiff = result.audio.target && result.audio.source && !rows[5][4],
+      coverDiff = result.cover.target && result.cover.source && !rows[6][4];
+    const choose = (name, label, options, chosen) =>
+      `<fieldset class="merge-keep"><legend>${label}</legend>${options
+        .map(
+          ([value, text]) =>
+            `<label><input type="radio" name="${name}" value="${value}" ${value === chosen ? 'checked' : ''}><span>${text}</span></label>`,
+        )
+        .join('')}</fieldset>`;
+    const fitText = (n, whose) =>
+      n
+        ? `<small class="merge-warn-line">${whose}有 ${n} 个音符落在对方没有的段落，统一后这些音符没有对应的音乐。</small>`
+        : '';
+    const audioDefault =
+      kept.mergeAudio ||
+      (al && (al.kind === 'same' || al.kind === 'shifted') ? 'target' : al ? 'each' : 'target');
+    const audioBox = !audioDiff
+      ? ''
+      : `<section class="merge-audio"><h4>音乐内容比对</h4>${
+          al
+            ? `<p class="merge-kind" data-kind="${al.kind}">${ALIGN_KIND[al.kind]}（共同部分约占 ${Math.round(al.shared * 100)}%）</p>${mergeTimeline(al, ['本曲', '另一条'])}<ul class="merge-pieces">${al.pieces
+                .map(
+                  (p) =>
+                    `<li>本曲 ${mergeClock(p.a[0])}–${mergeClock(p.a[1])} = 另一条 ${mergeClock(p.b[0])}–${mergeClock(p.b[1])} · 另一条${p.shift >= 0 ? '晚' : '早'} ${Math.abs(p.shift * 1000).toFixed(1)} ms · 相似度 ${Math.round(p.likeness * 100)}%</li>`,
+                )
+                .join(
+                  '',
+                )}${al.onlyA.map((g) => `<li class="only">只在本曲：${mergeClock(g[0])}–${mergeClock(g[1])}</li>`).join('')}${al.onlyB.map((g) => `<li class="only">只在另一条：${mergeClock(g[0])}–${mergeClock(g[1])}</li>`).join('')}</ul>`
+            : `<p class="field-hint" id="mergeAlignState">${esc(alignNote || '正在比对两份音乐…')}</p>`
+        }${choose(
+          'mergeAudio',
+          '音乐文件不同，怎么处理？',
+          [
+            [
+              'target',
+              `统一用本曲的音乐${al && al.main !== null ? `，另一条的难度 Offset 自动${al.main >= 0 ? '加' : '减'} ${Math.abs(al.main * 1000).toFixed(1)} ms` : ''}${al ? fitText(al.strandedSource, '另一条的难度里') : ''}`,
+            ],
+            [
+              'source',
+              `统一用另一条的音乐${al && al.main !== null ? `，本曲的难度 Offset 自动${al.main >= 0 ? '减' : '加'} ${Math.abs(al.main * 1000).toFixed(1)} ms` : ''}${al ? fitText(al.strandedTarget, '本曲的难度里') : ''}`,
+            ],
+            ['each', '各难度保留自己的音乐（剪辑不同时最稳妥；歌曲下会有两个音乐文件）'],
+          ],
+          audioDefault,
+        )}</section>`;
+    $('mergeReport').innerHTML =
+      `<h4>难度与谱师（谱师记录在各自的难度上，合并后不变）</h4><table class="merge-table"><thead><tr><th></th><th>本曲</th><th>另一条</th></tr></thead><tbody><tr><th>难度</th><td>${chartList(target)}</td><td>${chartList(source)}</td></tr></tbody></table>` +
+      [1, 2, 3]
+        .map(
+          (tier) =>
+            `<h4>${tiers[tier]}</h4><table class="merge-table"><thead><tr><th></th><th>本曲</th><th>另一条</th><th></th></tr></thead><tbody>${rows
+              .filter((r) => r[0] === tier)
+              .map(
+                (r) =>
+                  `<tr class="${r[4] === false ? 'differs' : ''}"><th>${r[1]}</th><td>${esc(r[2] || '—')}</td><td>${esc(r[3] || '—')}</td><td>${mark(r[4])}</td></tr>`,
+              )
+              .join('')}</tbody></table>`,
+        )
+        .join('') +
+      audioBox +
+      (firstBad
+        ? `<p class="merge-warning">第一级有不一致：看起来不是同一首歌（或音乐、BPM、Offset 不同，合并后部分难度可能对不上拍）。不同的歌请用分组归类。</p><label class="check-line"><input type="checkbox" id="mergeSure" ${kept.sure ? 'checked' : ''}> 我确认这是同一首歌，仍要合并</label>`
+        : '') +
+      (coverDiff
+        ? choose(
+            'mergeCover',
+            '曲绘不同，保留哪个？',
+            [
+              ['target', `本曲（${esc(target.song.title)}）`],
+              ['source', `另一条（${esc(source.song.title)}）`],
+            ],
+            kept.mergeCover || 'target',
+          )
+        : '') +
+      `<p class="field-hint">合并后保留本曲的曲名和艺术家；另一条记录的难度移入后，这条记录从歌曲库移除。</p>`;
+    const sure = $('mergeSure');
+    $('confirmMergeSongs').disabled = !!sure && !sure.checked;
+    if (sure) sure.onchange = () => ($('confirmMergeSongs').disabled = !sure.checked);
+  };
   const update = async () => {
     const mine = ++run,
       source = session.songs.find((s) => s.id === $('mergeSourceSong').value);
@@ -158,44 +394,23 @@ function mergeSongsModal(targetId = session.activeSongId) {
       return;
     }
     report = result;
-    const mark = (ok) =>
-      ok === null
-        ? '<i class="merge-unknown">?</i>'
-        : ok
-          ? '<i class="merge-ok">✓</i>'
-          : '<i class="merge-bad">✗</i>';
-    const tiers = {
-      1: '第一级：曲名、音乐时长、BPM、Offset',
-      2: '第二级：艺术家',
-      3: '第三级：音乐文件与曲绘',
-    };
-    const firstBad = result.rows.some((r) => r[0] === 1 && r[4] === false),
-      audioDiff = result.audio.target && result.audio.source && !result.rows[5][4],
-      coverDiff = result.cover.target && result.cover.source && !result.rows[6][4];
-    const choose = (name, label) =>
-      `<fieldset class="merge-keep"><legend>${label}不同，保留哪个？</legend><label><input type="radio" name="${name}" value="target" checked> 本曲（${esc(target.song.title)}）</label><label><input type="radio" name="${name}" value="source"> 另一条（${esc(source.song.title)}）</label></fieldset>`;
-    $('mergeReport').innerHTML =
-      [1, 2, 3]
-        .map(
-          (tier) =>
-            `<h4>${tiers[tier]}</h4><table class="merge-table"><thead><tr><th></th><th>本曲</th><th>另一条</th><th></th></tr></thead><tbody>${result.rows
-              .filter((r) => r[0] === tier)
-              .map(
-                (r) =>
-                  `<tr class="${r[4] === false ? 'differs' : ''}"><th>${r[1]}</th><td>${esc(r[2] || '—')}</td><td>${esc(r[3] || '—')}</td><td>${mark(r[4])}</td></tr>`,
-              )
-              .join('')}</tbody></table>`,
-        )
-        .join('') +
-      (firstBad
-        ? `<p class="merge-warning">第一级有不一致：看起来不是同一首歌（或音乐、BPM、Offset 不同，合并后部分难度可能对不上拍）。不同的歌请用分组归类。</p><label class="check-line"><input type="checkbox" id="mergeSure"> 我确认这是同一首歌，仍要合并</label>`
-        : '') +
-      (audioDiff ? choose('mergeAudio', '音乐文件') : '') +
-      (coverDiff ? choose('mergeCover', '曲绘') : '') +
-      `<p class="field-hint">合并后保留本曲的曲名和艺术家；另一条记录的难度移入后，这条记录从歌曲库移除。</p>`;
-    const sure = $('mergeSure');
-    $('confirmMergeSongs').disabled = !!sure;
-    if (sure) sure.onchange = () => ($('confirmMergeSongs').disabled = !sure.checked);
+    alignNote = '';
+    draw();
+    if (!result.audio.target || !result.audio.source || result.rows[5][4]) return;
+    // The music differs as a file: whether it is the same music is measured on its sound.
+    try {
+      const al = await mergeAlign(target, source, result, (text) => {
+        if (mine !== run) return;
+        alignNote = '正在比对两份音乐：' + text + '…';
+        if ($('mergeAlignState')) $('mergeAlignState').textContent = alignNote;
+      });
+      if (mine !== run || !$('mergeReport')) return;
+      report.align = al;
+    } catch (e) {
+      if (mine !== run || !$('mergeReport')) return;
+      alignNote = '无法比对音乐内容：' + e.message + '。仍可按上面的核对结果合并。';
+    }
+    draw();
   };
   $('mergeSourceSong').onchange = update;
   update();
@@ -231,7 +446,19 @@ function mergeSongsModal(targetId = session.activeSongId) {
           }
         }
       };
-      unify('audioName', keepAudio, report.audio);
+      // 6.16.0: the music the difficulties now share is lined up with the one each was written for.
+      const shift = report.align?.main;
+      if (keepAudio !== 'each' && report.audio.target && report.audio.source && Number.isFinite(shift)) {
+        const sourceFolder = 'merged-' + sourceId + '/';
+        for (const ch of merged.charts) {
+          const fromSource = movedIds.has(ch.id) || ch.filename?.startsWith(sourceFolder);
+          if (keepAudio === 'target' && fromSource)
+            ch.offset = Math.round(((ch.offset || 0) + shift * 1000) * 10) / 10;
+          if (keepAudio === 'source' && !fromSource)
+            ch.offset = Math.round(((ch.offset || 0) - shift * 1000) * 10) / 10;
+        }
+      }
+      if (keepAudio !== 'each') unify('audioName', keepAudio, report.audio);
       unify('backgroundName', keepCover, report.cover);
       deletionBusy = true;
       await DCMedia.persist(result.assets);
