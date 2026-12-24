@@ -191,7 +191,7 @@ const DCConvert = (() => {
   /* ---- running ffmpeg ---- */
   function workerRun(core, input, args, out, t) {
     return new Promise((resolve, reject) => {
-      const worker = new Worker('js/convert/convert-worker.js?v=6.16.0');
+      const worker = new Worker('js/convert/convert-worker.js?v=6.17.0');
       let lines = 0;
       const stop = () => {
         worker.terminate();

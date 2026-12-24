@@ -181,6 +181,29 @@ $('recLabBtn').onclick = () => {
   }).catch((err) => toast('REC 实验室未能打开：' + err.message));
 };
 
+/* 6.17.0 手序分析 (实验室): DCHands with 大枫树·枫律 V26 by 梅普露, in a worker. */
+$('handsBtn').onclick = () => {
+  if (!ready) return;
+  if (isShow()) return toast('手序分析只支持经典六键谱面');
+  pause();
+  DCHandsView.open({
+    esc,
+    header,
+    open: openModal,
+    chart: () => chart(),
+    thanks: () => docsModal('THANKS.md', '致谢'),
+    jump: (id) => {
+      const n = chart().notes.find((n) => n.id === id);
+      if (!n) return;
+      $('modal').close();
+      selection = new Set([id]);
+      seek(C.beatToTime(chart(), n.beat), true);
+      setTool('select');
+      updateSelectionUI();
+      drawDirty = true;
+    },
+  });
+};
 $('playLabBtn').onclick = () => {
   if (!ready || !mutationAllowed()) return;
   pause();

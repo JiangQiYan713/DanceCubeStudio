@@ -1,0 +1,545 @@
+/*
+ * 6.17.0 DanceCube Studio 手序分析 (DCHands). Written by Claude (Anthropic) for DanceCube Studio.
+ *
+ * Which limb plays each note of a classic six-key chart, where it is hard, and where a chart asks for
+ * more than a player can give. Built after studying 大枫树·枫律 V26 by 梅普露 (fenglv-hands.js, used
+ * with the author's permission and credited in THANKS.md); its ideas (groups of simultaneous starts,
+ * holds that keep a hand, a beam of candidate paths, explanations per note) are taken over, the code
+ * and the cost model are our own. What is new, see HANDS.md:
+ *   - besides both hands, the forearms (elbows) and, for five or six keys at once, the body and head.
+ *     A forearm presses one key or two neighbouring keys of its own side (hand on 1, elbow on 2);
+ *     it is slow, so the search uses it only when the hands cannot do it alone, or to hold a long
+ *     note while the hands play on (elbows on 2 and 5, hands above them);
+ *   - fake notes (end = start) are left out and listed, also when they come from a TXT file;
+ *   - a note on a key whose own hold has not ended is a chart error, not a hard note;
+ *   - the result keeps the input order (inputIndex) and gives every note a limb, a reason and flags.
+ *
+ * Key numbers 1–6 as on the machine, seen from the player: 1 upper left, 2 left, 3 lower left,
+ * 4 upper right, 5 right, 6 lower right (lane + 1 of the editor).
+ */
+(function (root) {
+  'use strict';
+  const VERSION = '1.0.0';
+  // Positions on the hexagon (unit radius).
+  const POS = {
+    1: [-0.5, 0.866],
+    2: [-1, 0],
+    3: [-0.5, -0.866],
+    4: [0.5, 0.866],
+    5: [1, 0],
+    6: [0.5, -0.866],
+  };
+  const dist = (a, b) => Math.hypot(POS[a][0] - POS[b][0], POS[a][1] - POS[b][1]);
+  const sideOf = (k) => (k <= 3 ? 'L' : 'R');
+  const LIMBS = ['L', 'R', 'LE', 'RE', 'B', 'H'];
+  const NAMES = { L: '左手', R: '右手', LE: '左肘', RE: '右肘', B: '身体', H: '头' };
+  // What each limb may press. Forearms: one key or two neighbours of their side.
+  const REACH = {
+    L: [[1], [2], [3], [4], [5], [6]],
+    R: [[4], [5], [6], [1], [2], [3]],
+    LE: [[1], [2], [3], [1, 2], [2, 3]],
+    RE: [[4], [5], [6], [4, 5], [5, 6]],
+    B: [[3], [6]],
+    H: [[1], [4]],
+  };
+  const HOME = { L: 2, R: 5, LE: 2, RE: 5, B: 3, H: 1 };
+  const W = {
+    travel: 0.6, // per unit of distance
+    speed: 2.2, // per unit of (speed − comfortable speed)²
+    comfort: 6, // keys of distance per second that cost nothing extra
+    rush: 1.4, // per (0.15 s / time since the limb was last used), above 1
+    cross: 1.6, // a hand on the other side (2.6 for the far key 2 / 5)
+    crossed: 4, // hands crossed over each other
+    forearm: 3.2, // a forearm on a tap
+    forearmHold: 2.2, // a forearm on a hold
+    forearmMove: 1.5, // a forearm that moves to another key
+    body: 7, // body or head
+    jack: 2.5, // same hand, same key, faster than 0.11 s
+    conflict: 1000,
+  };
+  const EPS = 1e-6;
+
+  /* ---- time ---- */
+  function clockOf(chart) {
+    const bpm = Number(chart.bpm);
+    if (!(bpm > 0)) throw TypeError('BPM 无效');
+    const points = [{ beat: 0, bpm }, ...(chart.timings || []).map((t) => ({ beat: +t.beat, bpm: +t.bpm }))]
+      .filter((t) => t.bpm > 0 && Number.isFinite(t.beat))
+      .sort((a, b) => a.beat - b.beat);
+    const raw = (beat) => {
+      let t = 0;
+      for (let i = 0; i < points.length; i++) {
+        const from = points[i].beat,
+          to = i + 1 < points.length ? points[i + 1].beat : Infinity;
+        if (beat <= from) break;
+        t += ((Math.min(beat, to) - from) * 60) / points[i].bpm;
+      }
+      if (beat < 0) t = (beat * 60) / points[0].bpm;
+      return t;
+    };
+    const zero = raw(Number(chart.audioBeat) || 0) + (Number(chart.offset) || 0) / 1000;
+    return (beat) => raw(beat) - zero;
+  }
+
+  /* ---- input ---- */
+  function prepare(chart, options) {
+    if (chart.mode === 'show') throw TypeError('秀谱不在手序分析范围内');
+    const time = options.beatToTime ? (b) => options.beatToTime(chart, b) : clockOf(chart),
+      lag = Math.max(0, Math.min(0.2, (options.lag ?? 40) / 1000)),
+      notes = [],
+      skipped = [];
+    (chart.notes || []).forEach((n, inputIndex) => {
+      const lane = Number(n.lane),
+        beat = Number(n.beat),
+        end = n.end === undefined || n.end === null ? null : Number(n.end);
+      if (!(lane >= 0 && lane <= 5) || !Number.isFinite(beat)) {
+        skipped.push({ inputIndex, why: '键位或拍数无效' });
+        return;
+      }
+      if (end !== null && Math.abs(end - beat) < 1e-9) {
+        skipped.push({ inputIndex, why: '假键：不需要按' });
+        return;
+      }
+      const t = time(beat),
+        te = end === null ? t : time(end);
+      notes.push({
+        inputIndex,
+        id: n.id ?? null,
+        key: lane + 1,
+        beat,
+        end,
+        t,
+        te,
+        hold: end !== null && te > t,
+      });
+    });
+    notes.sort((a, b) => a.t - b.t || a.key - b.key);
+    const groups = [];
+    for (const n of notes) {
+      const g = groups.at(-1);
+      if (g && Math.abs(g.t - n.t) < EPS) g.notes.push(n);
+      else groups.push({ t: n.t, notes: [n] });
+    }
+    // The most keys down at once from each start until its longest hold ends: forearms and body are
+    // only worth it where the hands alone are not enough.
+    const ends = notes.filter((n) => n.hold).map((n) => [n.t, n.te]);
+    for (const g of groups) {
+      const until = Math.max(g.t, ...g.notes.map((n) => n.te));
+      let peak = 0;
+      for (const h of groups) {
+        if (h.t < g.t - EPS) continue;
+        if (h.t > until + EPS) break;
+        const down = h.notes.length + ends.filter(([a, b]) => a < h.t - EPS && b > h.t + EPS).length;
+        peak = Math.max(peak, down);
+      }
+      g.peak = peak;
+    }
+    return { notes, groups, skipped, lag };
+  }
+
+  /* ---- one state of the search: where each limb is and until when it is busy ---- */
+  function startState() {
+    const limbs = {};
+    for (const l of LIMBS) limbs[l] = { keys: [HOME[l]], free: -Infinity, used: -Infinity, busy: -Infinity };
+    return { cost: 0, limbs, back: null, pick: null };
+  }
+  /* Every way to give the keys of a group to limbs that are free. */
+  function assignments(keys, state, t, allow) {
+    const out = [],
+      free = LIMBS.filter((l) => state.limbs[l].busy <= t + EPS && allow[l]);
+    // Hand and forearm are one arm: while the forearm is down, its hand stays on its own side.
+    const down = (l, picks) =>
+      picks.find((p) => p.limb === l)?.keys ?? (state.limbs[l].busy > t + EPS ? state.limbs[l].keys : null);
+    const armOk = (picks) => {
+      for (const [hand, arm] of [
+        ['L', 'LE'],
+        ['R', 'RE'],
+      ]) {
+        const h = down(hand, picks);
+        if (h && down(arm, picks) && h.some((k) => sideOf(k) !== hand)) return false;
+      }
+      return true;
+    };
+    const walk = (left, used, picks) => {
+      if (!left.length) {
+        if (armOk(picks)) out.push(picks);
+        return;
+      }
+      const k = left[0];
+      // A forearm already holding one key may roll onto the neighbour as well (肘部加压相邻键).
+      for (const l of ['LE', 'RE']) {
+        const x = state.limbs[l];
+        const on = Object.keys(x.ends || {})
+          .map(Number)
+          .filter((y) => x.ends[y] > t + EPS);
+        if (used.has(l) || !allow[l] || on.length !== 1) continue;
+        if (!REACH[l].some((set) => set.length === 2 && set.includes(k) && set.includes(on[0]))) continue;
+        used.add(l);
+        walk(
+          left.filter((y) => y !== k),
+          used,
+          [...picks, { limb: l, keys: [k], extend: on[0] }],
+        );
+        used.delete(l);
+      }
+      for (const l of free) {
+        if (used.has(l)) continue;
+        for (const set of REACH[l]) {
+          if (!set.includes(k) || !set.every((x) => left.includes(x))) continue;
+          if (set.length === 2 && set[0] !== k) continue; // a pair once, from its first key
+          used.add(l);
+          walk(
+            left.filter((x) => !set.includes(x)),
+            used,
+            [...picks, { limb: l, keys: set }],
+          );
+          used.delete(l);
+        }
+      }
+    };
+    walk(keys, new Set(), []);
+    return out;
+  }
+  function stepCost(state, picks, group, held, explain) {
+    let cost = 0;
+    const t = group.t,
+      notes = [];
+    const at = Object.fromEntries(picks.map((p) => [p.limb, p]));
+    for (const p of picks) {
+      const limb = state.limbs[p.limb],
+        key = p.keys[0],
+        from = limb.keys[0],
+        d = Math.min(...p.keys.map((k) => dist(from, k))),
+        gap = Math.max(0.02, t - Math.max(limb.free, -1e9)),
+        hold = p.keys.some((k) => group.byKey[k].hold);
+      let c = 0;
+      const why = [];
+      if (p.limb === 'L' || p.limb === 'R') {
+        c += W.travel * d;
+        const speed = d / gap;
+        if (speed > W.comfort) {
+          c += W.speed * ((speed - W.comfort) / W.comfort) ** 2;
+          if (speed > W.comfort * 1.8) why.push('急跨 ' + Math.round(gap * 1000) + ' ms');
+        }
+        const rush = 0.15 / Math.max(0.02, t - limb.used);
+        if (rush > 1) c += W.rush * (rush - 1);
+        if (d < EPS && t - limb.used < 0.11) {
+          c += W.jack;
+          why.push('同手快速连打');
+        }
+        if (sideOf(key) !== p.limb) {
+          c += key === 2 || key === 5 ? W.cross * 1.6 : W.cross;
+          why.push('伸到对侧');
+        }
+      } else if (p.extend) {
+        c += W.forearm + 1;
+        why.push('肘部加压相邻键');
+      } else if (p.limb === 'LE' || p.limb === 'RE') {
+        c += hold ? W.forearmHold : W.forearm;
+        if (d > EPS && limb.used > -Infinity) c += W.forearmMove * d + (0.3 / gap) * 2;
+        why.push(p.keys.length === 2 ? '肘压两键' : '肘部按键');
+      } else {
+        c += W.body;
+        why.push(p.limb === 'B' ? '身体按键' : '头部按键');
+      }
+      cost += c;
+      notes.push({ p, why, cost: c });
+    }
+    // Hands crossed: the left hand right of the right hand.
+    const lk = at.L ? at.L.keys[0] : (held.L ?? null),
+      rk = at.R ? at.R.keys[0] : (held.R ?? null);
+    if (lk !== null && rk !== null && POS[lk][0] > POS[rk][0] + EPS) {
+      cost += W.crossed;
+      for (const n of notes) if (n.p.limb === 'L' || n.p.limb === 'R') n.why.push('双手交叉');
+    }
+    return explain ? { cost, notes } : cost;
+  }
+  function advance(state, picks, group, cost, lag) {
+    const limbs = { ...state.limbs };
+    for (const p of picks) {
+      const end = Math.max(...p.keys.map((k) => group.byKey[k].te));
+      if (p.extend) {
+        const x = limbs[p.limb];
+        limbs[p.limb] = {
+          ...x,
+          keys: [p.extend, ...p.keys],
+          ends: { ...x.ends, [p.keys[0]]: end },
+          used: group.t,
+          busy: Math.max(x.busy, end),
+          free: Math.max(x.free, end + lag),
+        };
+        continue;
+      }
+      limbs[p.limb] = {
+        keys: p.keys,
+        ends: Object.fromEntries(p.keys.map((k) => [k, group.byKey[k].te])),
+        used: group.t,
+        busy: end > group.t + EPS ? end : group.t,
+        free: end > group.t + EPS ? end + lag : group.t,
+      };
+    }
+    return { cost: state.cost + cost, limbs, back: state, pick: picks };
+  }
+  const signature = (s) =>
+    LIMBS.map((l) => {
+      const x = s.limbs[l];
+      return x.keys.join('') + (x.busy > -Infinity ? Math.round(x.busy * 50) : '-');
+    }).join('|');
+
+  /**
+   * chart: { bpm, notes: [{ lane 0–5, beat, end }], timings?, offset?, audioBeat?, mode? }
+   * options: { beatToTime?(chart, beat), lag? (ms, default 40), beam? (default 24) }
+   */
+  function search(chart, options = {}) {
+    const { notes, groups, skipped, lag } = prepare(chart, options),
+      beam = Math.max(4, Math.min(256, options.beam || 24));
+    let states = [startState()];
+    const problems = [];
+    for (const g of groups) {
+      g.byKey = {};
+      for (const n of g.notes) {
+        if (g.byKey[n.key]) n.duplicate = true;
+        else g.byKey[n.key] = n;
+      }
+      const keys = Object.keys(g.byKey).map(Number);
+      const next = new Map();
+      for (const s of states) {
+        // Keys still held, and the limbs holding them.
+        const held = {},
+          heldKeys = new Set();
+        let busy = 0;
+        for (const l of LIMBS)
+          if (s.limbs[l].busy > g.t + EPS) {
+            busy++;
+            held[l] = s.limbs[l].keys[0];
+            for (const [k, end] of Object.entries(s.limbs[l].ends || {}))
+              if (end > g.t + EPS) heldKeys.add(+k);
+          }
+        const need = keys.length + busy,
+          allow = {
+            L: true,
+            R: true,
+            LE: need > 2 || (g.peak > 2 && keys.some((k) => g.byKey[k].hold)),
+            RE: need > 2 || (g.peak > 2 && keys.some((k) => g.byKey[k].hold)),
+            B: need > 4,
+            H: need > 4,
+          };
+        // A key pressed again while its own hold has not ended: the chart asks for the impossible.
+        const clash = keys.filter((k) => heldKeys.has(k));
+        let options = assignments(keys, s, g.t, allow);
+        let penalty = 0;
+        if (!options.length) {
+          // Nothing free enough: the cheapest assignment as if the busiest limbs were free, marked.
+          const loose = { ...s, limbs: { ...s.limbs } };
+          for (const l of LIMBS) loose.limbs[l] = { ...s.limbs[l], busy: -Infinity };
+          options = assignments(keys, loose, g.t, { L: true, R: true, LE: true, RE: true, B: true, H: true });
+          penalty = W.conflict;
+        }
+        for (const picks of options) {
+          const c = stepCost(s, picks, g, held) + penalty + clash.length * W.conflict,
+            n = advance(s, picks, g, c, lag);
+          n.conflict = penalty > 0 || clash.length > 0;
+          const sig = signature(n),
+            old = next.get(sig);
+          if (!old || old.cost > n.cost) next.set(sig, n);
+        }
+      }
+      states = [...next.values()].sort((a, b) => a.cost - b.cost).slice(0, beam);
+    }
+    // Back from the best end.
+    const path = [];
+    for (let s = states[0]; s && s.pick; s = s.back) path.push(s);
+    path.reverse();
+    const decisions = [];
+    path.forEach((s, gi) => {
+      const g = groups[gi],
+        before = s.back,
+        held = {};
+      for (const l of LIMBS) if (before.limbs[l].busy > g.t + EPS) held[l] = before.limbs[l].keys[0];
+      const { notes: told } = stepCost(before, s.pick, g, held, true);
+      for (const { p, why } of told)
+        for (const k of p.keys) {
+          const n = g.byKey[k];
+          decisions.push({
+            id: n.id,
+            inputIndex: n.inputIndex,
+            groupIndex: gi,
+            key: k,
+            beat: n.beat,
+            endBeat: n.end,
+            t: n.t,
+            end: n.te,
+            limb: p.limb,
+            hand: p.limb === 'L' || p.limb === 'LE' ? 'L' : p.limb === 'R' || p.limb === 'RE' ? 'R' : '',
+            hard:
+              why.some((w) => w !== '伸到对侧' && w !== '肘压两键' && w !== '肘部按键') ||
+              p.limb === 'B' ||
+              p.limb === 'H' ||
+              ((p.limb === 'LE' || p.limb === 'RE') && !n.hold),
+            conflict: !!s.conflict,
+            reason: [NAMES[p.limb], ...why].join(' · ') + (s.conflict ? ' · 当前方案无法同时按到' : ''),
+          });
+        }
+      for (const n of g.notes)
+        if (n.duplicate) {
+          skipped.push({ inputIndex: n.inputIndex, why: '同一时刻同一键重复' });
+          problems.push({ beat: n.beat, key: n.key, why: '同一时刻同一键有两个音符' });
+        }
+    });
+    decisions.sort((a, b) => a.t - b.t || a.key - b.key);
+    // A note on a key whose hold is still going: a problem of the chart itself.
+    const holding = new Map();
+    for (const d of decisions) {
+      const until = holding.get(d.key);
+      if (until !== undefined && d.t < until - EPS) {
+        d.conflict = true;
+        d.chartError = true;
+        d.reason += ' · 这个键的长条还没结束';
+        problems.push({ beat: d.beat, key: d.key, why: '长条结束前同一键又有音符' });
+      }
+      if (d.end > d.t + EPS) holding.set(d.key, Math.max(until ?? -Infinity, d.end));
+    }
+    const count = (f) => decisions.filter(f).length,
+      groupsOf = (f) => new Set(decisions.filter(f).map((d) => d.groupIndex)).size;
+    const stats = {
+      total: decisions.length,
+      groups: groups.length,
+      skipped: skipped.length,
+      fake: skipped.filter((s) => s.why.startsWith('假键')).length,
+      ...Object.fromEntries(LIMBS.map((l) => [l, count((d) => d.limb === l)])),
+      cross: count((d) => (d.limb === 'L' || d.limb === 'R') && sideOf(d.key) !== d.limb),
+      hard: count((d) => d.hard),
+      conflicts: count((d) => d.conflict),
+      hardGroups: groupsOf((d) => d.hard),
+      conflictGroups: groupsOf((d) => d.conflict),
+      maxTogether: Math.max(0, ...together(decisions)),
+    };
+    stats.hardPer100 = stats.total ? (100 * stats.hard) / stats.total : 0;
+    return {
+      engine: 'DanceCube Studio 手序 ' + VERSION + '（自有双手模型）',
+      notes: decisions,
+      stats,
+      skipped: skipped.sort((a, b) => a.inputIndex - b.inputIndex),
+      problems,
+      signature: decisions.map((d) => (d.limb.length === 1 ? d.limb : d.limb.toLowerCase()[0])).join(''),
+    };
+  }
+  /* How many keys are down at each start (new ones and holds still going). */
+  function together(decisions) {
+    const out = [];
+    for (let i = 0; i < decisions.length; i++) {
+      const t = decisions[i].t;
+      if (i && Math.abs(decisions[i - 1].t - t) < EPS) continue;
+      out.push(
+        decisions.filter((d) => d.t <= t + EPS && (Math.abs(d.t - t) < EPS || d.end > t + EPS)).length,
+      );
+    }
+    return out;
+  }
+  /** Notes of a TXT file as editor notes (lane 0–5, beat, end), fakes kept as end = beat. */
+  function fromTXT(text) {
+    const notes = [];
+    for (const line of String(text)
+      .replace(/^\uFEFF/, '')
+      .split(/\r?\n/)) {
+      const m = line.trim().match(/^([1-6]{1,6})-([-+]?[\d.]+)(?:-([-+]?[\d.]+))?$/);
+      if (!m) continue;
+      const beat = +m[2],
+        end = m[3] === undefined ? null : +m[3];
+      for (const k of m[1]) notes.push({ lane: +k - 1, beat, end });
+    }
+    return notes;
+  }
+  /**
+   * The analysis. With 大枫树·枫律 V26 loaded (root.FenglvHands), the hands are V26's: our search only
+   * decides what the hands cannot do (fakes and chart errors out, forearms, body and head where more
+   * than two keys are down), and V26 then solves the two-hand part, unchanged, on what is left.
+   * Without V26, or with options.engine = 'own', our own search gives the hands as well.
+   */
+  function analyze(chart, options = {}) {
+    const own = search(chart, options),
+      F = root.FenglvHands;
+    if (options.engine === 'own' || !F) return own;
+    const extra = new Map(
+        own.notes.filter((n) => !n.hand || n.limb.length > 1).map((n) => [n.inputIndex, n]),
+      ),
+      rest = [],
+      back = [];
+    (chart.notes || []).forEach((n, i) => {
+      if (extra.has(i) || own.skipped.some((s) => s.inputIndex === i)) return;
+      back.push(i);
+      rest.push({ id: n.id, lane: n.lane, beat: n.beat, end: n.end });
+    });
+    const v = F.analyzeStudio(
+      { ...chart, mode: undefined, notes: rest },
+      {
+        profile: options.profile || 'smart',
+        learn: 'off',
+        lag: options.lag ?? 65,
+        beatToTime: options.beatToTime,
+      },
+    );
+    const byIndex = new Map(own.notes.map((n) => [n.inputIndex, n])),
+      notes = [];
+    for (const d of v.notes) {
+      const index = back[d.inputIndex],
+        mine = byIndex.get(index);
+      notes.push({
+        ...mine,
+        id: chart.notes[index].id ?? null,
+        inputIndex: index,
+        limb: d.hand,
+        hand: d.hand,
+        hard: d.hard,
+        conflict: d.conflict || !!mine?.chartError,
+        reason: NAMES[d.hand] + ' · ' + d.reason + (mine?.chartError ? ' · 这个键的长条还没结束' : ''),
+        from: 'V26',
+      });
+    }
+    for (const n of extra.values()) notes.push({ ...n, from: 'DCS' });
+    notes.sort((a, b) => a.t - b.t || a.key - b.key);
+    // Groups again, over all notes.
+    let gi = -1,
+      last = null;
+    for (const n of notes) {
+      if (last === null || Math.abs(n.t - last) > EPS) gi++;
+      last = n.t;
+      n.groupIndex = gi;
+    }
+    // A hand reaching across while its forearm on the same side is down.
+    for (const n of notes) {
+      if (n.limb !== 'L' && n.limb !== 'R') continue;
+      const arm = n.limb + 'E';
+      const down = notes.some(
+        (m) => m.limb === arm && m.t <= n.t + EPS && (Math.abs(m.t - n.t) < EPS || m.end > n.t + EPS),
+      );
+      if (down && sideOf(n.key) !== n.limb) {
+        n.hard = true;
+        n.reason += ' · ' + NAMES[arm] + '按住时伸到对侧';
+      }
+    }
+    const count = (f) => notes.filter(f).length,
+      groupsOf = (f) => new Set(notes.filter(f).map((d) => d.groupIndex)).size;
+    const stats = {
+      ...own.stats,
+      total: notes.length,
+      groups: gi + 1,
+      ...Object.fromEntries(LIMBS.map((l) => [l, count((d) => d.limb === l)])),
+      cross: count((d) => (d.limb === 'L' || d.limb === 'R') && sideOf(d.key) !== d.limb),
+      hard: count((d) => d.hard),
+      conflicts: count((d) => d.conflict),
+      hardGroups: groupsOf((d) => d.hard),
+      conflictGroups: groupsOf((d) => d.conflict),
+    };
+    stats.hardPer100 = stats.total ? (100 * stats.hard) / stats.total : 0;
+    return {
+      engine: 'DanceCube Studio 手序 ' + VERSION + ' + 大枫树·枫律 V' + String(F.version).split('.')[0],
+      notes,
+      stats,
+      skipped: own.skipped,
+      problems: own.problems,
+      signature: notes.map((d) => (d.limb.length === 1 ? d.limb : d.limb.toLowerCase()[0])).join(''),
+    };
+  }
+  root.DCHands = { VERSION, analyze, search, fromTXT, NAMES, LIMBS };
+})(typeof window === 'undefined' ? globalThis : window);

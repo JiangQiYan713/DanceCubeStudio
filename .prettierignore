@@ -9,3 +9,4 @@ android
 tests/fixtures
 dist/vendor
 dist/files.json
+dist/js/chart/fenglv-hands.js

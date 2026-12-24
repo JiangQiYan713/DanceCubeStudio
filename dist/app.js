@@ -397,6 +397,8 @@ async function boot() {
       );
     if (lib.lost.length) toast(lib.lost.length + ' 个难度无法读取，原数据已另存，可在“存储明细”查看');
     setTimeout(() => DCBoot.tidy(lib).catch(() => {}), 1500);
+    // 6.17.0: a built-in song this version brings, once (app/builtin.js).
+    setTimeout(() => builtinStartup().catch(() => {}), 800);
     // 6.13.0: the converter after 24 hours unused (unless kept), converted copies after their days.
     setTimeout(() => DCConvert.tidy().catch(() => {}), 4000);
     setInterval(() => DCConvert.tidy().catch(() => {}), 3600000);

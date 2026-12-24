@@ -8,6 +8,14 @@ function editorSettingsModal() {
   DCWebSettings.open({ scope: 'editor' });
 }
 $$('[data-editor-settings]').forEach((b) => (b.onclick = editorSettingsModal));
+const DOC_TITLES = {
+  'README.md': '用户指南',
+  'DEVELOPMENT.md': '开发文档',
+  'plan.md': '计划',
+  'LEGAL.md': '法律声明与数据说明',
+  'THANKS.md': '致谢',
+  'HANDS.md': '手序分析改动说明',
+};
 function renderMarkdown(text) {
   return DCDocs.render(text);
 }
@@ -23,7 +31,17 @@ async function docsModal(file, title) {
     if ($('docsBody')?.dataset.file !== file) return;
     $('docsBody').innerHTML =
       renderMarkdown(text) +
-      `<p><a href="${esc(file)}" target="_blank" rel="noopener">打开原始 Markdown 文件 ↗</a></p>`;
+      `<p><a href="${esc(file)}" target="_blank" rel="noopener" data-raw>打开原始 Markdown 文件 ↗</a></p>`;
+    // 6.17.0: links between the documents open here, not as raw Markdown in a new tab.
+    for (const a of $('docsBody').querySelectorAll('a[href]')) {
+      const name = a.getAttribute('href').split('#')[0];
+      if (a.hasAttribute('data-raw') || !DOC_TITLES[name]) continue;
+      a.removeAttribute('target');
+      a.onclick = (e) => {
+        e.preventDefault();
+        docsModal(name, DOC_TITLES[name]);
+      };
+    }
     if (file === 'LEGAL.md') {
       const box = document.createElement('div');
       box.className = 'storage-estimate';
@@ -48,4 +66,5 @@ $('userGuideBtn').onclick = () => docsModal('README.md', '用户指南');
 $('devGuideBtn').onclick = () => docsModal('DEVELOPMENT.md', '开发文档');
 $('planBtn').onclick = () => docsModal('plan.md', '计划');
 $('legalBtn').onclick = () => docsModal('LEGAL.md', '法律声明与数据说明');
+$('thanksBtn').onclick = () => docsModal('THANKS.md', '致谢');
 $('onsetListBtn').onclick = onsetListModal;

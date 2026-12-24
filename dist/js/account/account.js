@@ -1281,7 +1281,7 @@
       const shown = list.slice((at - 1) * PAGE, at * PAGE),
         percent = (v) => (v === null ? '—' : (v * 100).toFixed(1) + '%');
       $('scoreBody').innerHTML =
-        `<p class="best-summary">${list.length} 条成绩 · ${stats.songs} 首 · 全连 ${stats.full}（${percent(stats.fullRate)}）· 满分 ${stats.perfect}（${percent(stats.perfectRate)}）</p><div id="recordRows" class="play-list">${shown.map((r, i) => R.bestRow(r, i, { esc: hooks.esc })).join('') || '<p class="empty-state">没有符合条件的成绩。可以把某个条件改回“不限”。</p>'}</div><div class="shop-pagination"><button id="recordPrev" ${at === 1 ? 'disabled' : ''}>← 上页</button><span>第 ${at} / ${pages} 页</span><button id="recordNext" ${at >= pages ? 'disabled' : ''}>下页 →</button></div>`;
+        `<p class="best-summary">${list.length} 条成绩 · ${stats.songs} 首 · 全连 ${stats.full}（${percent(stats.fullRate)}）· 满分 ${stats.perfect}（${percent(stats.perfectRate)}）· 其中官谱全连 ${stats.official.full} / ${stats.official.charts}（${percent(stats.official.fullRate)}，官方的全连率只算官谱）</p><div id="recordRows" class="play-list">${shown.map((r, i) => R.bestRow(r, i, { esc: hooks.esc })).join('') || '<p class="empty-state">没有符合条件的成绩。可以把某个条件改回“不限”。</p>'}</div><div class="shop-pagination"><button id="recordPrev" ${at === 1 ? 'disabled' : ''}>← 上页</button><span>第 ${at} / ${pages} 页</span><button id="recordNext" ${at >= pages ? 'disabled' : ''}>下页 →</button></div>`;
       $('recordPrev').onclick = () => {
         at--;
         draw();

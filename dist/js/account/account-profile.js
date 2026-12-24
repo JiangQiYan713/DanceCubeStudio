@@ -295,7 +295,10 @@
   /** The home figures in groups (6.6.0). `stats` comes from the best scores, worked out here. */
   function profileGroups(info, balance, ladder, stats) {
     const rate = (v) => (v === null || v === undefined ? '—' : (v * 100).toFixed(2) + '%'),
-      mine = stats === undefined ? '统计中…' : stats === null ? '—' : null;
+      mine = stats === undefined ? '统计中…' : stats === null ? '—' : null,
+      // 6.17.0: official and custom charts apart; stats without them (older callers) count as one part.
+      none = { charts: null, full: null, perfect: null, perfectRate: null };
+    if (stats) stats = { ...stats, official: stats.official || stats, custom: stats.custom || none };
     return [
       {
         title: '战力与成就',
@@ -314,22 +317,38 @@
               info.ComboPercent === null || info.ComboPercent === undefined
                 ? '—'
                 : number(Number(info.ComboPercent) / 100) + '%',
-            hint: '官方数据',
+            hint: '官方数据：只统计官谱（含秀谱），百分比截断到两位小数',
           },
-          // 6.15.0: 满分记录 / 总记录, the total smaller.
-          {
-            icon: '💯',
-            label: '满分成绩',
-            value: mine || number(stats.perfect),
-            of: mine ? '' : number(stats.charts),
-            own: true,
-          },
-          { icon: '✨', label: '满分率', value: mine || rate(stats.perfectRate), own: true },
+          // 6.15.0: 满分记录 / 总记录, the total smaller. 6.16.1: official charts, as the official
+          // 全连率 counts them; the custom charts after them.
           {
             icon: '🔗',
-            label: '全连成绩',
-            value: mine || number(stats.full),
-            of: mine ? '' : number(stats.charts),
+            label: '全连成绩 · 官谱',
+            value: mine || number(stats?.official.full),
+            of: mine ? '' : number(stats?.official.charts),
+            own: true,
+            hint: '官方的全连率只统计官谱（含秀谱）',
+          },
+          {
+            icon: '💯',
+            label: '满分成绩 · 官谱',
+            value: mine || number(stats?.official.perfect),
+            of: mine ? '' : number(stats?.official.charts),
+            own: true,
+          },
+          { icon: '✨', label: '满分率 · 官谱', value: mine || rate(stats?.official.perfectRate), own: true },
+          {
+            icon: '🧩',
+            label: '全连成绩 · 自制谱',
+            value: mine || number(stats?.custom.full),
+            of: mine ? '' : number(stats?.custom.charts),
+            own: true,
+          },
+          {
+            icon: '🧩',
+            label: '满分成绩 · 自制谱',
+            value: mine || number(stats?.custom.perfect),
+            of: mine ? '' : number(stats?.custom.charts),
             own: true,
           },
           {

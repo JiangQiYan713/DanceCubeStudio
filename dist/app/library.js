@@ -124,7 +124,7 @@ async function alignFeatures(file, say) {
     const d = buffer.getChannelData(c);
     for (let i = 0; i < d.length; i++) mono[i] += d[i] / buffer.numberOfChannels;
   }
-  const worker = new Worker('js/chart/align-worker.js?v=6.16.0');
+  const worker = new Worker('js/chart/align-worker.js?v=6.17.0');
   try {
     const fx = await new Promise((resolve, reject) => {
       worker.onmessage = (e) => {
@@ -244,8 +244,8 @@ function mergeSongsModal(targetId = session.activeSongId) {
         (mergeText(x.song.title) === mergeText(target.song.title)),
     );
   openModal(
-    header('合并同一首歌的难度') +
-      `<div class="modal-content merge-modal"><p class="modal-copy">把另一条记录里<b>同一首歌</b>的难度移进“${esc(target.song.title)}”。一首歌只有一个音乐、曲名、艺术家和曲绘，不同的歌请用分组归类。可以撤销，建议先导出备份。</p><label class="field">另一条记录<select id="mergeSourceSong">${options.map((s) => `<option value="${esc(s.id)}">${mergeText(s.song.title) === mergeText(target.song.title) ? '★ ' : ''}${esc(s.song.title || '未命名歌曲')} · ${esc(s.song.artist || '未填写艺术家')} · ${s.charts.length} 个难度</option>`).join('')}</select></label><div id="mergeReport" class="merge-report"><p class="field-hint">正在核对…</p></div><div class="modal-actions"><button data-close>取消</button><button id="confirmMergeSongs" class="primary" disabled>合并难度</button></div></div>`,
+    header('合并同一首歌的难度 · 实验室') +
+      `<div class="modal-content merge-modal"><p class="notice">实验室功能：同一首歌的不同版本（不同谱师、不同剪辑）也可以作为几首歌分别保留在歌曲库里，用分组放在一起，这是更稳妥的做法。</p><p class="modal-copy">把另一条记录里<b>同一首歌</b>的难度移进“${esc(target.song.title)}”。一首歌只有一个音乐、曲名、艺术家和曲绘，不同的歌请用分组归类。可以撤销，建议先导出备份。</p><label class="field">另一条记录<select id="mergeSourceSong">${options.map((s) => `<option value="${esc(s.id)}">${mergeText(s.song.title) === mergeText(target.song.title) ? '★ ' : ''}${esc(s.song.title || '未命名歌曲')} · ${esc(s.song.artist || '未填写艺术家')} · ${s.charts.length} 个难度</option>`).join('')}</select></label><div id="mergeReport" class="merge-report"><p class="field-hint">正在核对…</p></div><div class="modal-actions"><button data-close>取消</button><button id="confirmMergeSongs" class="primary" disabled>合并难度</button></div></div>`,
   );
   let report = null,
     run = 0;

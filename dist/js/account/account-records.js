@@ -119,8 +119,25 @@
         }
     return [...seen.values()];
   }
-  /** Figures the official service does not give, from the best scores. */
+  /**
+   * Figures the official service does not give, from the best scores. 6.16.1: the official 全连率
+   * counts official charts only (OwnerType 1, classic and show): checked on a real account, 461 of
+   * 1211 official charts = 38.0677 %, shown by the service as 38.06 (cut, not rounded), while all
+   * 2119 records give 29.35 %. So `official` and `custom` are counted apart as well.
+   */
   function bestStats(rows) {
+    const part = (list) => {
+      const s = list.map(score),
+        full = s.filter(fullCombo).length,
+        perfect = s.filter(allPerfect).length;
+      return {
+        charts: list.length,
+        full,
+        perfect,
+        fullRate: list.length ? full / list.length : null,
+        perfectRate: list.length ? perfect / list.length : null,
+      };
+    };
     const all = rows.map(score),
       full = all.filter(fullCombo).length,
       perfect = all.filter(allPerfect).length,
@@ -133,6 +150,8 @@
       fullRate: rows.length ? full / rows.length : null,
       perfectRate: rows.length ? perfect / rows.length : null,
       average: percents.length ? percents.reduce((a, b) => a + b, 0) / percents.length : null,
+      official: part(rows.filter((r) => Number(r.OwnerType) === 1)),
+      custom: part(rows.filter((r) => Number(r.OwnerType) !== 1)),
     };
   }
   function recentSummary(rows) {

@@ -265,6 +265,14 @@ README.md、DEVELOPMENT.md、plan.md、LEGAL.md 只在对应按钮点击后 fetc
 - **合并**（`app/library.js`）：`mergeClock` 先四舍五入到 0.1 秒再分出分和秒（旧写法对秒单独四舍五入，239.5 秒显示成 3:60）；`mergeBpm` 把 2 倍、4 倍关系算作同一节奏。音乐文件不同时 `mergeAlign` 用 `OfflineAudioContext`（22050 Hz）解码、两个 worker 同时计算特征（`alignCache` 按大小与 CRC 留 4 份），并统计落在对方没有的段落里的音符（`mergeStranded`）。`settle()` 用比对结果修正“音乐时长”（同一音乐）和“Offset”（按时间差对齐后，两个难度的第一拍在较快 BPM 的一拍内相差 < 15 ms）。`mergeAudio` = `target`（另一条的难度 `offset += shift × 1000`）、`source`（本曲的难度 `offset −= shift × 1000`）或 `each`（不统一 `audioName`）。音符时间 = `beatToTime − offset / 1000`，音乐 B 的时间 = 音乐 A 的时间 + shift。
 - 谱师本来就是难度的字段（`chart.creator`，官方谱包取 `OwnerName`），合并不改。
 
+## 手序分析、致谢与全连率（6.17.0）
+
+- **手序分析**（`js/chart/hands.js`，`DCHands`；`js/chart/fenglv-hands.js` 为梅普露提供的大枫树·枫律 V26，**原样**分发，已列入 `.prettierignore`，测试核对 SHA-256）：`search(chart)` 是本站的束搜索（默认 24 条），肢体为 `L R LE RE B H`；前臂可压本侧一键或相邻两键（`REACH`），按着一个长条时可加压相邻键（`extend`）；同一侧的肘按下时这侧的手不能到对侧（`armOk`）；身体、头只在同时按下超过 4 键时可用；假键（`end === beat`）先跳过，同一键长条未结束又有音符记为 `problems`。`analyze(chart)` 在加载了 `FenglvHands` 时，只把肘、身体、头的音符留给自己，其余音符交给 `FenglvHands.analyzeStudio(..., {profile: 'smart', learn: 'off'})` 求双手，再合并、重新分组；`engine: 'own'` 只用本站模型。`hands-worker.js` 在后台计算（同时给出 V26 单独的统计作对照），`hands-view.js` 是窗口，由 `app/labs.js` 的 `#handsBtn` 打开。对照结果写在 HANDS.md。
+- **致谢**：原 LEGAL.md 的“灵感与参考作品”移到 THANKS.md（关于页第一格、菜单“致谢”、主页“关于”小字）。文档之间的链接（`DOC_TITLES`）在文档窗口里打开。
+- **全连率**：官方 `ComboPercent` 只算官谱（`OwnerType` 1，经典与秀谱），并截断到两位小数。实测一个账号：官谱 461 / 1211 = 38.0677%，官方 3806；全部 2119 条为 29.35%。`bestStats` 增加 `official`、`custom` 两组，概览显示“全连成绩 · 官谱”等。
+- **内置歌曲**（`app/builtin.js`）：`BUILTIN_SONGS` 列出谱包（`assets/default.mcz`、`assets/builtin/tape-error-41.zip`）与识别用的谱面文件名（`marker`）。带 `since` 的歌曲在启动时加入一次（`localStorage` `dc-studio-builtin` 记已加入；测试默认为 `*`，`DC_TEST_BUILTIN` 测真实行为）；设置“备份与恢复”里的 `#builtinCenter` 恢复缺少的歌曲，走 `handleImports`。tape-error-41.zip 由维护者的 MCZ 经 `C.fromMC` → `C.toMC` 转成本站 ZIP，读回后音符、BPM 段、SV 与 Offset 完全一致。
+- 合并同一首歌的难度标为实验室；更推荐把不同版本作为几首歌保留。
+
 ## 验证与发布
 
 `npm install` 后运行 `npm test`，范围与限制见 docs/testing.md。模拟的 DOM 与音频时钟可以证明调度与写入保护，不能测量实际扬声器延迟、真实屏幕 FPS、官方服务可用性或机台判定。

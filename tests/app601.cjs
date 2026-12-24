@@ -177,7 +177,7 @@ async function until(test, message) {
     const $ = (id) => doc.getElementById(id);
     await until(() => w.DC?.state && $('boot').hidden, 'boot');
     const audio = w.__qa.audio();
-    assert.equal(doc.querySelectorAll('.creation-buttons>.lab-action').length, 4);
+    assert.equal(doc.querySelectorAll('.creation-buttons>.lab-action').length, 5); // 6.17.0: 手序分析
     for (const e of doc.querySelectorAll('.lab-action')) {
       assert(e.querySelector('.lab-label'));
       assert(e.querySelector('.lab-badge'));

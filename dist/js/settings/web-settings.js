@@ -890,6 +890,7 @@
           ) +
             `<label class="check-line"><input id="includeWebMedia" type="checkbox"> 导出包含本地背景 / 网页光标 / 节拍音</label><div class="modal-actions"><button id="exportWebSettings" type="button">导出设置 JSON</button><label class="button-link">导入并应用 JSON<input id="importWebSettings" type="file" accept=".json,application/json" hidden></label></div>`,
         ) +
+        group('内置歌曲', '<div id="builtinCenter"></div>') +
         group(
           '恢复默认',
           `<button id="restoreWebDefaults" type="button">恢复网页默认设置…</button><div id="webResetConfirm" hidden><p class="modal-copy">确认恢复网页默认设置？歌曲、谱面、音乐和皮肤保留。</p><button id="confirmWebDefaults" type="button">确认恢复默认</button></div><p class="field-hint">全部重置会清除本机的歌曲、谱面、分析、皮肤、配方模板和网页设置，并退出官方账号。</p><button id="settingsResetAll" type="button" class="danger-text">全部重置…</button>`,
@@ -1099,6 +1100,7 @@
     root.DCSaveCenter?.render($('saveCenter'), { esc: e, toast: hooks.toast });
     root.DCChartConsent?.renderSettings($('consentCenter'), { toast: hooks.toast });
     root.DCSillyMode?.renderSetting($('sillyMode'), { esc: e });
+    root.DCBuiltin?.render($('builtinCenter'), { esc: e });
     function updateSoundTotal() {
       const type = form.querySelector('[data-pref="beatSound.type"]').value,
         a = type === 'custom' ? Number(form.querySelector('[data-pref="beatSound.delay1Ms"]').value) || 0 : 0,

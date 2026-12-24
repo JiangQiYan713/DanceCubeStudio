@@ -39,6 +39,12 @@ module.exports = function loadApp(window, root, extra = '') {
           JSON.stringify({ v: 1, agreed: true, upload: false, at: 0 }),
         );
     } catch {}
+  // 6.17.0: a new built-in song is added once at start. Tests have seen them all unless they ask (DC_TEST_BUILTIN).
+  if (!window.DC_TEST_BUILTIN && !process.env.DC_TEST_BUILTIN)
+    try {
+      if (window.localStorage.getItem('dc-studio-builtin') === null)
+        window.localStorage.setItem('dc-studio-builtin', '*');
+    } catch {}
   for (const file of files) if (!app.includes(file)) window.eval(read(file));
   // 6.15.0: the charting engine is an optional component fetched when first used. Tests have it unless
   // they test the download (DC_TEST_OPTIONAL).

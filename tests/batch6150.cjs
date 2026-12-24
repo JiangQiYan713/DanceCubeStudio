@@ -166,7 +166,8 @@ w.HTMLMediaElement.prototype.pause = function () {
       perfectRate: 0.1,
       average: 95,
     });
-    const perfect = groups[0].items.find((x) => x.label === '满分成绩');
+    // 6.17.0: official charts first (the official 全连率 counts only them), custom charts after.
+    const perfect = groups[0].items.find((x) => x.label === '满分成绩 · 官谱');
     assert.equal(perfect.value, '12');
     assert.equal(perfect.of, '120');
 

@@ -6,7 +6,7 @@
       (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
     );
   function safeLink(url) {
-    return /^(?:https?:\/\/|(?:README|DEVELOPMENT|LEGAL|plan)\.md(?:#[\w-]+)?$)/i.test(url) &&
+    return /^(?:https?:\/\/|(?:README|DEVELOPMENT|LEGAL|THANKS|HANDS|plan)\.md(?:#[\w-]+)?$)/i.test(url) &&
       !/[\s<>"']/.test(url)
       ? url
       : null;

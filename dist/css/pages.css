@@ -1906,3 +1906,57 @@ html[data-device='phone'] .page-actions button.lib-labelled span {
   flex: none;
   margin-top: 3px;
 }
+
+/* 6.17.0 手序分析 */
+.hands-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.hands-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.hands-stats small {
+  color: var(--muted);
+}
+.hands-modal .table-scroll {
+  max-height: 46vh;
+  overflow: auto;
+}
+.hands-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+.hands-table th,
+.hands-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.hands-table td:nth-child(2),
+.hands-table td:nth-child(3) {
+  white-space: nowrap;
+}
+.hands-table tr.hands-hard td:first-child {
+  box-shadow: inset 3px 0 0 #e0a030;
+}
+.hands-table tr.hands-bad td:first-child {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+/* 6.17.0 致谢 first and marked on the about page */
+.home-tile.thanks-tile {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.home-tile.thanks-tile .icon {
+  color: var(--accent);
+}
