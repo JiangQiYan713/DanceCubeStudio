@@ -316,9 +316,22 @@
                 : number(Number(info.ComboPercent) / 100) + '%',
             hint: '官方数据',
           },
-          { icon: '💯', label: '满分成绩', value: mine || number(stats.perfect), own: true },
+          // 6.15.0: 满分记录 / 总记录, the total smaller.
+          {
+            icon: '💯',
+            label: '满分成绩',
+            value: mine || number(stats.perfect),
+            of: mine ? '' : number(stats.charts),
+            own: true,
+          },
           { icon: '✨', label: '满分率', value: mine || rate(stats.perfectRate), own: true },
-          { icon: '🔗', label: '全连成绩', value: mine || number(stats.full), own: true },
+          {
+            icon: '🔗',
+            label: '全连成绩',
+            value: mine || number(stats.full),
+            of: mine ? '' : number(stats.charts),
+            own: true,
+          },
           {
             icon: '📊',
             label: '平均完成度',
@@ -523,7 +536,7 @@
               .map((x) =>
                 x.action
                   ? `<button type="button" class="metric-button" data-metric="${x.action}" title="${e(x.hint)}"><small>${x.icon} ${e(x.label)}</small><b>${e(x.value)}</b><i>${e(x.hint)} ›</i></button>`
-                  : `<div ${x.own ? 'class="own-metric" title="客户端根据最佳成绩计算，官方不提供"' : ''}><small>${x.icon} ${e(x.label)}</small><b>${e(x.value)}</b>${x.own ? '<i>客户端统计</i>' : ''}</div>`,
+                  : `<div ${x.own ? 'class="own-metric" title="客户端根据最佳成绩计算，官方不提供"' : ''}><small>${x.icon} ${e(x.label)}</small><b class="${x.of ? 'metric-of' : ''}">${e(x.value)}${x.of ? `<span title="总记录">/${e(x.of)}</span>` : ''}</b>${x.own ? '<i>客户端统计</i>' : ''}</div>`,
               )
               .join('')}</div></section>`,
         )

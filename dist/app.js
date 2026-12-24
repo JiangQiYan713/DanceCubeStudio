@@ -402,6 +402,8 @@ async function boot() {
     setInterval(() => DCConvert.tidy().catch(() => {}), 3600000);
     // 6.14.0: official covers older than the chosen time.
     setTimeout(() => window.DCOfficialCovers?.tidy().catch(() => {}), 5000);
+    // 6.15.0: optional components kept from another version go, unless the user keeps them.
+    setTimeout(() => DCOptional.tidy().catch(() => {}), 6000);
     setInterval(() => window.DCOfficialCovers?.tidy().catch(() => {}), 3600000);
     // 6.13.0: the last page ended in the middle of a long task (closed by the system, or a crash).
     // The Android app says when it had to reopen the page (the system ended it, mostly for lack of memory).

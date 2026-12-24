@@ -503,11 +503,16 @@ class GitHubSource {
         return files;
     }
 
-    /** Keeps the website only. The installers offered for download are not part of the app. */
+    /**
+     * Keeps the website only. The installers offered for download are not part of the app, and neither are
+     * the optional components under dist/optional/ (6.15.0): the page fetches those itself when they are
+     * first used and keeps them apart, so an update does not bring them along.
+     */
     private static void add(List<Entry> files, String path, long size, String algorithm, String hash) {
         if (("/" + path).equals(VERSION) || ("/" + path).equals(APP) || ("/" + path).equals(HISTORY))
             files.add(new Entry("/" + path, size, algorithm, hash));
-        if (path.startsWith("dist/") && !path.startsWith("dist/downloads/") && !path.contains(".."))
+        if (path.startsWith("dist/") && !path.startsWith("dist/downloads/") && !path.startsWith("dist/optional/")
+                && !path.contains(".."))
             files.add(new Entry(path.substring(5), size, algorithm, hash));
     }
 
@@ -669,6 +674,45 @@ class GitHubSource {
             out.append(left > 2 ? letters.charAt(bits & 63) : '=');
         }
         return out.toString();
+    }
+
+    /**
+     * 6.15.0: the node that served the last update is asked once more for VERSION; true when it answers
+     * within `ms`. Then the update goes straight to it and the three-node speed test is skipped.
+     */
+    boolean quick(final String node, final String ref, long ms) {
+        if (!Arrays.asList(NODES).contains(node)) return false;
+        final long[] time = {-1};
+        Thread thread = new Thread(() -> {
+            try {
+                time[0] = ping(address(node, ref, "VERSION"));
+            } catch (IOException e) {
+                time[0] = -1;
+            }
+        });
+        thread.setDaemon(true);
+        thread.start();
+        try {
+            thread.join(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+        if (thread.isAlive()) {
+            thread.interrupt();
+            return false;
+        }
+        return time[0] >= 0 && time[0] <= ms;
+    }
+
+    /** Puts `node` in front of the others for the downloads that follow. */
+    void prefer(String node) {
+        score.put(node, -1L);
+    }
+
+    /** The node that would be asked first now: after an update, the one that served it. */
+    String best() {
+        return ranked().get(0);
     }
 
     private void fail(String node) {

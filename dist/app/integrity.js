@@ -37,7 +37,10 @@ const DCIntegrity = (() => {
     } catch (e) {
       return { state: 'skip', version, total: 0, bad: [], note: '没有找到文件清单，跳过校验' };
     }
-    const files = manifest.files.filter((f) => typeof f?.path === 'string' && !f.path.includes('..')),
+    // 6.15.0: optional components (dist/optional/) are fetched when first used, not with the site.
+    const files = manifest.files.filter(
+        (f) => typeof f?.path === 'string' && !f.path.includes('..') && !f.optional,
+      ),
       bad = [],
       subtle = globalThis.crypto?.subtle;
     if (manifest.version && version && manifest.version !== version)

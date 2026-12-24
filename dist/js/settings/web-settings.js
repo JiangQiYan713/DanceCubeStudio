@@ -710,7 +710,10 @@
   ];
   const groupOf = (key) => GROUPS.find((g) => g[2].includes(key));
   let openPage = 'look';
-  function open() {
+  /* 6.15.0 编辑区设置: the editor opens only the pages about the editor (the rest is reached from 主页). */
+  const EDITOR_PAGES = ['editor', 'preview', 'sound'];
+  function open(options = {}) {
+    const scope = options.scope === 'editor' ? EDITOR_PAGES : null;
     const p = clone(hooks.settings()),
       original = clone(p),
       e = hooks.esc;
@@ -898,7 +901,7 @@
       other: () => '<div id="sillyMode"></div>',
     };
     hooks.open(
-      hooks.header('网页设置') +
+      hooks.header(scope ? '编辑区设置' : '网页设置') +
         `<div class="web-settings"><form id="webSettingsForm" novalidate><div class="settings-nav"><nav class="settings-groups" aria-label="设置大类">${GROUPS.map(([key, label]) => `<button type="button" data-settings-group="${key}">${label}</button>`).join('')}</nav><nav class="settings-tabs" role="tablist" aria-label="设置分类">${PAGES.map(([key, label]) => `<button type="button" role="tab" id="settingsTab-${key}" data-settings-tab="${key}" data-group="${groupOf(key)[0]}" aria-controls="settingsPage-${key}">${label}</button>`).join('')}</nav></div><div class="settings-pages">${PAGES.map(([key, label]) => `<section class="web-setting-group" role="tabpanel" id="settingsPage-${key}" data-settings-page="${key}" aria-labelledby="settingsTab-${key}"><h4>${label}</h4>${pages[key]()}</section>`).join('')}</div><footer class="settings-footer"><p id="webSettingsStatus" role="status">仅影响本站，自动保存在此浏览器。</p><button type="submit" class="primary">应用设置</button></footer></form></div>`,
       true,
     );
@@ -912,7 +915,7 @@
       }
       for (const tab of form.querySelectorAll('[data-settings-tab]')) {
         const on = tab.dataset.settingsTab === key;
-        tab.hidden = tab.dataset.group !== group;
+        tab.hidden = scope ? !scope.includes(tab.dataset.settingsTab) : tab.dataset.group !== group;
         tab.classList.toggle('active', on);
         tab.setAttribute('aria-selected', String(on));
         if (on) tab.scrollIntoView?.({ block: 'nearest', inline: 'center' });
@@ -929,7 +932,11 @@
         const pages = GROUPS.find((g) => g[0] === b.dataset.settingsGroup)[2];
         showPage(pages.includes(openPage) ? openPage : pages[0]);
       };
-    showPage(openPage);
+    if (scope) {
+      form.querySelector('.settings-groups').hidden = true;
+      form.classList.add('editor-scope');
+    }
+    showPage(scope && !scope.includes(openPage) ? scope[0] : openPage);
     function markChoices() {
       for (const box of form.querySelectorAll('[data-choice-cards]')) {
         const value = form.querySelector(`[data-pref="${box.dataset.choiceCards}"]`).value;

@@ -2841,3 +2841,14 @@ html[data-device='pc'] .power-dialog .account-picker-panel {
     border-radius: 0;
   }
 }
+/* 6.15.0: 满分记录 / 总记录, the total smaller and on the same baseline. */
+.metric-of {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1px;
+}
+.metric-of span {
+  font-size: 0.62em;
+  font-weight: 500;
+  opacity: 0.7;
+}

@@ -1,6 +1,6 @@
 # 自动写谱引擎 3.0
 
-由 **Claude**（Anthropic）设计并编写。2.0 随 6.2.0 发布，3.0 随 6.5.0 发布。代码在 `dist/charting.js`，入口 `DCCharting.generatePlan`。全部在浏览器本机计算，不调用任何模型或网络。它替换了此前由 OpenAI ChatGPT 编写的生成器。
+由 **Claude**（Anthropic）设计并编写。2.0 随 6.2.0 发布，3.0 随 6.5.0 发布。代码在 `dist/optional/autochart/charting.js`（6.15.0 起为可选组件，第一次使用时才下载），入口 `DCCharting.generatePlan`。全部在浏览器本机计算，不调用任何模型或网络。它替换了此前由 OpenAI ChatGPT 编写的生成器。
 
 ## 旧算法的问题
 

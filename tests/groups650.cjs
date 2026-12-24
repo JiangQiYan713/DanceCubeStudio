@@ -136,8 +136,10 @@ const $ = (id) => doc.getElementById(id),
     $('managerExport').click();
     assert.equal($('exportScope').value, 'chosen');
     submit($('packageExportForm'));
-    await until(() => downloads.length, 'export');
-    const data = await downloads.at(-1).arrayBuffer(),
+    // Covers drawn in the background are blob URLs too: the export is the ZIP.
+    const isZip = (b) => !/^image\//.test(b.type);
+    await until(() => downloads.some(isZip), 'export');
+    const data = await downloads.filter(isZip).at(-1).arrayBuffer(),
       files = await C.unzip(data),
       manifest = JSON.parse(new TextDecoder().decode(files.find((f) => f.name === 'dc-library.json').data));
     // 6.11.1: the group is the folder a song sits in, not a field of the package. Characters a folder

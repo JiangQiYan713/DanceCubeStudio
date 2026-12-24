@@ -5,6 +5,8 @@
  *   node tools/manifest.cjs            write dist/files.json
  *   node tools/manifest.cjs --check    only report whether it is up to date (tests/manifest.cjs)
  * Left out: dist/downloads/ (installers, not part of the site the app downloads) and files.json itself.
+ * 6.15.0: files under dist/optional/ are marked optional: the Android app does not download them with an
+ * update and the integrity check skips them; the page fetches them when first used (dist/app/optional.js).
  */
 const fs = require('node:fs'),
   path = require('node:path'),
@@ -28,7 +30,12 @@ function walk(dir, out = []) {
 function build() {
   const files = walk(dist).map((rel) => {
     const data = fs.readFileSync(path.join(dist, rel));
-    return { path: rel, size: data.length, sha256: crypto.createHash('sha256').update(data).digest('hex') };
+    return {
+      path: rel,
+      size: data.length,
+      sha256: crypto.createHash('sha256').update(data).digest('hex'),
+      ...(rel.startsWith('optional/') ? { optional: true } : {}),
+    };
   });
   return JSON.stringify({ format: 'dc-files-1', version, files }, null, 1) + '\n';
 }

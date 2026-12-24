@@ -31,11 +31,34 @@
         !s.available
           ? '<p class="field-hint">仅安卓客户端可用：浏览器不能长期写入你选定的文件夹。网页版请用“导出”保存歌曲包。</p>'
           : `<ol class="sync-list"><li class="${s.enabled ? 'done' : ''}"><b>1 开启同步</b><label class="check-line"><input id="syncEnabled" type="checkbox" ${s.enabled ? 'checked' : ''}> 把曲库按“分组 / 歌曲”文件夹复制到手机存储</label></li><li class="${s.granted ? 'done' : ''} ${s.enabled ? '' : 'off'}"><b>2 存储权限</b><span>${s.granted ? '已授权，' + (s.writable === false ? '<em class="bad">但无法写入</em>' : '可以写入') : s.chosen ? '<em class="bad">授权已失效，请重新授权</em>' : '尚未授权'}</span><div class="button-row"><button type="button" id="syncGrant" ${s.enabled ? '' : 'disabled'}>${s.granted ? '重新授权' : '申请权限'}</button><button type="button" id="syncCheck" ${s.granted ? '' : 'disabled'}>检查权限</button></div><small>安卓会打开系统的文件夹选择界面，只授予选中的那一个文件夹，不需要“所有文件访问权限”。</small></li><li class="${s.granted && s.name ? 'done' : ''} ${s.enabled ? '' : 'off'}"><b>3 目录位置</b><span>${s.name ? e(s.name) : '未选择'}</span><div class="button-row"><button type="button" id="syncChoose" ${s.enabled ? '' : 'disabled'}>${s.name ? '更改目录' : '选择目录'}</button><button type="button" id="syncNow" ${s.enabled && s.granted ? '' : 'disabled'}>立即同步全部</button></div><small>建议新建一个空文件夹，例如 Documents/DanceCube。只会写入和删除本应用复制过去的文件。</small></li></ol><p class="field-hint" id="syncState">${S.running ? '正在同步…' : last.at ? '上次同步 ' + when(last.at) + ' · ' + last.songs + ' 首歌曲 · ' + last.files + ' 个文件' + (last.error ? ' · <em class="bad">' + e(last.error) + '</em>' : '') : s.enabled && s.granted ? '保存后几秒内自动同步有变化的歌曲。' : ''}</p>`
-      }</fieldset>${coverBox()}`;
+      }</fieldset>${coverBox()}<fieldset class="settings-group"><legend>可选组件</legend><div id="optionalParts"><p class="field-hint">正在读取…</p></div><label class="check-line"><input id="optionalKeep" type="checkbox" ${root.DCOptional?.keep() ? 'checked' : ''}> 网站更新后保留已下载的组件</label><p class="field-hint">不随网站更新下载的代码，第一次使用时才下载并保存在本机。默认在网站更新后删除，用到时再下载。</p></fieldset>`;
       bind(s);
       bindCovers();
+      bindOptional();
     };
     // 6.14.0: covers of official songs found by song number (account page, 官方公开数据).
+    const bindOptional = () => {
+      const O = root.DCOptional;
+      if (!O || !$('optionalParts')) return;
+      $('optionalKeep').onchange = (event) => O.setKeep(event.target.checked);
+      O.list().then((parts) => {
+        if (!$('optionalParts')) return;
+        $('optionalParts').innerHTML = parts
+          .map(
+            (p) =>
+              `<div class="optional-row"><span><b>${e(p.name)}</b><small>${p.stored ? '已保存 · ' + Math.max(1, Math.round(p.size / 1024)) + ' KB · ' + e(p.version) : '未下载'}</small></span>${p.stored ? `<button type="button" data-optional-remove="${e(p.id)}">删除</button>` : ''}</div>`,
+          )
+          .join('');
+        box.querySelectorAll('[data-optional-remove]').forEach(
+          (b) =>
+            (b.onclick = async () => {
+              await O.remove(b.dataset.optionalRemove);
+              toast('已删除，下次使用时重新下载');
+              bindOptional();
+            }),
+        );
+      });
+    };
     const coverBox = () => {
       const O = root.DCOfficialCovers;
       if (!O) return '';

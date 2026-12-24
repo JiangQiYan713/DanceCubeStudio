@@ -40,6 +40,10 @@ module.exports = function loadApp(window, root, extra = '') {
         );
     } catch {}
   for (const file of files) if (!app.includes(file)) window.eval(read(file));
+  // 6.15.0: the charting engine is an optional component fetched when first used. Tests have it unless
+  // they test the download (DC_TEST_OPTIONAL).
+  if (!window.DC_TEST_OPTIONAL && !process.env.DC_TEST_OPTIONAL)
+    window.eval(read('optional/autochart/charting.js'));
   window.eval(app.map(read).join('\n') + extra);
   // 6.10.0: the editor opens in 浏览模式. Tests write notes, so they start in 编辑模式 unless they ask
   // for the real start.

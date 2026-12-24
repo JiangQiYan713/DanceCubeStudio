@@ -48,15 +48,40 @@ final class SiteInstaller {
     private static final long LIMIT_MS = 15 * 60 * 1000;
     private static final long MAX_BYTES = 512L << 20;
     private static final String VERSION_FILE = ".site-version";
+    /** 6.15.0: the node of the last update and whether it worked ("node\nok" or "node\nfail"). */
+    private static final String NODE_FILE = "update-node.txt";
+    static final long QUICK_MS = 1000;
 
-    private final File live, old, stage;
+    private final File live, old, stage, nodeFile;
     private final GitHubSource source;
 
     SiteInstaller(File base, GitHubSource source) {
         live = new File(base, "site");
         old = new File(base, "site-old");
         stage = new File(base, "site-staging");
+        nodeFile = new File(base, NODE_FILE);
         this.source = source;
+    }
+
+    /** The node of the last update and whether it worked; null when none is known. */
+    String[] lastNode() {
+        if (!nodeFile.isFile() || nodeFile.length() > 1000) return null;
+        try (InputStream in = new FileInputStream(nodeFile)) {
+            byte[] data = new byte[1000];
+            int n = in.read(data);
+            String[] parts = n < 1 ? new String[0] : new String(data, 0, n, "UTF-8").split("\n");
+            return parts.length == 2 ? parts : null;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private void remember(String node, boolean ok) {
+        try (OutputStream out = new FileOutputStream(nodeFile)) {
+            out.write((node + "\n" + (ok ? "ok" : "fail")).getBytes("UTF-8"));
+        } catch (IOException ignored) {
+            // Only a hint for the next update.
+        }
     }
 
     /** The installed site, or null. Also repairs a swap that was cut off half-way. */
@@ -134,9 +159,17 @@ final class SiteInstaller {
                 + size(total));
         progress.target(installedVersion(), listing.version);
         progress.stage(STAGE_PROBE);
-        // Measure first, then download from the node that did best (6.6.0).
+        // Measure first, then download from the node that did best (6.6.0). 6.15.0: when the last update
+        // worked, its node is asked once (1000 ms); if it answers in time the speed test is skipped.
         GitHubSource.Entry sample = sample(wanted);
-        if (sample != null) {
+        String[] previous = lastNode();
+        boolean reuse = sample != null && previous != null && "ok".equals(previous[1])
+                && source.quick(previous[0], listing.ref, QUICK_MS);
+        if (reuse) {
+            source.prefer(previous[0]);
+            progress.show("沿用上次的节点  " + GitHubSource.host(previous[0]) + "（" + QUICK_MS + " ms 内响应），跳过测速");
+        } else if (sample != null) {
+            if (previous != null && "fail".equals(previous[1])) progress.show("上次下载失败，重新测速");
             File target = inside(stage, sample.path);
             source.choose(listing.ref, sample, target, progress);
             if (GitHubSource.matches(target, sample)) {
@@ -180,9 +213,11 @@ final class SiteInstaller {
                     + rate(Math.max(0, received.get() - (sample == null ? 0 : sample.size)) * 1000.0 / spent));
         } catch (ExecutionException e) {
             remove(stage);
+            remember(source.best(), false);
             throw e.getCause() instanceof Exception ? (Exception) e.getCause() : e;
         } catch (TimeoutException e) {
             remove(stage);
+            remember(source.best(), false);
             throw new IOException("下载超时，请检查网络后重试");
         } finally {
             pool.shutdownNow();
@@ -192,6 +227,7 @@ final class SiteInstaller {
         try (OutputStream out = new FileOutputStream(new File(stage, VERSION_FILE))) {
             out.write(listing.version.getBytes("UTF-8"));
         }
+        if (!wanted.isEmpty() || sample != null) remember(source.best(), true);
         progress.stage(STAGE_INSTALL);
         progress.show("全部文件校验一致，正在安装");
         remove(old);

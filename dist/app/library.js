@@ -39,29 +39,171 @@ function renderLibrary() {
     ]);
   if (signature === librarySignature) return;
   librarySignature = signature;
-  $('editorCurrent').innerHTML =
-    `${DCCovers.slot(item, 'editor-current-cover')}<div><b data-song-title="${esc(item.id)}">${esc(item.song.title || '未命名歌曲')}</b><small>${esc(item.song.artist || '未填写艺术家')}</small><span class="editor-current-group">分组：${group ? esc(group.name) : '未分组'}</span></div><div class="difficulty-row selected" style="--tier:${C.LEVELS[ch.tier].color}"><span class="difficulty-select"><b>${ch.level}</b><span>${esc(ch.name)}<small>${ch.mode === 'show' ? '秀谱 · ' : ''}${C.LEVELS[ch.tier].name} · ${esc(String(chartUnits(ch)))} 物量${fakes ? ' · ' + fakes + ' 假键' : ''} · 共 ${item.charts.length} 个难度</small></span>${ch.rec?.status === 'pending' ? '<em class="rec-badge">REC</em>' : ''}${ch.mode === 'show' ? '<em class="show-plus">SHOW+</em>' : ''}</span></div>`;
-  DCCovers.watch($('editorCurrent'));
+  // 6.15.0 谱面信息: the figures of the difficulty in use sit in the song's own summary, under its name.
+  $('songStats').innerHTML =
+    `<span class="song-stats-level" style="--tier:${C.LEVELS[ch.tier].color}">${esc(C.LEVELS[ch.tier].name)} ${esc(String(ch.level))}</span>${ch.mode === 'show' ? '<span>秀谱</span>' : ''}<span>${esc(String(chartUnits(ch)))} 物量</span>${fakes ? `<span>${fakes} 假键</span>` : ''}<span>共 ${item.charts.length} 个难度</span><span>分组：${group ? esc(group.name) : '未分组'}</span>${ch.rec?.status === 'pending' ? '<span class="rec-badge">REC</span>' : ''}`;
 }
-$('backToLibraryBtn').onclick = () => DCPages.show('library');
 $('startEditBtn').onclick = openWorkspace;
 $('crumbBtn').onclick = openLibrary;
+/* 6.15.0 合并难度: one song has one music file, one title, one artist and one cover. Merging moves the
+   difficulties of the same song, kept as another library entry, into this one. Checked in three tiers:
+   title, music length, BPM and Offset; then the artist; then the music and cover files (size + checksum).
+   A first-tier difference must be confirmed; when the files differ the user keeps one of them. */
+const mergeText = (v) =>
+  String(v || '')
+    .normalize('NFKC')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+function mergeFile(item, field) {
+  const ch = item.charts.find((c) => c.id === item.activeChartId) || item.charts[0];
+  if (!ch?.[field]) return null;
+  const found = DCLocalLibrary.resolve(item, ch, ch[field], session.songs, assets)[0];
+  return found ? { ...found, meta: DCMedia.meta(found.value), chart: ch } : null;
+}
+function mergeTiming(item) {
+  const ch = item.charts.find((c) => c.id === item.activeChartId) || item.charts[0];
+  return { bpm: Number(ch?.timings?.[0]?.bpm ?? ch?.bpm), offset: Number(ch?.offset) };
+}
+/** Length of a song's music in seconds (from the file's own header), or null. */
+async function mergeDuration(item) {
+  const file = mergeFile(item, 'audioName');
+  if (!file) return null;
+  const record = DCMedia.isStub(file.value) ? await DCMedia.read(file.key) : file.value;
+  if (!record?.data) return null;
+  const url = URL.createObjectURL(new Blob([record.data], { type: record.mime || 'audio/mpeg' }));
+  try {
+    return await new Promise((resolve) => {
+      const a = new Audio();
+      const done = (v) => {
+        clearTimeout(timer);
+        a.removeAttribute('src');
+        resolve(v);
+      };
+      const timer = setTimeout(() => done(null), 4000);
+      a.preload = 'metadata';
+      a.onloadedmetadata = () => done(Number.isFinite(a.duration) ? a.duration : null);
+      a.onerror = () => done(null);
+      a.src = url;
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+async function mergeCheck(target, source) {
+  const [ta, sa] = [mergeFile(target, 'audioName'), mergeFile(source, 'audioName')],
+    [tc, sc] = [mergeFile(target, 'backgroundName'), mergeFile(source, 'backgroundName')],
+    [tt, st] = [mergeTiming(target), mergeTiming(source)],
+    [td, sd] = await Promise.all([mergeDuration(target), mergeDuration(source)]);
+  const sameFile = (x, y) =>
+    !x && !y ? true : !x || !y ? false : x.meta.size === y.meta.size && x.meta.crc === y.meta.crc;
+  const time = (v) =>
+    v === null ? '无法读取' : Math.floor(v / 60) + ':' + String(Math.round(v % 60)).padStart(2, '0');
+  const fileText = (f) =>
+    f ? f.name.split('/').pop() + ' · ' + Math.max(1, Math.round(f.meta.size / 1024)) + ' KB' : '没有';
+  const rows = [
+    [
+      1,
+      '曲名',
+      target.song.title,
+      source.song.title,
+      mergeText(target.song.title) === mergeText(source.song.title),
+    ],
+    [1, '音乐时长', time(td), time(sd), td === null || sd === null ? null : Math.abs(td - sd) <= 0.5],
+    [1, 'BPM', String(tt.bpm), String(st.bpm), Math.abs(tt.bpm - st.bpm) < 1e-6],
+    [1, 'Offset', tt.offset + ' ms', st.offset + ' ms', Math.abs(tt.offset - st.offset) < 0.5],
+    [
+      2,
+      '艺术家',
+      target.song.artist,
+      source.song.artist,
+      mergeText(target.song.artist) === mergeText(source.song.artist),
+    ],
+    [3, '音乐文件', fileText(ta), fileText(sa), sameFile(ta, sa)],
+    [3, '曲绘', fileText(tc), fileText(sc), sameFile(tc, sc)],
+  ];
+  return { rows, audio: { target: ta, source: sa }, cover: { target: tc, source: sc } };
+}
 function mergeSongsModal(targetId = session.activeSongId) {
   if (!mutationAllowed()) return;
   if (session.songs.length < 2) {
-    toast('先加载两组本地歌曲，再合并其经典 / 秀谱难度');
+    toast('歌曲库里至少要有两首歌，才能合并同一首歌的难度');
     return;
   }
   const target = session.songs.find((s) => s.id === targetId);
   if (!target) return;
-  const options = session.songs.filter((s) => s.id !== target.id);
+  // The same title first: those are the likely copies of this song.
+  const options = session.songs
+    .filter((s) => s.id !== target.id)
+    .sort(
+      (x, y) =>
+        (mergeText(y.song.title) === mergeText(target.song.title)) -
+        (mergeText(x.song.title) === mergeText(target.song.title)),
+    );
   openModal(
-    header('合并本地谱面分组') +
-      `<div class="modal-content"><p class="modal-copy">保留“${esc(target.song.title)}”作为大类，将另一组全部经典 / 秀谱难度及媒体移入。操作可撤销；建议先导出 ZIP。</p><label class="field">要移入的本地歌曲<select id="mergeSourceSong">${options.map((s) => `<option value="${esc(s.id)}">${esc(s.song.title)} · ${s.charts.length} 谱</option>`).join('')}</select></label><div class="modal-actions"><button data-close>取消</button><button id="confirmMergeSongs" class="primary">确认合并</button></div></div>`,
+    header('合并同一首歌的难度') +
+      `<div class="modal-content merge-modal"><p class="modal-copy">把另一条记录里<b>同一首歌</b>的难度移进“${esc(target.song.title)}”。一首歌只有一个音乐、曲名、艺术家和曲绘，不同的歌请用分组归类。可以撤销，建议先导出备份。</p><label class="field">另一条记录<select id="mergeSourceSong">${options.map((s) => `<option value="${esc(s.id)}">${mergeText(s.song.title) === mergeText(target.song.title) ? '★ ' : ''}${esc(s.song.title || '未命名歌曲')} · ${esc(s.song.artist || '未填写艺术家')} · ${s.charts.length} 个难度</option>`).join('')}</select></label><div id="mergeReport" class="merge-report"><p class="field-hint">正在核对…</p></div><div class="modal-actions"><button data-close>取消</button><button id="confirmMergeSongs" class="primary" disabled>合并难度</button></div></div>`,
   );
+  let report = null,
+    run = 0;
+  const update = async () => {
+    const mine = ++run,
+      source = session.songs.find((s) => s.id === $('mergeSourceSong').value);
+    $('confirmMergeSongs').disabled = true;
+    $('mergeReport').innerHTML = '<p class="field-hint">正在核对…</p>';
+    const result = await mergeCheck(target, source).catch((e) => ({ error: e }));
+    if (mine !== run || !$('mergeReport')) return;
+    if (result.error) {
+      $('mergeReport').innerHTML = `<p class="field-hint">无法核对：${esc(result.error.message)}</p>`;
+      return;
+    }
+    report = result;
+    const mark = (ok) =>
+      ok === null
+        ? '<i class="merge-unknown">?</i>'
+        : ok
+          ? '<i class="merge-ok">✓</i>'
+          : '<i class="merge-bad">✗</i>';
+    const tiers = {
+      1: '第一级：曲名、音乐时长、BPM、Offset',
+      2: '第二级：艺术家',
+      3: '第三级：音乐文件与曲绘',
+    };
+    const firstBad = result.rows.some((r) => r[0] === 1 && r[4] === false),
+      audioDiff = result.audio.target && result.audio.source && !result.rows[5][4],
+      coverDiff = result.cover.target && result.cover.source && !result.rows[6][4];
+    const choose = (name, label) =>
+      `<fieldset class="merge-keep"><legend>${label}不同，保留哪个？</legend><label><input type="radio" name="${name}" value="target" checked> 本曲（${esc(target.song.title)}）</label><label><input type="radio" name="${name}" value="source"> 另一条（${esc(source.song.title)}）</label></fieldset>`;
+    $('mergeReport').innerHTML =
+      [1, 2, 3]
+        .map(
+          (tier) =>
+            `<h4>${tiers[tier]}</h4><table class="merge-table"><thead><tr><th></th><th>本曲</th><th>另一条</th><th></th></tr></thead><tbody>${result.rows
+              .filter((r) => r[0] === tier)
+              .map(
+                (r) =>
+                  `<tr class="${r[4] === false ? 'differs' : ''}"><th>${r[1]}</th><td>${esc(r[2] || '—')}</td><td>${esc(r[3] || '—')}</td><td>${mark(r[4])}</td></tr>`,
+              )
+              .join('')}</tbody></table>`,
+        )
+        .join('') +
+      (firstBad
+        ? `<p class="merge-warning">第一级有不一致：看起来不是同一首歌（或音乐、BPM、Offset 不同，合并后部分难度可能对不上拍）。不同的歌请用分组归类。</p><label class="check-line"><input type="checkbox" id="mergeSure"> 我确认这是同一首歌，仍要合并</label>`
+        : '') +
+      (audioDiff ? choose('mergeAudio', '音乐文件') : '') +
+      (coverDiff ? choose('mergeCover', '曲绘') : '') +
+      `<p class="field-hint">合并后保留本曲的曲名和艺术家；另一条记录的难度移入后，这条记录从歌曲库移除。</p>`;
+    const sure = $('mergeSure');
+    $('confirmMergeSongs').disabled = !!sure;
+    if (sure) sure.onchange = () => ($('confirmMergeSongs').disabled = !sure.checked);
+  };
+  $('mergeSourceSong').onchange = update;
+  update();
   $('confirmMergeSongs').onclick = async () => {
-    if (!mutationAllowed()) return;
-    const sourceId = $('mergeSourceSong').value;
+    if (!mutationAllowed() || !report) return;
+    const sourceId = $('mergeSourceSong').value,
+      keepAudio = document.querySelector('input[name="mergeAudio"]:checked')?.value || 'target',
+      keepCover = document.querySelector('input[name="mergeCover"]:checked')?.value || 'target';
     try {
       pause();
       cancelAnalysis();
@@ -69,7 +211,28 @@ function mergeSongsModal(targetId = session.activeSongId) {
       await ensureCharts(target.id);
       await ensureCharts(sourceId);
       await DCMedia.ensureSongs(session.songs.filter((s) => s.id === target.id || s.id === sourceId));
-      const result = DCProject.mergeSongs(session, assets, target.id, sourceId);
+      const source = session.songs.find((s) => s.id === sourceId),
+        movedIds = new Set(source.charts.map((c) => c.id)),
+        result = DCProject.mergeSongs(session, assets, target.id, sourceId),
+        merged = result.project.songs.find((s) => s.id === target.id);
+      // One music file and one cover for every difficulty: the one the user kept (or the same file).
+      const unify = (field, keep, files) => {
+        const own = files.target,
+          other = files.source;
+        if (!own && !other) return;
+        const keptName = keep === 'source' || !own ? null : own.name;
+        const sourceFolder = 'merged-' + sourceId + '/';
+        for (const ch of merged.charts) {
+          const fromSource = movedIds.has(ch.id) || ch.filename?.startsWith(sourceFolder);
+          if (keptName) {
+            if (fromSource) ch[field] = keptName;
+          } else if (other) {
+            if (!fromSource) ch[field] = sourceFolder + other.name;
+          }
+        }
+      };
+      unify('audioName', keepAudio, report.audio);
+      unify('backgroundName', keepCover, report.cover);
       deletionBusy = true;
       await DCMedia.persist(result.assets);
       deletionBusy = false;
@@ -77,7 +240,6 @@ function mergeSongsModal(targetId = session.activeSongId) {
       session = keepUnchanged(result.project, [target.id]);
       assets = result.assets;
       libraryRevision++;
-      deletionBusy = false;
       librarySignature = '';
       selection.clear();
       audioBuffer = null;
@@ -91,7 +253,7 @@ function mergeSongsModal(targetId = session.activeSongId) {
       flushSave();
       $('modal').close();
       window.DCPages?.refresh();
-      toast('经典与秀谱已合为同一歌曲，可撤销');
+      toast('已把难度合并进《' + target.song.title + '》，可撤销');
     } catch (error) {
       deletionBusy = false;
       toast('合并失败：' + error.message);

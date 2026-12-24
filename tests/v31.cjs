@@ -202,6 +202,7 @@ assert.equal(A.expiry({}).text, '有效期待确认');
     data = new Map([
       ['13.txt', '41-0.00\n2-1.50-1.50\n3-2.00-4.00'],
       ['13-sv.txt', '-1.00,0.5\n2.00,2'],
+      ['14.txt', '1-0.00\n2-1.00'],
       ['song.wav', 'test audio'],
       ['cover.jpg', 'test image'],
     ]),
@@ -211,10 +212,15 @@ assert.equal(A.expiry({}).text, '有效期待确认');
       OwnerName: 'Fixture author',
       BPM: 120,
       BeginSeconds: 2.25,
-      LevelList: [{ MusicLevNew: 13, MusicLevel: 13 }],
+      LevelList: [
+        { MusicLevNew: 13, MusicLevel: 13 },
+        { MusicLevNew: 14, MusicLevel: 15 },
+      ],
       ListFile: [
         { FileType: 1, MusicLev: 13, Url: base + '13.txt' },
         { FileType: 5, MusicLev: 13, Url: base + '13-sv.txt' },
+        // 6.15.0: a difficulty without SV (the official service returns no SV file for it).
+        { FileType: 1, MusicLev: 14, Url: base + '14.txt' },
         { FileType: 2, MusicLev: 13, Url: base + 'song.wav' },
         { FileType: 3, MusicLev: 13, Url: base + 'cover.jpg' },
       ],
@@ -224,9 +230,13 @@ assert.equal(A.expiry({}).text, '有效期待确认');
     calls++;
     return new Response(data.get(url.slice(base.length)));
   });
-  assert.equal(calls, 4);
-  assert.equal(result.charts.length, 1);
+  assert.equal(calls, 5);
+  assert.equal(result.charts.length, 2);
   const ch = result.charts[0];
+  // The SV belongs to its own difficulty only: the one without SV has no scroll changes.
+  assert.equal(JSON.stringify(result.charts[1].effects), '[]');
+  const mc14 = (await C.unzip(await result.blob.arrayBuffer())).find((f) => /chart-14-/.test(f.name));
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(mc14.data)).effect || [], []);
   assert.equal(ch.notes.filter(C.isFake).length, 1);
   assert.equal(ch.notes.length, 4);
   assert.equal(C.beatToTime(ch, ch.notes[0].beat), 2.25);

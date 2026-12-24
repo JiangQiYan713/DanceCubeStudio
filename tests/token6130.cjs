@@ -128,6 +128,14 @@ const log = () => JSON.parse(w.localStorage.getItem('dc-studio-token-log') || '{
     assert(first.expiresAt - first.at > 29 * 86400000, '30 days after the renewal');
     assert(first.refreshExpiresAt > first.at);
     assert(first.before.expiresAt > 0, 'the old end date is kept for comparison');
+    // 6.15.0: the lifetimes vary between answers, so the official values are kept and shown as they came.
+    assert.deepEqual(
+      { expiresIn: first.official.expiresIn, refreshMinutes: first.official.refreshMinutes },
+      { expiresIn: 2591999, refreshMinutes: 21600 },
+    );
+    assert.match(doc.getElementById('modalBody').textContent, /官方返回：登录令牌 2591999 秒（30 天）/);
+    assert.match(doc.getElementById('modalBody').textContent, /刷新令牌 21600 分钟（15 天）/);
+    assert.match(doc.getElementById('modalBody').textContent, /以官方每次返回的为准/);
     assert(!JSON.stringify(log()).includes('fixture-renewed'), 'no token in the record');
     assert(!JSON.stringify(log()).includes('nnnn'), 'no refresh token in the record');
     assert(toasts.includes('已刷新登录令牌'));

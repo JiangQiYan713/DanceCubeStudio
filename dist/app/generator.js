@@ -1,8 +1,15 @@
 /* Automatic chart generation. */
 'use strict';
 const PATTERNS = ['双押海', '交互', '纵连', '滑键', '散点', '锁手', '跳拍', '复合', '协调'];
-function generatorModal() {
+async function generatorModal() {
   if (!editableChart()) return;
+  // 6.15.0: the charting engine is an optional component, fetched (after asking) the first time.
+  try {
+    if (!(await DCOptional.ensure('autochart'))) return;
+  } catch (err) {
+    toast('自动写谱组件不可用：' + err.message);
+    return;
+  }
   if (!audioBuffer) {
     toast('请先导入或恢复音乐');
     return;

@@ -1,8 +1,9 @@
 /* 6.14.0 官方公开数据: the official rankings that the official service shows without a login — 歌曲排名
    (全国 / 专业模式), 积分排名, 全民星排名, 段位排名 and 战队排名. Read-only GETs to the fixed official
-   address, never with a login or token, one after the other (as the account page does). Rankings that
-   need a login (本店排名 by the store last played, the player's own place) stay on the account page; so
-   does the custom-chart shop, which lists without a login but downloads only with one. */
+   address, never with a login or token, one after the other (as the account page does).
+   6.15.0: shown as 排行榜 inside the account page, for an account or for 游客 (guest). 本店排名 (by the
+   store the player last played at) needs a login: with an account it is asked through the account's own
+   request (`opts.signed`); for a guest its button is grey (游客模式不支持). */
 'use strict';
 (function (root) {
   const BASE = 'https://dancedemo.shenghuayule.com/Dance',
@@ -110,6 +111,7 @@
     tab: 'song',
     category: 1,
     strict: false,
+    machine: false,
     keyword: '',
     page: 1,
     scoreMonth: false,
@@ -126,10 +128,19 @@
   function chips(name, items, value) {
     return `<div class="pub-chips" role="tablist">${items
       .map(
-        ([v, label]) =>
-          `<button type="button" role="tab" data-pub-${name}="${e(v)}" class="${String(v) === String(value) ? 'active' : ''}" aria-selected="${String(v) === String(value)}">${e(label)}</button>`,
+        ([v, label, off]) =>
+          `<button type="button" role="tab" data-pub-${name}="${e(v)}" class="${String(v) === String(value) ? 'active' : ''}" aria-selected="${String(v) === String(value)}" ${off ? `disabled title="${e(off)}"` : ''}>${e(label)}</button>`,
       )
       .join('')}</div>`;
+  }
+  /* 6.15.0: the song ranking's scope — 全国 (public), 本店 (needs the account) or 专业模式 (public). */
+  let signed = null;
+  const scope = () => (state.strict ? 'strict' : state.machine && signed ? 'machine' : 'all');
+  const SCOPE_NAME = { all: '全国', machine: '本店', strict: '专业模式' };
+  /** A request of the song ranking: 本店 goes through the account, the rest stays without a login. */
+  function songGet(path, params, signal) {
+    if (scope() === 'machine') return signed(path, { ...params, machineRank: true }, signal);
+    return get(path, params, signal);
   }
   function pager(page, count, size, name) {
     const pages = Math.max(1, Math.ceil((+count || 0) / size));
@@ -153,7 +164,7 @@
       keyword: state.keyword,
       isStrict: state.strict,
     };
-    const data = await get('/api/User/GetMusicRankingNew', params, signal),
+    const data = await songGet('/api/User/GetMusicRankingNew', params, signal),
       rows = list(data);
     return `${rows.length ? `<ul class="pub-songs">${rows.map(songRow).join('')}</ul>` : '<p class="pub-empty">没有找到歌曲。</p>'}${pager(state.page, data?.RecordCount, 15, 'song')}`;
   }
@@ -175,8 +186,8 @@
       params = state.strict
         ? { musicId: s.id, lvNew: s.slot }
         : { musicId: s.id, lvNew: s.slot, machineRank: false },
-      rows = list(await get(path, params, signal));
-    return `<div class="pub-song-head"><button type="button" id="pubSongBack">← 歌曲列表</button><span class="pub-cover" data-pub-cover="${s.id}" data-src="${e(s.cover)}"></span><div><b>${e(s.name)}</b><small>${e(SLOTS[s.slot] || '')} · ${state.strict ? '专业模式' : '全国'}排名 · 官方列出前 10 名</small></div></div>${
+      rows = list(await (state.strict ? get(path, params, signal) : songGet(path, params, signal)));
+    return `<div class="pub-song-head"><button type="button" id="pubSongBack">← 歌曲列表</button><span class="pub-cover" data-pub-cover="${s.id}" data-src="${e(s.cover)}"></span><div><b>${e(s.name)}</b><small>${e(SLOTS[s.slot] || '')} · ${SCOPE_NAME[scope()]}排名 · 官方列出前 10 名</small></div></div>${
       rows.length
         ? `<ol class="pub-rank">${rows
             .map(
@@ -303,7 +314,9 @@
   const VIEWS = { song: songView, score: scoreView, star: starView, ladder: ladderView, team: teamView };
   function note() {
     if (state.tab !== 'song') return '公开数据，不需要登录，也不会发送你的登录信息。';
-    return '本店排名需要登录（按你最近游玩的门店），请在“官方账号”里查看。专业模式与全国排名分开统计。';
+    return signed
+      ? '本店排名按你最近游玩的门店统计（使用当前账号读取）。专业模式与全国排名分开统计。'
+      : '本店排名需要登录（按最近游玩的门店统计），游客模式不支持。专业模式与全国排名分开统计。';
   }
   function songTools() {
     if (state.tab !== 'song' || state.song) return '';
@@ -311,9 +324,10 @@
       'mode',
       [
         ['all', '全国排名'],
+        ['machine', '本店排名', signed ? '' : '游客模式不支持（需要登录）'],
         ['strict', '专业模式'],
       ],
-      state.strict ? 'strict' : 'all',
+      scope(),
     )}`;
   }
   async function draw() {
@@ -372,6 +386,7 @@
     });
     on('[data-pub-mode]', (b) => {
       state.strict = b.dataset.pubMode === 'strict';
+      state.machine = b.dataset.pubMode === 'machine';
       state.page = 1;
       draw();
     });
@@ -429,9 +444,14 @@
       };
   }
   root.DCPublicData = {
-    /** Shows the page in `target` (the 官方公开数据 page body). */
-    render(target) {
+    /**
+     * Shows the rankings in `target` (6.15.0: the account page's 排行榜). opts.signed(path, params, signal)
+     * reads with the current account (本店排名); without it the page is in 游客 mode.
+     */
+    render(target, opts = {}) {
       box = target;
+      signed = typeof opts.signed === 'function' ? opts.signed : null;
+      if (!signed) state.machine = false;
       draw();
     },
     /** Leaving the page: requests still waiting are dropped. */

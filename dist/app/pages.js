@@ -8,7 +8,6 @@ const DCPages = (() => {
     home: 'homePage',
     library: 'libraryPage',
     tools: 'toolsPage',
-    public: 'publicPage',
     about: 'aboutPage',
   };
   let current = 'editor',
@@ -35,14 +34,13 @@ const DCPages = (() => {
     }
     if (page !== 'library') {
       for (const m of $$('.pop-menu')) m.hidden = true;
+      stopPreview();
     }
-    if (current === 'public' && page !== 'public') window.DCPublicData?.leave();
     current = page;
     document.documentElement.dataset.appPage = page;
     for (const [name, id] of Object.entries(LAYERS)) $(id).hidden = name !== page;
     if (page === 'home') renderHome();
     if (page === 'library') renderLibraryPage();
-    if (page === 'public') window.DCPublicData?.render($('publicBody'));
     if (page === 'editor') {
       drawDirty = true;
       requestAnimationFrame(() => {
@@ -165,6 +163,68 @@ const DCPages = (() => {
     if (before && before !== id) redrawCard(before);
     redrawCard(id);
     renderSheet();
+    if (before !== id || preview.song !== id) startPreview(id);
+  }
+  /** No song chosen any more: the sheet closes and the music stops. */
+  function unpick() {
+    const was = picked;
+    picked = null;
+    pickedChart = null;
+    stopPreview();
+    closeSheet();
+    if (was) redrawCard(was);
+  }
+  /* 6.15.0: the chosen song plays from the start, over and over, until another is chosen, the choice is
+     cancelled, or 编辑 / 试玩 opens it. Read from its stored file without loading the song. */
+  const preview = { audio: null, url: '', song: null, state: '' };
+  const PREVIEW_TEXT = {
+    loading: '♪ 音乐加载中…',
+    playing: '♪ 音乐播放中（循环）',
+    none: '这首歌还没有音乐',
+    missing: '音乐文件不在本机缓存里',
+    blocked: '浏览器没有允许自动播放，点这里播放',
+  };
+  function previewState(state) {
+    preview.state = state;
+    const el = $('libPreview');
+    if (!el) return;
+    el.textContent = PREVIEW_TEXT[state] || '';
+    el.dataset.state = state;
+    el.hidden = !state;
+  }
+  function stopPreview() {
+    preview.song = null;
+    if (preview.audio) {
+      preview.audio.pause();
+      preview.audio.removeAttribute('src');
+    }
+    if (preview.url) URL.revokeObjectURL(preview.url);
+    preview.audio = null;
+    preview.url = '';
+    previewState('');
+  }
+  async function startPreview(id) {
+    stopPreview();
+    const item = session.songs.find((s) => s.id === id),
+      ch = item && (item.charts.find((c) => c.id === item.activeChartId) || item.charts[0]);
+    if (!ch?.audioName) return previewState('none');
+    preview.song = id;
+    previewState('loading');
+    try {
+      const file = DCLocalLibrary.resolve(item, ch, ch.audioName, session.songs, assets)[0],
+        record = file && (DCMedia.isStub(file.value) ? await DCMedia.read(file.key) : file.value);
+      if (preview.song !== id) return;
+      if (!record?.data) return previewState('missing');
+      preview.url = URL.createObjectURL(new Blob([record.data], { type: record.mime || 'audio/mpeg' }));
+      const audio = new Audio(preview.url);
+      audio.loop = true;
+      audio.volume = Math.max(0, Math.min(1, (settings().volume ?? 80) / 100));
+      preview.audio = audio;
+      await audio.play();
+      if (preview.song === id) previewState('playing');
+    } catch (err) {
+      if (preview.song === id) previewState(preview.audio ? 'blocked' : 'missing');
+    }
   }
   function closeSheet() {
     $('libSheet').hidden = true;
@@ -181,20 +241,22 @@ const DCPages = (() => {
     $('libSheet').hidden = false;
     document.documentElement.classList.add('lib-sheet-open');
     $('libSheet').innerHTML =
-      `<div class="lib-sheet-head">${DCCovers.slot(item, 'lib-sheet-cover')}<div><h3>${esc(item.song.title || '未命名歌曲')}</h3><p>${esc(item.song.artist || '未填写艺术家')}${group ? ' · ' + esc(group.name) : ''}</p></div><button type="button" class="lib-sheet-close" id="libSheetClose" aria-label="关闭">×</button></div><p class="lib-sheet-label">选择难度</p><div class="lib-charts" role="radiogroup" aria-label="难度">${item.charts
+      `<div class="lib-sheet-head">${DCCovers.slot(item, 'lib-sheet-cover')}<div><h3>${esc(item.song.title || '未命名歌曲')}</h3><p>${esc(item.song.artist || '未填写艺术家')}${group ? ' · ' + esc(group.name) : ''}</p><button type="button" id="libPreview" class="lib-preview" data-state="${preview.state}" ${preview.state ? '' : 'hidden'}>${PREVIEW_TEXT[preview.state] || ''}</button></div><button type="button" class="lib-sheet-close" id="libSheetClose" aria-label="取消选择">×</button></div><p class="lib-sheet-label">选择难度</p><div class="lib-charts" role="radiogroup" aria-label="难度">${item.charts
         .map(
           (c) =>
             `<div class="lib-chart"><button type="button" role="radio" data-lib-chart="${esc(c.id)}" aria-checked="${c.id === pickedChart}" class="${c.id === pickedChart ? 'active' : ''}" style="--tier:${tierColor(c)}"><b>${esc(String(c.level))}</b><span>${esc(c.name)}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${esc(C.LEVELS[c.tier]?.name || '')}</small></span></button>${item.charts.length > 1 ? `<button type="button" class="lib-chart-delete" data-lib-chart-delete="${esc(c.id)}" title="删除这个难度" aria-label="删除难度 ${esc(c.name)}">×</button>` : ''}</div>`,
         )
         .join(
           '',
-        )}</div><div class="lib-sheet-actions"><button type="button" class="primary" id="libOpenEditor" ${ready ? '' : 'disabled'}><span aria-hidden="true">✏️</span>编辑</button><button type="button" id="libOpenPlay" ${ready && !isShowChart(item) ? '' : 'disabled'}><span aria-hidden="true">🎮</span>试玩</button></div><p class="field-hint" id="libSheetHint">${ready ? (isShowChart(item) ? '秀谱暂不支持试玩，可以编辑。' : '') : '先选一个难度，再编辑或试玩。'}</p><div class="lib-sheet-more"><button type="button" id="libAddClassic">＋ 经典难度</button><button type="button" id="libAddShow">＋ 秀谱难度</button><button type="button" id="libMerge" ${session.songs.length > 1 ? '' : 'disabled'}>⇄ 合并另一首…</button></div>`;
+        )}</div><div class="lib-sheet-actions"><button type="button" class="primary" id="libOpenEditor" ${ready ? '' : 'disabled'}><span aria-hidden="true">✏️</span>编辑</button><button type="button" id="libOpenPlay" ${ready && !isShowChart(item) ? '' : 'disabled'}><span aria-hidden="true">🎮</span>试玩</button></div><p class="field-hint" id="libSheetHint">${ready ? (isShowChart(item) ? '秀谱暂不支持试玩，可以编辑。' : '') : '先选一个难度，再编辑或试玩。'}</p><div class="lib-sheet-more"><button type="button" id="libAutoChart" ${ready && !isShowChart(item) ? '' : 'disabled'} title="按所选难度的音乐和节奏自动写一个新的经典难度（名称带 AUTO），原难度不变"><svg class="icon" aria-hidden="true"><use href="#i-magic"></use></svg> 自动写谱 <small>实验室</small></button><button type="button" id="libAddClassic">＋ 经典难度</button><button type="button" id="libAddShow">＋ 秀谱难度</button><button type="button" id="libMerge" ${session.songs.length > 1 ? '' : 'disabled'}>⇄ 合并同一首歌的难度…</button></div>`;
     DCCovers.watch($('libSheet'));
-    $('libSheetClose').onclick = () => {
-      const was = picked;
-      picked = null;
-      closeSheet();
-      redrawCard(was);
+    $('libSheetClose').onclick = unpick;
+    $('libPreview').onclick = () => {
+      if (preview.state === 'blocked' && preview.audio)
+        preview.audio.play().then(
+          () => previewState('playing'),
+          () => {},
+        );
     };
     $$('[data-lib-chart]').forEach(
       (b) =>
@@ -210,7 +272,12 @@ const DCPages = (() => {
     const firstChart = () => pickedChart || item.charts[0].id;
     $('libAddClassic').onclick = () => openSong(item.id, firstChart(), 'edit', addClassicChart);
     $('libAddShow').onclick = () => openSong(item.id, firstChart(), 'edit', addShowChart);
-    $('libMerge').onclick = () => mergeSongsModal(item.id);
+    $('libMerge').onclick = () => {
+      stopPreview();
+      mergeSongsModal(item.id);
+    };
+    // 自动写谱 makes a new difficulty from the chosen one, in the editor (music and analysis are there).
+    $('libAutoChart').onclick = () => openSong(item.id, pickedChart, 'edit', generatorModal);
     $('libOpenEditor').onclick = () => openSong(item.id, pickedChart, 'edit');
     $('libOpenPlay').onclick = () => openSong(item.id, pickedChart, 'play');
   }
@@ -218,6 +285,7 @@ const DCPages = (() => {
 
   /* ⚙ 管理: several songs at once. */
   function setManaging(on) {
+    if (on) stopPreview();
     managing = on;
     if (!on) ticked.clear();
     $('libManageBtn').setAttribute('aria-pressed', String(on));
@@ -244,6 +312,7 @@ const DCPages = (() => {
     const item = session.songs.find((s) => s.id === id),
       ch = item?.charts.find((c) => c.id === chartId);
     if (!item || !ch) return;
+    stopPreview();
     const result = await DCTask.run(
       (mode === 'play' ? '试玩：' : '编辑：') + (item.song.title || '未命名歌曲') + ' · ' + ch.name,
       async (t) => {
@@ -296,11 +365,28 @@ const DCPages = (() => {
         }),
     );
     $$('[data-page-home]').forEach((b) => (b.onclick = () => show('home')));
-    $('homeBtn').onclick = () => show('home');
+    $('libraryPage').addEventListener('click', (event) => {
+      if (!picked || managing || !event.target.isConnected) return; // a card or the sheet drawn again by this click
+      if (
+        event.target.closest(
+          '.lib-card, #libSheet, .page-head, .lib-tab-row, .lib-manage-bar, .pop-menu, dialog',
+        )
+      )
+        return;
+      unpick();
+    });
+    // 6.15.0: the editor's top-left button goes back to the library with this song's difficulties shown.
+    $('homeBtn').onclick = () => {
+      picked = session.activeSongId;
+      pickedChart = session.activeChartId;
+      show('library');
+      if (picked) startPreview(picked);
+    };
     $('libraryPageBtn').onclick = () => show('library');
+    // The logo no longer leaves the editor for 主页 by surprise: it does what the 歌曲库 button does.
     document.querySelector('.topbar .brand').onclick = (event) => {
       event.preventDefault();
-      show('home');
+      $('homeBtn').click();
     };
     // 6.14.0: the only place to check for updates; it asks first, then opens the terminal.
     $('homeUpdateBtn').onclick = () => {

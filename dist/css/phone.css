@@ -157,9 +157,11 @@ html[data-device='phone'][data-page='tools'] .tools-panel {
   display: block;
 }
 /* Songs: a narrow list on the left, everything about the chosen song on the right. */
+/* 6.15.0: 谱面信息 only (the song column is gone; the library page chooses songs). */
 html[data-device='phone'][data-page='library'] .sidebar {
   display: grid;
-  grid-template-columns: minmax(104px, 29%) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   padding: 0;
   overflow: hidden;
 }
@@ -648,7 +650,7 @@ html[data-device='phone'][data-orientation='landscape'] .mobile-tabs {
   border-right: 1px solid var(--border);
 }
 html[data-device='phone'][data-orientation='landscape'][data-page='library'] .sidebar {
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 html[data-device='phone'][data-orientation='landscape'] .song-row {
   flex-direction: row;
@@ -823,4 +825,7 @@ html[data-device='phone'] .mode-switch .mode-word {
 }
 html[data-device='phone'] .play-setup-aside {
   align-self: stretch;
+}
+html[data-device='phone'][data-page='library'] .sidebar-bottom {
+  display: none;
 }

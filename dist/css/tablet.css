@@ -74,8 +74,10 @@ html[data-device='tablet'] .sidebar {
   top: var(--topbar-height);
   bottom: 0;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  width: min(620px, calc(100vw - var(--rail-width) - 40px));
+  /* 6.15.0: 谱面信息 only, the song column is gone. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: min(440px, calc(100vw - var(--rail-width) - 40px));
   padding: 0;
   overflow: hidden;
   background: var(--panel);

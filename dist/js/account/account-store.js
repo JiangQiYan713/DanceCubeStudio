@@ -1,15 +1,17 @@
 /* Logged-in accounts kept on this device. Several can be stored side by side; one is current.
    Only the token, its expiry and the id / name / avatar needed for the account list are saved, and since
-   6.8.0 the refresh token that renews the login (the official answer to grant_type=refresh_token is a new
-   token valid for 30 days and a new refresh token valid for 15). */
+   6.8.0 the refresh token that renews the login (grant_type=refresh_token answers a new token and a new
+   refresh token; 6.15.0: their lifetimes vary between answers — 7, 15 and 30 days were seen — so the
+   official values are kept as they come, up to a limit). */
 'use strict';
 (function (root) {
   const A = root.DCAccountCore,
     KEY = 'dc-studio-accounts-v2',
     LIMIT = 20,
-    // The longest a token is kept: renewed tokens are valid for 30 days.
-    TOKEN_MAX = 31 * 86400000,
-    REFRESH_MAX = 16 * 86400000;
+    // The longest a token is kept on this device, whatever the answer says (6.15.0: 62 days, above any
+    // lifetime seen so far, so the official value is shown as it is).
+    TOKEN_MAX = 62 * 86400000,
+    REFRESH_MAX = 62 * 86400000;
   const validToken = (token) =>
     typeof token === 'string' && !!token && token.length <= 16384 && !/[\r\n]/.test(token);
   const validRefresh = (value) => typeof value === 'string' && /^[\w-]{8,200}$/.test(value);

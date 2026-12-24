@@ -184,11 +184,28 @@ public class ServerTest {
             final List<String> said = new ArrayList<>();
             installer.update(said::add);
             check(text(site, "app.js").equals("two"), "changed file replaced");
-            // The changed file doubles as the speed test, so the three measured nodes each fetch it once.
             check(net.requests.stream().filter(u -> u.contains("/dist/")).allMatch(u -> u.endsWith("/dist/app.js"))
                     && net.count("/dist/") <= 3, "unchanged files are not downloaded again");
-            check(said.stream().anyMatch(m -> m.startsWith("选用  ")) && said.stream().filter(m -> m.matches(".*丢包 \\d/3.*")).count() == 3,
+            // 6.15.0: the node of the last update answered within 1000 ms, so there is no speed test.
+            check(said.stream().anyMatch(m -> m.startsWith("沿用上次的节点"))
+                    && said.stream().noneMatch(m -> m.startsWith("选用  ")), "the last node is used again");
+            // After a failed download the three nodes are measured again; the changed file doubles as the test.
+            check(installer.lastNode() != null && "ok".equals(installer.lastNode()[1]), "the node is remembered");
+            Files.write(base.resolve("update-node.txt"),
+                    (installer.lastNode()[0] + "\nfail").getBytes(StandardCharsets.UTF_8));
+            net.put("VERSION", "6.3.0");
+            net.put("dist/app.js", "two again");
+            said.clear();
+            installer.update(said::add);
+            check(said.stream().anyMatch(m -> m.startsWith("上次下载失败"))
+                    && said.stream().anyMatch(m -> m.startsWith("选用  ")) && said.stream().filter(m -> m.matches(".*丢包 \\d/3.*")).count() == 3,
                     "three nodes measured, one chosen");
+            // An optional component is not part of the update.
+            net.put("dist/optional/autochart/charting.js", "optional");
+            net.put("dist/app.js", "two");
+            installer.update(message -> {});
+            check(!new File(site, "optional").exists(), "optional components are not downloaded");
+            net.files.remove("dist/optional/autochart/charting.js");
 
             // A measured node that delivers wrong bytes is not chosen.
             net.corrupt = "raw.githubusercontent.com";

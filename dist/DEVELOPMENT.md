@@ -23,7 +23,7 @@
 | | mui.js | UIS 支持子集、MUI 类型表单、末尾注释 |
 | | docs.js | 转义 Markdown、允许的链接、表格与默认收起的作者条目 |
 | `js/chart/` | rhythm.js | 网格采音、预览索引与预加载桶 |
-| | charting.js / realign.js | 自动写谱引擎；对线（换 BPMList 后按发声时刻吸附拍线）。作者 Claude，设计见 docs/AUTO-CHARTING.md |
+| | realign.js（引擎 charting.js 在 `optional/autochart/`） | 自动写谱引擎（可选组件，第一次使用时下载）；对线（换 BPMList 后按发声时刻吸附拍线）。作者 Claude，设计见 docs/AUTO-CHARTING.md |
 | | analysis-worker.js | 音频分析 Worker，载入 `../core/timing.js` |
 | | recipes.js / recipes-ui.js | 配方格式、14 个内置模板、原子插入与本机模板库 |
 | `js/preview/` | skin-format.js / skin.js | 皮肤格式与图集 |
@@ -244,8 +244,17 @@ README.md、DEVELOPMENT.md、plan.md、LEGAL.md 只在对应按钮点击后 fetc
 - `ensureCharts(songOrId)`（`DCCharts.ensure`）读入一首歌的全部难度：记录无效时从 `backup:<id>` 取，原记录另存 `quarantine:*`；读不到的难度去掉并提示，一个也没有时抛错。同一首歌同时只读一次。`trimCharts()` 在每次成功保存后把不在编辑、没有被固定、已全部写入的歌曲放回存根。跨歌曲的工作（导出、同步、合并、试玩所选歌曲）先 `pinSong(id, who)` 再 `ensureCharts`，结束后 `unpinSong` 和 `trimCharts()`。撤销恢复快照前先 `flushSave`，副本（`DCBackups.ensure`）跳过含存根的歌曲。用到其它歌曲音符的新代码必须走这条路，不能直接读 `item.charts[i].notes`。
 - **制谱须知**（`js/settings/chart-consent.js`，`DCChartConsent`）：`agreed()`、`ensure()`（返回 Promise<boolean>，用自己的 `<dialog id="consentDialog">`，不占用共用的 `#modal`）、`withdraw()`、`renderSettings(box)`。`DCPages.show('editor')` 和 `openSong(…, 'edit')` 在未同意时先询问，不同意留在歌曲库。localStorage `dc-studio-chart-consent` = `{v: 1, agreed, upload, at}`；改动条款时提高 `v`，旧的同意随之失效。测试默认已同意，`DC_TEST_CONSENT` 测试真实默认。
 - **官方曲绘缓存**（`js/account/official-covers.js`，`DCOfficialCovers`）：`get(id, lookup)` 在保留时间内直接返回本机图片的 object URL，否则调用 `lookup()` 取地址并下载图片（阿里云 OSS 允许跨域读取）；`fromURL(id, url)` 用于已经知道地址的列表；`hours / setHours`（`dc-studio-official-cover-hours`，默认 24，可选 0/1/6/24/72/168/720）、`stats`、`clear`、`tidy`（启动 5 秒后和每小时）。独立 IndexedDB `dancecube-official-cache`。
-- **官方公开数据**（`js/account/public-data.js`，`DCPublicData`）：`get(path, params)` 只接受白名单里的路径、固定官方地址、不带 Authorization、串行且间隔 400 ms。页面层 `#publicPage`，`render(box)` / `leave()`。需要登录的（本店排名 `machineRank=true`、玩家与战队详情、商店下载）留在账号页。
+- **官方公开数据**（`js/account/public-data.js`，`DCPublicData`）：`get(path, params)` 只接受白名单里的路径、固定官方地址、不带 Authorization、串行且间隔 400 ms。6.15.0 起显示在账号页的 `ranking` 分区（`render(box, { signed })` / `leave()`），`signed(path, params, signal)` 存在时“本店排名”（`machineRank=true`）经账号的 `request` 读取，否则为游客，按钮为灰色。
 - **检查更新**只在主页右上角，先确认再 `DCUpdateTerminal.open()`；`DCUpdateBus.last` 保存最后一次结果供“更新与版本”页显示。`DCTask` 的 `t.commit()` 之后停止按钮为灰色（`#taskStop.locked`）。
+
+## 可选组件、游客模式与歌曲库（6.15.0）
+
+- **可选组件**（`app/optional.js`，`DCOptional`）：`dist/optional/<组件>/` 下的文件在 `files.json` 里标 `optional: true`，启动时的完整性检查跳过它们，安卓 `GitHubSource` 更新时也不下载。`ensure(part)`：已加载直接返回；本机 IndexedDB `dancecube-optional`（store `parts`）里 SHA-256 一致的副本直接运行；否则询问（`#optionalYes / #optionalNo`，`#optionalKeep` 写 `dc-studio-optional-keep`），在 `DCTask` 里依次从本站、jsDelivr、fastly、raw.githubusercontent.com、gh-proxy.com（`v<版本>-android` 与 `main`）读取，校验大小与 SHA-256（无 `crypto.subtle` 时用内置实现）后保存并以全局作用域运行。`tidy()` 启动 6 秒后删除其它版本留下的副本（勾选保留时不删）。`list / remove / keep / setKeep` 供 设置 → 保存与同步 → 可选组件。组件文件必须是自成一体的脚本（IIFE 设置 `window.DC…`）。目前只有 `autochart`（`optional/autochart/charting.js`，`DCCharting`），`generatorModal()` 先 `ensure('autochart')`。测试默认预先载入，`DC_TEST_OPTIONAL` 测试真实流程。
+- **游客模式**（`js/account/account.js`）：`enterGuest()` 离开当前账号（`vault.switchTo('')`），`guest()` 为真时 `render()` 只接受 `ranking` 与 `shop`，其余分区显示“游客模式不支持”，`requireAccount()` 只提示不跳登录。`DCAccountPage` 的 `h.guest()` 隐藏 `GUEST_TABS` 以外的入口与扫码、退出按钮。登录、切换或添加账号时退出游客模式。账号按钮总是先打开账号窗口（`#accountGuest` 在账号列表与 `#accountAdd` 之间）。
+- **Token 刷新记录**：每条成功记录多存 `official: { expiresIn, refreshMinutes, expires }`（官方原值，不含令牌）；官方的有效期不固定，`TOKEN_MAX / REFRESH_MAX` 只是 62 天的本地上限。
+- **歌曲库**（`app/pages.js`）：选歌窗口居中；`startPreview(id)` 从歌曲的存储文件（`DCLocalLibrary.resolve` + `DCMedia.read`）建 blob URL 循环播放，`#libPreview` 显示状态；`stopPreview()` 在取消选择、`openSong`、多选、离开歌曲库时调用。`#libraryPage` 上的点击若不在卡片、窗口、顶栏、标签行、多选栏、菜单或对话框内则 `unpick()`（被这次点击重画而脱离文档的元素不算）。`#homeBtn`（编辑页“歌曲库”）带着当前歌曲与难度回到歌曲库。
+- **合并同一首歌的难度**（`app/library.js` `mergeSongsModal`）：`mergeCheck(target, source)` 返回三级核对行 `[级别, 名称, 本曲, 另一条, ok|null]`（曲名按大小写与空白归一，音乐时长读 `loadedmetadata`、4 秒超时，文件按 `DCMedia.meta` 的大小与 CRC）；第一级不一致要求勾选 `#mergeSure`；文件不同时 `mergeAudio / mergeCover` 选择保留哪一个，合并后所有难度的 `audioName / backgroundName` 指向保留的文件。
+- **编辑区设置**：`DCWebSettings.open({ scope: 'editor' })` 只显示 `EDITOR_PAGES`（编辑区、预览、声音），由带 `data-editor-settings` 的按钮打开。
 
 ## 验证与发布
 

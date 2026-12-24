@@ -3,6 +3,11 @@
 function settingsModal() {
   DCWebSettings.open();
 }
+/* 6.15.0: the editor's own settings (编辑区设置), from its side rail and bottom bar. */
+function editorSettingsModal() {
+  DCWebSettings.open({ scope: 'editor' });
+}
+$$('[data-editor-settings]').forEach((b) => (b.onclick = editorSettingsModal));
 function renderMarkdown(text) {
   return DCDocs.render(text);
 }

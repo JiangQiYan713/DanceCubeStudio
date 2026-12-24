@@ -28,8 +28,7 @@ function releaseAndroidLayout() {
 /* Blocks that sit in a different place in each layout: element id → slot name per device. */
 const SLOTS = {
   labTools: { pc: 'labs-heading', tablet: 'labs-rail', phone: 'labs-page' },
-  menuList: { pc: 'menu-top', tablet: 'menu-rail', phone: 'menu-page' },
-  accountBtn: { pc: 'account-top', tablet: 'account-rail', phone: 'account-side' },
+  // 6.15.0: the account, the skin tool, themes and documents are reached from 主页, not the editor.
   crumbBtn: { pc: 'crumb-heading', tablet: 'crumb-top', phone: 'crumb-top' },
   transport: { pc: 'transport-preview', tablet: 'transport-dock', phone: 'transport-dock' },
 };

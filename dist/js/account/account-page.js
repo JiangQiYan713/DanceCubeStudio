@@ -15,6 +15,8 @@
         ['people', '玩家 / 战队搜索', 'search'],
       ],
     ],
+    // 6.15.0: the official rankings (also for 游客).
+    ['官方数据', [['ranking', '排行榜', 'chart']]],
     [
       '自制谱',
       [
@@ -34,6 +36,8 @@
       ],
     ],
   ];
+  /* 6.15.0 游客查看: without an account only what the official service shows to everyone. */
+  const GUEST_TABS = ['ranking', 'shop'];
   const labels = Object.fromEntries(
     SECTIONS.flatMap(([, items]) => items.map(([key, label]) => [key, label])),
   );
@@ -112,10 +116,20 @@
         view === 'login' ? '登录舞立方账号' : view === 'scan' ? '扫码登录机台' : labels[view] || '';
       // Not the nickname: this opens the list of saved accounts, not the profile.
       $('accountSwitch').innerHTML = `${group()}<span>${user ? '官方账号管理' : '选择账号'}</span>`;
+      const guest = !user && !!h.guest?.();
       $('accountHero').innerHTML = user
         ? `${h.portrait() || face(user, 'large')}<div><b>${e(user.name)}</b><small>ID ${e(user.id || '待读取')}</small><small>${account.expired ? '登录已过期' : '登录有效至 ' + until(account.expiresAt) + (account.renewable ? ' · 到期前自动续期' : '')}</small><button type="button" id="accountToken" class="account-token">Token 刷新与记录</button></div>`
-        : `${face(null, 'large')}<div><b>游客</b><small>登录后可使用背包、成绩与机台功能</small></div>`;
+        : `${face(null, 'large')}<div><b>游客</b><small>${guest ? '游客模式：只能查看官方公开数据（排行榜、浏览自制谱商店）' : '登录后可使用背包、成绩与机台功能'}</small>${guest ? '<button type="button" id="accountGuestLogin" class="account-token">登录账号</button>' : ''}</div>`;
       $('accountLogout').hidden = !user;
+      $('accountScan').hidden = !user;
+      $('accountPage').classList.toggle('guest-mode', guest);
+      $('accountPage')
+        .querySelectorAll('[data-account-tab]')
+        .forEach((b) => (b.hidden = guest && !GUEST_TABS.includes(b.dataset.accountTab)));
+      $('accountPage')
+        .querySelectorAll('.account-tab-group')
+        .forEach((g) => (g.hidden = ![...g.querySelectorAll('[data-account-tab]')].some((b) => !b.hidden)));
+      if ($('accountGuestLogin')) $('accountGuestLogin').onclick = () => h.onLogin();
       if ($('accountToken')) $('accountToken').onclick = () => h.onToken?.();
       $('accountPage')
         .querySelectorAll('[data-account-tab]')
@@ -163,12 +177,16 @@
             ? '<span class="session-state warn">已过期 · 点击自动续期</span>'
             : '<span class="session-state bad">需要重新登录</span>'
           : `<span class="session-state ok">登录有效 · 至 ${e(until(a.expiresAt))}</span>`;
-      layer.innerHTML = `<div class="account-picker-panel" role="dialog" aria-modal="true" aria-label="选择账号"><div class="account-picker-head"><h3>选择账号 <small>${rows.length ? rows.length + ' 个已保存' : '还没有登录'}</small></h3><button type="button" class="account-picker-close" id="accountPickerClose" aria-label="关闭">×</button></div><div class="account-picker-list">${rows.map((a) => `<div class="account-picker-row ${a.active ? 'active' : ''} ${a.expired ? 'expired' : ''}"><button data-account-open="${e(a.key)}" title="${e(a.user.name)}">${face(a.user, 'large')}<b>${e(a.user.name)}</b>${a.active ? '<small>当前账号</small>' : ''}${state(a)}</button><button class="account-remove" data-account-remove="${e(a.key)}" aria-label="移除 ${e(a.user.name)}" title="从本机移除">×</button></div>`).join('')}<div class="account-picker-row"><button id="accountAdd" title="登录${rows.length ? '另一个' : ''}账号"><span class="account-face large empty">${icon('plus')}</span><b>${rows.length ? '添加账号' : '登录'}</b><small>扫码或短信</small></button></div></div><p class="field-hint">点头像进入该账号的主页。每个账号的背包、成绩与设置各自独立；登录信息只保存在本机。不需要登录的排行榜在主页的“官方公开数据”里。</p></div>`;
+      layer.innerHTML = `<div class="account-picker-panel" role="dialog" aria-modal="true" aria-label="选择账号"><div class="account-picker-head"><h3>选择账号 <small>${rows.length ? rows.length + ' 个已保存' : '还没有登录'}</small></h3><button type="button" class="account-picker-close" id="accountPickerClose" aria-label="关闭">×</button></div><div class="account-picker-list">${rows.map((a) => `<div class="account-picker-row ${a.active ? 'active' : ''} ${a.expired ? 'expired' : ''}"><button data-account-open="${e(a.key)}" title="${e(a.user.name)}">${face(a.user, 'large')}<b>${e(a.user.name)}</b>${a.active ? '<small>当前账号</small>' : ''}${state(a)}</button><button class="account-remove" data-account-remove="${e(a.key)}" aria-label="移除 ${e(a.user.name)}" title="从本机移除">×</button></div>`).join('')}<div class="account-picker-row guest-row"><button id="accountGuest" title="不登录，只看官方公开数据"><span class="account-face large guest">${icon('chart')}</span><b>游客查看</b><small>排行榜 · 浏览商店</small></button></div><div class="account-picker-row"><button id="accountAdd" title="登录${rows.length ? '另一个' : ''}账号"><span class="account-face large empty">${icon('plus')}</span><b>${rows.length ? '添加账号' : '登录'}</b><small>扫码或短信</small></button></div></div><p class="field-hint">点头像进入该账号的主页。每个账号的背包、成绩与设置各自独立；登录信息只保存在本机。“游客查看”不需要登录，只能看排行榜等官方公开数据和浏览自制谱商店。</p></div>`;
       document.body.append(layer);
       layer.onclick = (event) => {
         if (event.target === layer) closePicker();
       };
       $('accountPickerClose').onclick = closePicker;
+      $('accountGuest').onclick = () => {
+        closePicker();
+        h.onGuest?.();
+      };
       $('accountAdd').onclick = () => {
         closePicker();
         h.onLogin();

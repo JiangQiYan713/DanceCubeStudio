@@ -175,7 +175,8 @@ w.fetch = async (input, init = {}) => {
     assert.equal(JSON.parse(w.localStorage.getItem('dc-studio-chart-consent')).upload, false);
 
     // ---- The editor shows the song in use only: no song list, no delete, no 新建 ----
-    assert($('editorCurrent').textContent.includes('分组'));
+    // 6.15.0: the figures are in 谱面信息 → 歌曲信息, and the 歌曲库 button goes back to choose a difficulty.
+    assert($('songStats').textContent.includes('分组'));
     for (const id of [
       'songLibrary',
       'chartList',
@@ -186,8 +187,9 @@ w.fetch = async (input, init = {}) => {
       'newChartBtn',
     ])
       assert(!$(id), id + ' is gone');
-    $('backToLibraryBtn').click();
+    $('homeBtn').click();
     assert.equal(doc.documentElement.dataset.appPage, 'library');
+    assert.equal($('libSheet').hidden, false, 'the song in use, ready to choose a difficulty');
 
     // ---- 检查更新: on 主页 only, after asking ----
     w.DCPages.show('home');
@@ -243,13 +245,29 @@ w.fetch = async (input, init = {}) => {
     assert.equal((await O.stats()).count, 0, '0: nothing kept');
     O.setHours(24);
 
-    // ---- 官方公开数据 ----
+    // ---- 官方公开数据 (6.15.0: 排行榜 in the account window, for 游客 too) ----
     official.length = 0;
-    doc.querySelector('[data-home="public"]').click();
-    assert.equal(doc.documentElement.dataset.appPage, 'public');
+    w.DCPages.show('home');
+    assert(!doc.querySelector('[data-home="public"]'), 'no separate page any more');
+    $('accountBtn').click();
+    await until(() => $('accountGuest'), 'guest entry');
+    const pickerRows = [...doc.querySelectorAll('.account-picker-row')];
+    assert(pickerRows.at(-2).contains($('accountGuest')) && pickerRows.at(-1).contains($('accountAdd')));
+    $('accountGuest').click();
     await until(() => doc.querySelector('.pub-song'), 'song list');
+    assert(w.DCAccount.isGuest());
+    const publicBody = {
+      get textContent() {
+        return $('accountBody').textContent;
+      },
+    };
+    const tab = (k) => doc.querySelector('[data-account-tab="' + k + '"]');
+    assert.equal(tab('ranking').hidden, false);
+    assert.equal(tab('shop').hidden, false);
+    assert(tab('scores').hidden && tab('bag').hidden, 'login-only parts are hidden');
     assert.match(doc.querySelector('.pub-song b').textContent, /Fixture <Song>/, 'names are text');
-    assert.match($('publicBody').textContent, /本店排名需要登录/);
+    assert.match(publicBody.textContent, /游客模式不支持/);
+    assert(doc.querySelector('[data-pub-mode="machine"]').disabled, '本店排名 grey for a guest');
     const songAsk = official.find((r) => r.url.pathname.endsWith('/GetMusicRankingNew'));
     assert.equal(songAsk.url.searchParams.get('musicIndex'), '1');
     assert.equal(songAsk.url.searchParams.get('machineRank'), 'false');
@@ -271,25 +289,27 @@ w.fetch = async (input, init = {}) => {
     await until(() => doc.querySelector('.pub-empty:not(.pub-loading)'), 'strict ranking');
     assert(official.some((r) => r.url.pathname.endsWith('/GetStrictRankByMusicID')));
     doc.querySelector('[data-pub-tab="score"]').click();
-    await until(() => /积分王/.test($('publicBody').textContent), 'score ranking');
+    await until(() => /积分王/.test(publicBody.textContent), 'score ranking');
     doc.querySelector('[data-pub-score="month"]').click();
     await until(() => official.some((r) => r.url.pathname.endsWith('/ScoreRankMonth')), 'month');
     doc.querySelector('[data-pub-tab="ladder"]').click();
-    await until(() => /没有返回数据/.test($('publicBody').textContent), 'empty ladder');
+    await until(() => /没有返回数据/.test(publicBody.textContent), 'empty ladder');
     doc.querySelector('[data-pub-tab="team"]').click();
-    await until(() => /战队/.test($('publicBody').textContent), 'teams');
+    await until(() => /战队/.test(publicBody.textContent), 'teams');
     assert(
       official.every((r) => !('Authorization' in r.headers)),
       'no login is sent',
     );
     await assert.rejects(w.DCPublicData.get('/api/User/GetInfo'), /接口路径无效/);
+    w.DCAccount.back();
     w.DCPages.show('home');
 
-    // ---- The account window: in the middle, with how each login stands ----
-    // With no account saved the login opens at once (the window with accounts: token6130).
+    // ---- The account window: it opens even with no account saved, for 游客查看 ----
     $('accountBtn').click();
+    await until(() => doc.querySelector('.account-picker'), 'picker');
+    $('accountAdd').click();
     await until(() => $('accountPage') && $('accountPage').dataset.view === 'login', 'login');
-    assert(!doc.querySelector('.account-picker'));
+    assert(!w.DCAccount.isGuest(), 'logging in leaves 游客');
     w.DCAccount.back();
 
     assert.equal(uiErrors.length, 0, uiErrors.map(String).join('\n'));

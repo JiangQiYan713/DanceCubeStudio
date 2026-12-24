@@ -70,6 +70,9 @@
   function active() {
     return vault?.read();
   }
+  /* 6.15.0 游客查看: no account in use, only the official public data (排行榜, browsing the shop). */
+  let guestMode = false;
+  const guest = () => guestMode && !active();
   function cancelViewReads() {
     for (const controller of requestControllers) if (controller.apiReadOnly) controller.abort();
   }
@@ -85,6 +88,7 @@
     for (const c of requestControllers) c.abort();
     requestControllers.clear();
     viewRun++;
+    root.DCPublicData?.leave();
     pendingRequest++;
   }
   /* Search results and details may differ per account, so the shared stores are emptied on a change. */
@@ -179,12 +183,19 @@
         if (vault.activeKey !== key) return false;
         // The same account keeps its place (and its key) even if the answer leaves out the user id.
         const saved = vault.save({ userId: vault.find(key)?.user.id, ...data });
+        // 6.15.0: what the official answer said, as it came (no token), so varying lifetimes can be seen.
+        const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
         noteRenewal(saved.key, {
           how,
           ok: true,
           before,
           expiresAt: saved.expiresAt,
           refreshExpiresAt: saved.refreshExpiresAt || 0,
+          official: {
+            expiresIn: num(data.expires_in),
+            refreshMinutes: num(data.refreshTokenExpriesIn ?? data.refreshTokenExpiresIn),
+            expires: typeof data['.expires'] === 'string' ? data['.expires'].slice(0, 60) : '',
+          },
         });
         updateButton();
         return true;
@@ -212,17 +223,18 @@
             : '（已过期）'
           : '';
       },
-      rows = tokenLog(key);
+      rows = tokenLog(key),
+      days = (d) => (d >= 1 ? +d.toFixed(2) + ' 天' : +(d * 24).toFixed(1) + ' 小时');
     hooks.openModal(
       hooks.header('Token 刷新') +
-        `<div class="modal-content token-panel"><dl class="token-dates"><dt>登录令牌有效至</dt><dd>${item.token ? e(time(item.expiresAt) + left(item.expiresAt)) : '已过期'}</dd><dt>刷新令牌有效至</dt><dd>${item.refresh ? e(time(item.refreshExpiresAt) + left(item.refreshExpiresAt)) : '没有（需要重新登录才能续期）'}</dd></dl><p class="field-hint">刷新会用刷新令牌向官方服务换一个新的登录令牌和一个新的刷新令牌。实测（2026-12）：新登录令牌约 7 天有效，新刷新令牌约 15 天有效，从刷新时算起；所以手动刷新可能让有效期比原来更短。到期前两天内会自动刷新，平时不需要手动刷新。记录只保存在本机，不含令牌本身。</p><div class="modal-actions"><button type="button" id="tokenRenew" class="primary" ${item.refresh ? '' : 'disabled'}>立即刷新</button></div><h4>刷新记录 <small>${rows.length ? '最近 ' + rows.length + ' 次' : ''}</small></h4>${
+        `<div class="modal-content token-panel"><dl class="token-dates"><dt>登录令牌有效至</dt><dd>${item.token ? e(time(item.expiresAt) + left(item.expiresAt)) : '已过期'}</dd><dt>刷新令牌有效至</dt><dd>${item.refresh ? e(time(item.refreshExpiresAt) + left(item.refreshExpiresAt)) : '没有（需要重新登录才能续期）'}</dd></dl><p class="field-hint">刷新会用刷新令牌向官方服务换一个新的登录令牌和一个新的刷新令牌，有效期从刷新时算起，以官方每次返回的为准：实测并不固定（出现过 7 天、15 天、30 天），每条记录下面列出官方返回的原值。手动刷新可能让有效期比原来更短；到期前两天内会自动刷新，平时不需要手动刷新。记录只保存在本机，不含令牌本身。</p><div class="modal-actions"><button type="button" id="tokenRenew" class="primary" ${item.refresh ? '' : 'disabled'}>立即刷新</button></div><h4>刷新记录 <small>${rows.length ? '最近 ' + rows.length + ' 次' : ''}</small></h4>${
           rows.length
             ? `<ol class="token-log">${rows
                 .map(
                   (r) =>
                     `<li class="${r.ok ? 'ok' : 'bad'}"><b>${r.ok ? '成功' : '失败'} · ${r.how === 'manual' ? '手动' : '自动'}</b><small>${e(time(r.at))}</small>${
                       r.ok
-                        ? `<span>登录令牌有效至 ${e(time(r.expiresAt))}${r.before?.expiresAt ? '（原 ' + e(time(r.before.expiresAt)) + '）' : ''}</span><span>刷新令牌有效至 ${e(time(r.refreshExpiresAt))}</span>`
+                        ? `<span>登录令牌有效至 ${e(time(r.expiresAt))}${r.before?.expiresAt ? '（原 ' + e(time(r.before.expiresAt)) + '）' : ''}</span><span>刷新令牌有效至 ${e(time(r.refreshExpiresAt))}</span>${r.official ? `<span class="token-official">官方返回：登录令牌 ${r.official.expiresIn === null ? '未给出' : e(r.official.expiresIn + ' 秒（' + days(r.official.expiresIn / 86400) + '）')} · 刷新令牌 ${r.official.refreshMinutes === null ? '未给出' : e(r.official.refreshMinutes + ' 分钟（' + days(r.official.refreshMinutes / 1440) + '）')}</span>` : ''}`
                         : `<span>${e(r.error || '')}</span>`
                     }</li>`,
                 )
@@ -328,6 +340,7 @@
     return $('accountBody');
   }
   async function loginSuccess(data) {
+    guestMode = false;
     const account = vault.save(data);
     environments.delete(account.key);
     enter();
@@ -353,6 +366,7 @@
   }
   /* A new login must not run inside another account's environment. */
   function addAccount() {
+    guestMode = false;
     vault.switchTo('');
     enter();
     showLogin();
@@ -391,6 +405,7 @@
     scan.show();
   }
   async function switchAccount(key) {
+    guestMode = false;
     if (key !== vault.activeKey) {
       vault.switchTo(key);
       enter();
@@ -414,6 +429,10 @@
   }
   function requireAccount() {
     if (active()) return true;
+    if (guest()) {
+      status('游客模式不支持此功能，请先登录账号');
+      return false;
+    }
     showLogin();
     status(vault.expired ? '登录已到期，请重新登录' : '此功能需要登录舞立方账号');
     return false;
@@ -425,9 +444,24 @@
     const run = ++viewRun;
     page.show(my.tab);
     status('');
-    if (my.tab !== 'shop' && !requireAccount()) return;
+    if (guest() && !['shop', 'ranking'].includes(my.tab)) {
+      content().innerHTML =
+        '<p class="empty-state guest-blocked">游客模式不支持（这部分官方数据需要登录才能读取）。</p>';
+      return;
+    }
+    if (!['shop', 'ranking'].includes(my.tab) && !requireAccount()) return;
     content().innerHTML = '<div class="empty-state">正在连接官方服务…</div>';
     try {
+      // 6.15.0: the official rankings, for an account (with 本店排名) or a guest.
+      if (my.tab === 'ranking') {
+        const box = document.createElement('div');
+        box.className = 'account-ranking';
+        content().replaceChildren(box);
+        root.DCPublicData.render(box, {
+          signed: active() ? (path, params, signal) => request(path, { params, signal }) : null,
+        });
+        return;
+      }
       if (my.tab === 'shop') {
         renderShop();
         return;
@@ -991,7 +1025,9 @@
           openPlayer,
           isCurrent: () => run === viewRun,
         });
-      else $('musicFeedback').innerHTML = '<p class="field-hint">登录后可以查看玩家评分与评论。</p>';
+      else
+        $('musicFeedback').innerHTML =
+          '<p class="field-hint guest-off">评分与评论：游客模式不支持（登录后可查看）。</p>';
       if (active() && root.DCAccountBuy)
         root.DCAccountBuy.render({
           box: $('musicBuy'),
@@ -1003,7 +1039,14 @@
           status,
           isCurrent: () => run === viewRun,
         });
-      else if (!active()) $('musicBuy').innerHTML = '<p class="field-hint">登录后可以在这里购买。</p>';
+      else if (!active())
+        $('musicBuy').innerHTML =
+          '<p class="field-hint guest-off">购买：游客模式不支持（登录后可购买）。</p>';
+      if (!active()) {
+        $('musicLoad').disabled = true;
+        $('musicLoad').title = '游客模式不支持：官方只在登录后提供谱包文件';
+        $('musicLoad').textContent = '加载全部谱面 · 游客模式不支持';
+      }
       $('musicBack').onclick = render;
       const durationController = (enrichmentController = new AbortController());
       readDuration(info, durationController.signal).then((n) => {
@@ -1494,6 +1537,8 @@
       onRemove: removeAccount,
       onClose: stopWork,
       onToken: tokenPanel,
+      onGuest: enterGuest,
+      guest,
       legal: hooks.legal,
     });
     login = root.DCAccountLogin.create({ esc, body: content, request, status, success: loginSuccess });
@@ -1537,9 +1582,16 @@
     if (ended) expire();
     return ended;
   }
+  /* 6.15.0: the picker always opens, so 游客查看 is there even before any login. */
   function open() {
-    if (vault.list().length) page.openPicker();
-    else showLogin();
+    page.openPicker();
+  }
+  function enterGuest() {
+    guestMode = true;
+    if (vault.activeKey) vault.switchTo('');
+    enter();
+    my.tab = 'ranking';
+    render();
   }
   /* Leaves every account, e.g. for a full reset. */
   function clear() {
@@ -1548,5 +1600,13 @@
     enter();
     page.hide();
   }
-  root.DCAccount = { init, open, clear, scan: showScan, back: () => !!page?.back() };
+  root.DCAccount = {
+    init,
+    open,
+    clear,
+    guest: enterGuest,
+    isGuest: () => guest(),
+    scan: showScan,
+    back: () => !!page?.back(),
+  };
 })(window);

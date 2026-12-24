@@ -96,6 +96,8 @@ html[data-app-page]:not([data-app-page='editor']) .mobile-tabs {
 .home-tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  position: relative;
+  z-index: 1;
   gap: clamp(12px, 2vw, 20px);
   width: min(920px, 100%);
 }
@@ -431,20 +433,28 @@ html.lib-sheet-open .lib-grid {
   padding: 40px 0;
   text-align: center;
 }
+/* 6.15.0: a window in the middle of the screen, larger than the old bottom sheet. */
 .lib-sheet {
   position: fixed;
   left: 50%;
-  bottom: max(10px, env(safe-area-inset-bottom));
+  top: 50%;
   z-index: 3;
-  width: min(760px, calc(100vw - 20px));
-  max-height: 58vh;
+  width: min(720px, calc(100vw - 24px));
+  max-height: min(84vh, 760px);
   overflow: auto;
-  transform: translateX(-50%);
-  padding: 14px 16px 16px;
-  border-radius: 18px;
-  border: 1px solid var(--border);
+  transform: translate(-50%, -50%);
+  padding: 18px 20px 20px;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
   background: var(--panel);
-  box-shadow: 0 -10px 40px rgb(0 0 0 / 0.4);
+  /* No dimmed backdrop: the cards stay visible and another one can be chosen at once. */
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.55);
+}
+.lib-sheet .lib-sheet-head h3 {
+  font-size: 20px;
+}
+.lib-sheet .lib-charts button[data-lib-chart] {
+  min-height: 54px;
 }
 .lib-sheet[hidden] {
   display: none;
@@ -792,12 +802,26 @@ html[data-device='phone'] .lib-search {
   flex-basis: 100%;
   max-width: none;
 }
+/* 6.15.0: in the middle of the screen and larger, like the song window. */
 html[data-device='phone'] .pop-menu {
   position: fixed;
-  left: 10px;
-  right: 10px;
-  top: auto;
-  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 50%;
+  right: auto;
+  top: 50%;
+  bottom: auto;
+  width: min(420px, calc(100vw - 28px));
+  max-height: 80vh;
+  overflow: auto;
+  transform: translate(-50%, -50%);
+  padding: 10px;
+  border-radius: 18px;
+  box-shadow:
+    0 24px 80px rgb(0 0 0 / 0.55),
+    0 0 0 100vmax rgb(0 0 0 / 0.25);
+}
+html[data-device='phone'] .pop-menu button {
+  min-height: 48px;
+  font-size: 15px;
 }
 /* The topbar hides or shrinks .version on some devices; on the home page it always shows. */
 html .home-version #homeVersion {
@@ -827,10 +851,22 @@ html .home-version #homeVersion {
   max-width: 88vw;
   overflow-wrap: anywhere;
 }
-/* Phones: the topbar has no room for two more buttons; the logo goes to 主页, the back key up a page. */
-html[data-device='phone'] #homeBtn,
-html[data-device='phone'] #libraryPageBtn {
+/* 6.15.0: phones show the labelled 歌曲库 button in place of the logo. */
+html[data-device='phone'] #libraryPageBtn,
+html[data-device='phone'] .topbar .brand {
   display: none;
+}
+html[data-device='phone'] .topbar > #homeBtn {
+  width: auto;
+  min-height: 40px;
+  padding: 4px 12px 4px 8px;
+}
+html[data-device='phone'] .topbar > #homeBtn span {
+  display: inline;
+}
+html[data-device='phone'] .topbar > #homeBtn .icon {
+  width: 18px;
+  height: 18px;
 }
 /* During start-up the page still has the desktop layout (index.html says pc until the library is read),
    and the full topbar would widen a phone's page under the start-up screen. */
@@ -922,7 +958,7 @@ html:has(#boot:not([hidden])) .topbar > :not(.brand) {
   min-height: 40px;
   font-size: 13px;
 }
-.editor-current-card {
+.old-editor-current-card {
   display: grid;
   grid-template-columns: 56px 1fr;
   gap: 8px 10px;
@@ -1245,4 +1281,440 @@ html:has(#boot:not([hidden])) .topbar > :not(.brand) {
   color: var(--muted);
   font-size: 12px;
   text-align: center;
+}
+.optional-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+}
+.optional-row span {
+  display: flex;
+  flex-direction: column;
+}
+.optional-row small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* 6.15.0 */
+.lib-tab-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lib-tab-row .lib-tabs {
+  flex: 0 1 auto; /* 分组管理 right after the last tab */
+  min-width: 0;
+}
+.lib-tab-sep {
+  flex: none;
+  color: var(--muted);
+  opacity: 0.7;
+}
+.lib-groups-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.lib-groups-btn .icon {
+  width: 15px;
+  height: 15px;
+}
+.lib-preview {
+  display: inline-block;
+  margin-top: 4px;
+  min-height: 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--panel2);
+}
+.lib-preview[data-state='playing'] {
+  color: var(--accent);
+  animation: lib-pulse 1.6s ease-in-out infinite;
+}
+.lib-preview[data-state='loading'] {
+  opacity: 0.8;
+}
+@keyframes lib-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+#libAutoChart small {
+  color: var(--muted);
+  font-size: 11px;
+}
+#libAutoChart .icon {
+  width: 15px;
+  height: 15px;
+  vertical-align: -2px;
+}
+.back-to-library {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 4px 12px 4px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--border));
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.back-to-library .icon {
+  width: 16px;
+  height: 16px;
+}
+.song-summary-text {
+  min-width: 0;
+}
+.song-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 0;
+}
+.song-stats span {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--panel2);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.song-stats .song-stats-level {
+  background: var(--tier);
+  color: #fff;
+  font-weight: 700;
+}
+.merge-report h4 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+}
+.merge-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.merge-table th,
+.merge-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  word-break: break-all;
+}
+.merge-table thead th {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 12px;
+}
+.merge-table tr.differs td {
+  color: var(--text);
+  background: color-mix(in srgb, var(--danger, #ff6b7f) 10%, transparent);
+}
+.merge-ok {
+  color: var(--success, #59d38c);
+  font-style: normal;
+}
+.merge-bad {
+  color: var(--danger, #ff6b7f);
+  font-style: normal;
+}
+.merge-unknown {
+  color: var(--muted);
+  font-style: normal;
+}
+.merge-warning {
+  margin: 10px 0 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--danger, #ff6b7f) 14%, var(--panel));
+  font-size: 13px;
+}
+.merge-keep {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.merge-keep label {
+  display: block;
+  margin: 4px 0;
+  font-size: 13px;
+}
+
+/* ---- 主页动效 (6.15.0): one scene per built-in theme, behind the tiles; off with reduced motion ---- */
+.home-page {
+  isolation: isolate;
+}
+.home-hero,
+.home-corner {
+  z-index: 1;
+}
+.home-hero {
+  position: relative;
+}
+.home-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.home-page[hidden] .home-fx {
+  display: none;
+}
+.home-fx-glow,
+.home-fx-grid,
+.home-fx-dots {
+  position: absolute;
+  inset: 0;
+}
+.home-fx-glow {
+  inset: -30%;
+  background:
+    radial-gradient(closest-side at 30% 35%, color-mix(in srgb, var(--accent) 22%, transparent), transparent),
+    radial-gradient(
+      closest-side at 70% 65%,
+      color-mix(in srgb, var(--accent2, var(--accent)) 18%, transparent),
+      transparent
+    );
+  animation: fx-drift 24s ease-in-out infinite alternate;
+}
+.home-fx-grid {
+  display: none;
+}
+.home-fx-dots i {
+  position: absolute;
+  left: calc(var(--i) * 7.1% + 2%);
+  bottom: -20px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+  animation: fx-rise calc(9s + var(--i) * 0.7s) linear calc(var(--i) * -1.3s) infinite;
+}
+.home-logo {
+  animation: fx-beat 1.9s ease-in-out infinite;
+  filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 45%, transparent));
+}
+.home-page:not([hidden]) .home-tile {
+  animation: fx-in 0.5s ease-out both;
+}
+.home-page:not([hidden]) .home-tile:nth-child(2) {
+  animation-delay: 0.05s;
+}
+.home-page:not([hidden]) .home-tile:nth-child(3) {
+  animation-delay: 0.1s;
+}
+.home-page:not([hidden]) .home-tile:nth-child(4) {
+  animation-delay: 0.15s;
+}
+.home-page:not([hidden]) .home-tile:nth-child(5) {
+  animation-delay: 0.2s;
+}
+.home-page:not([hidden]) .home-tile:nth-child(6) {
+  animation-delay: 0.25s;
+}
+.home-tile {
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease;
+}
+.home-tile:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+@keyframes fx-drift {
+  to {
+    transform: translate(6%, -4%) rotate(8deg) scale(1.08);
+  }
+}
+@keyframes fx-rise {
+  0% {
+    transform: translateY(0) scale(0.6);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateY(-110vh) scale(1.1);
+    opacity: 0;
+  }
+}
+@keyframes fx-beat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  12% {
+    transform: scale(1.07);
+  }
+  24% {
+    transform: scale(1);
+  }
+}
+@keyframes fx-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes fx-twinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: scale(0.7);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.15);
+  }
+}
+@keyframes fx-floor {
+  to {
+    background-position:
+      0 64px,
+      0 0;
+  }
+}
+@keyframes fx-rain {
+  0% {
+    transform: translateY(-40vh);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translateY(120vh);
+    opacity: 0;
+  }
+}
+@keyframes fx-scan {
+  to {
+    background-position: 0 6px;
+  }
+}
+@keyframes fx-sway {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+  50% {
+    transform: translate(18px, -26px) rotate(25deg);
+  }
+}
+/* 日间 · 晴白: soft light and slow bubbles. */
+html[data-theme='day'] .home-fx-dots i {
+  width: calc(10px + var(--i) % 4 * 8px);
+  height: calc(10px + var(--i) % 4 * 8px);
+  background: color-mix(in srgb, var(--accent) 18%, #fff);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+/* 夜间 · 深海: stars that twinkle in place. */
+html[data-theme='night'] .home-fx-dots i {
+  bottom: auto;
+  top: calc(var(--i) * 37% % 92% + 3%);
+  left: calc(var(--i) * 53% % 96% + 2%);
+  width: 3px;
+  height: 3px;
+  background: #cfe6ff;
+  box-shadow: 0 0 8px #7cc4ff;
+  animation: fx-twinkle calc(2.4s + var(--i) % 5 * 0.6s) ease-in-out calc(var(--i) * -0.4s) infinite;
+}
+/* 霓虹 · 紫夜: a glowing floor that runs toward you. */
+html[data-theme='neon'] .home-fx-grid {
+  display: block;
+  top: 55%;
+  bottom: -10%;
+  left: -40%;
+  right: -40%;
+  background:
+    linear-gradient(transparent 62px, color-mix(in srgb, var(--accent) 55%, transparent) 62px 64px),
+    linear-gradient(90deg, transparent 62px, color-mix(in srgb, #ff6bc8 45%, transparent) 62px 64px);
+  background-size: 64px 64px;
+  transform: perspective(380px) rotateX(62deg);
+  transform-origin: top;
+  mask-image: linear-gradient(transparent, #000 40%);
+  animation: fx-floor 1.6s linear infinite;
+}
+html[data-theme='neon'] .home-fx-dots i {
+  background: #ff6bc8;
+  box-shadow: 0 0 12px #ff6bc8;
+}
+html[data-theme='neon'] .home-hero h1 b {
+  text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+/* 黑客 · 终端: falling code and scan lines. */
+html[data-theme='hacker'] .home-fx-grid {
+  display: block;
+  background: repeating-linear-gradient(transparent 0 3px, rgb(69 230 140 / 0.05) 3px 6px);
+  animation: fx-scan 0.5s steps(6) infinite;
+}
+html[data-theme='hacker'] .home-fx-glow {
+  opacity: 0.4;
+}
+html[data-theme='hacker'] .home-fx-dots i {
+  top: 0;
+  bottom: auto;
+  width: 2px;
+  height: calc(60px + var(--i) % 4 * 30px);
+  border-radius: 0;
+  background: linear-gradient(transparent, #45e68c);
+  animation: fx-rain calc(3s + var(--i) % 5 * 0.8s) linear calc(var(--i) * -0.9s) infinite;
+}
+/* Claude 纸页: ink specks that drift on the paper. */
+html[data-theme='claude'] .home-fx-glow {
+  opacity: 0.6;
+}
+html[data-theme='claude'] .home-fx-dots i {
+  bottom: auto;
+  top: calc(var(--i) * 41% % 90% + 4%);
+  left: calc(var(--i) * 29% % 94% + 3%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50% 40% 55% 45%;
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  opacity: 0.45;
+  animation: fx-sway calc(8s + var(--i) % 4 * 2s) ease-in-out calc(var(--i) * -1.1s) infinite;
+}
+/* Claude 炉火: sparks rising from below. */
+html[data-theme='ember'] .home-fx-glow {
+  inset: 40% -30% -40%;
+  background: radial-gradient(closest-side at 50% 100%, rgb(230 138 99 / 0.35), transparent);
+}
+html[data-theme='ember'] .home-fx-dots i {
+  width: 4px;
+  height: 4px;
+  background: #ffb37a;
+  box-shadow: 0 0 10px #e68a63;
+  animation-duration: calc(5s + var(--i) % 5 * 0.9s);
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-fx,
+  .home-fx * {
+    animation: none !important;
+  }
+  .home-fx-dots {
+    display: none;
+  }
+  .home-logo,
+  .home-page:not([hidden]) .home-tile {
+    animation: none;
+  }
 }

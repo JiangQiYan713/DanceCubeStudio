@@ -358,10 +358,22 @@ async function until(test, message) {
     assert($('confirmMergeSongs'));
     assert.equal(w.DC.state.songs.length, songsBefore, 'merge awaits confirmation');
     $('mergeSourceSong').value = sourceSong.id;
+    $('mergeSourceSong').dispatchEvent(new w.Event('change'));
+    // 6.15.0: the three levels of checks come first; different songs must be confirmed by hand.
+    await until(() => $('mergeReport').querySelector('.merge-table'), 'merge report');
+    assert.match($('mergeReport').textContent, /曲名.*BPM.*艺术家.*音乐文件/s);
+    if ($('mergeSure')) {
+      assert($('confirmMergeSongs').disabled, 'a mismatch needs confirming');
+      $('mergeSure').checked = true;
+      $('mergeSure').dispatchEvent(new w.Event('change'));
+    }
     $('confirmMergeSongs').click();
     await until(() => w.DC.state.songs.length === songsBefore - 1 && !$('modal').open, 'confirmed grouping');
     assert.equal(w.DC.state.charts.length, chartsBefore + sourceSong.charts.length);
-    assert(doc.querySelector('.show-plus')?.textContent === 'SHOW+');
+    // 6.15.0: the figures of the difficulty in use are in 歌曲信息.
+    const activeSong = w.DC.state.songs.find((s) => s.id === w.DC.state.activeSongId);
+    assert.match($('songStats').textContent, new RegExp('共 ' + activeSong.charts.length + ' 个难度'));
+    if (w.DC.currentChart.mode === 'show') assert.match($('songStats').textContent, /秀谱/);
     assert(
       w.DC.state.charts.some((c) => c.mode === 'show') && w.DC.state.charts.some((c) => c.mode !== 'show'),
     );
