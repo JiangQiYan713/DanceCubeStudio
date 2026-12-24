@@ -36,7 +36,16 @@ const $ = (id) => doc.getElementById(id),
           { type: 'application/zip' },
         ),
       own = () => w.DC.state.songs.filter((s) => s.song.artist === 'QA'),
-      shown = () => [...doc.querySelectorAll('#songLibrary [data-song-title]')].map((e) => e.textContent),
+      // 6.14.0: the songs are listed on the library page only (the editor no longer has a song list).
+      shown = () => {
+        w.DCPages.show('library');
+        return [...doc.querySelectorAll('#libPageList [data-lib-song] > b')].map((e) => e.textContent);
+      },
+      sortBy = (id) => {
+        w.DCPages.show('library');
+        $('libSortBtn').click();
+        doc.querySelector(`[data-lib-sort="${id}"]`).click();
+      },
       groupOf = (title) => {
         const s = w.DC.state;
         return s.library.groups.find((g) => g.id === s.songs.find((x) => x.song.title === title).groupId)
@@ -73,20 +82,21 @@ const $ = (id) => doc.getElementById(id),
 
     // A-Z sorts Chinese titles by pinyin among the others.
     const added = shown();
-    $('librarySortBtn').click();
+    sortBy('name');
     const own4 = (list) => list.filter((t) => ['夏夜', 'Zenith', '爱', 'aurora'].includes(t)),
       sorted = own4(shown());
     assert.deepEqual([...sorted].sort(), [...own4(added)].sort());
     assert(sorted.indexOf('aurora') < sorted.indexOf('Zenith'));
     assert(sorted.indexOf('爱') < sorted.indexOf('夏夜'), 'ai before xia');
     // 6.7.0: a third order, by artist, then back to the order of adding.
-    $('librarySortBtn').click();
+    sortBy('artist');
     assert.equal(w.DC.state.library.sort, 'artist');
-    $('librarySortBtn').click();
+    sortBy('added');
     assert.deepEqual(shown(), added, 'back to the order of adding');
 
-    // Ticked songs go into a new group.
-    $('libraryManageBtn').click();
+    // Ticked songs go into a new group (歌曲库 → ⚙ 管理 → 分组管理).
+    $('libManageBtn').click();
+    $('libGroupsBtn').click();
     assert($('managerExport').disabled);
     tick('夏夜');
     tick('爱');
@@ -95,9 +105,13 @@ const $ = (id) => doc.getElementById(id),
     assert.equal(groupOf('夏夜'), '华语 <b>');
     assert.equal(groupOf('爱'), '华语 <b>');
     assert.equal(groupOf('Zenith'), undefined);
-    assert.equal(doc.querySelector('.song-group-head b').textContent, '华语 <b>', 'names are text');
-    assert.equal(doc.querySelectorAll('.song-group .song-row').length, 2, 'one level below the group');
-    assert(doc.querySelectorAll('#songLibrary > .song-row').length >= 2, 'others stay beside the group');
+    const tabName = () =>
+      [...doc.querySelectorAll('[data-lib-tab]')].find(
+        (b) => b.dataset.libTab !== 'all' && b.dataset.libTab !== 'none',
+      );
+    w.DCPages.refresh();
+    assert.match(tabName().textContent, /^华语 <b>/, 'names are text');
+    assert.equal(tabName().querySelector('b'), null);
     $('managerGroupName').value = '华语 <b>';
     submit($('managerNew'));
     assert.equal(w.DC.state.library.groups.length, 1, 'no second group of that name');
@@ -138,7 +152,7 @@ const $ = (id) => doc.getElementById(id),
     assert(manifest.songs[0].folder.startsWith('华语 _b_/'));
     assert(files.some((f) => f.name.startsWith('华语 _b_/夏夜-')));
     if ($('modal').open) $('modal').close();
-    $('libraryManageBtn').click();
+    $('libGroupsBtn').click();
     doc.querySelector('[data-manager-remove]').click();
     assert.equal(groupOf('夏夜'), undefined, 'dissolving a group keeps its songs');
     assert.equal(own().length, 4);
@@ -152,12 +166,7 @@ const $ = (id) => doc.getElementById(id),
       ['爱', '收件箱'],
     ]);
 
-    // Folding hides the songs of all groups and is part of the project.
-    $('libraryFoldBtn').click();
-    assert(w.DC.state.library.groups.every((g) => !g.open));
-    assert.equal(doc.querySelectorAll('.song-group.open').length, 0);
-    doc.querySelector('[data-song-group]').click();
-    assert.equal(doc.querySelectorAll('.song-group.open').length, 1);
+    $('libManageDone').click();
 
     // The Android application turns the screen itself; the same direction is not sent twice.
     const sent = [];

@@ -14,14 +14,20 @@
       return { ok: false, error: '返回内容无效' };
     }
   };
+  // 6.14.0: the last answer, for the 更新与版本 page (it has no check of its own any more).
+  let last = null;
   root.DCUpdateResult = (text) => {
     const result = parse(text);
+    last = result;
     for (const f of [...results]) f(result);
   };
   root.DCUpdateLog = (text) => {
     for (const f of [...logs]) f(String(text));
   };
   const bus = {
+    get last() {
+      return last;
+    },
     listen(f) {
       results.add(f);
       return () => results.delete(f);

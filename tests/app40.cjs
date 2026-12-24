@@ -161,7 +161,7 @@ require('./load-app.cjs')(
   w,
   root,
   `
-window.__unitCounter={total:()=>chartUnits(chart()),render:()=>{let seen=null;const original=skin.drawNumber;skin.drawNumber=function(c,text,...args){seen=text;return original.call(this,c,text,...args)};try{drawPreview();}finally{skin.drawNumber=original;}return seen;}};window.__qa={audio:getAudio,setMusic:b=>audioBuffer=b,geometry,draw:drawEditor,bottom:viewBottom,pause,showHooks,setAnalysis:a=>{analysis=a;drawDirty=true;},analysisDraw:drawAnalysis};`,
+window.__unitCounter={total:()=>chartUnits(chart()),render:()=>{let seen=null;const original=skin.drawNumber;skin.drawNumber=function(c,text,...args){seen=text;return original.call(this,c,text,...args)};try{drawPreview();}finally{skin.drawNumber=original;}return seen;}};window.__qa={merge:(id)=>mergeSongsModal(id),audio:getAudio,setMusic:b=>audioBuffer=b,geometry,draw:drawEditor,bottom:viewBottom,pause,showHooks,setAnalysis:a=>{analysis=a;drawDirty=true;},analysisDraw:drawAnalysis};`,
 );
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(test, message) {
@@ -354,7 +354,7 @@ async function until(test, message) {
     const songsBefore = w.DC.state.songs.length,
       chartsBefore = w.DC.state.charts.length,
       sourceSong = w.DC.state.songs.find((s) => s.id !== w.DC.state.activeSongId);
-    $('mergeSongsBtn').click();
+    w.__qa.merge();
     assert($('confirmMergeSongs'));
     assert.equal(w.DC.state.songs.length, songsBefore, 'merge awaits confirmation');
     $('mergeSourceSong').value = sourceSong.id;

@@ -410,7 +410,7 @@ function keyboardHandler(e) {
   if (
     window.DCPlayLab?.active() ||
     !ready ||
-    (deviceKind() !== 'pc' && !settings().mobileShortcuts) ||
+    (touchDevice() && !settings().mobileShortcuts) ||
     e.target.matches?.('input,textarea,select') ||
     $('modal').open
   )

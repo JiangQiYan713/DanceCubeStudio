@@ -11,64 +11,50 @@ function updateSongTitles() {
 function songCoverURL(item) {
   return DCCovers.url(item);
 }
-/* Left: songs. Right: difficulties of the current song. The forms next to them are filled by syncUI. */
+/* 6.14.0: the editor shows only what is being edited: the song, its group and the difficulty. Songs,
+   difficulties and groups are made, sorted and deleted on the library page (pages.js). */
 function renderLibrary() {
   DCProject.sync(session);
-  const signature =
-    JSON.stringify(
-      session.songs.map((s) => [
-        s.id,
-        s.song.title,
-        s.activeChartId,
-        s.charts.map((c) => [
-          c.id,
-          c.name,
-          c.level,
-          c.tier,
-          c.mode,
-          c.backgroundName,
-          c.rec?.status,
-          c.notes.length,
-          c.shownotes?.length,
-          chartUnits(c),
-          c.notes.filter(C.isFake).length,
-        ]),
-      ]),
-    ) +
-    session.activeSongId +
-    JSON.stringify([session.library, session.songs.map((s) => s.groupId)]);
+  const item = activeSong(),
+    ch = chart(),
+    group = libraryGroups().find((g) => g.id === item.groupId),
+    fakes = ch.mode === 'show' ? ch.showStats.fake : ch.notes.filter(C.isFake).length,
+    signature = JSON.stringify([
+      item.id,
+      item.song.title,
+      item.song.artist,
+      group?.name,
+      ch.id,
+      ch.name,
+      ch.level,
+      ch.tier,
+      ch.mode,
+      ch.backgroundName,
+      ch.rec?.status,
+      ch.notes.length,
+      ch.shownotes?.length,
+      chartUnits(ch),
+      fakes,
+      item.charts.length,
+    ]);
   if (signature === librarySignature) return;
   librarySignature = signature;
-  const current = chart(),
-    fakes = (c) => (c.mode === 'show' ? c.showStats.fake : c.notes.filter(C.isFake).length);
-  $('songTotal').textContent = session.songs.length;
-  $('songLibrary').innerHTML = songTreeView();
-  DCCovers.watch($('songLibrary'));
-  $('librarySortBtn').textContent = { name: '曲名', artist: '艺术家' }[session.library.sort] || '先后';
-  $('chartList').innerHTML = session.charts
-    .map(
-      (c) =>
-        `<div class="difficulty-row ${c.id === current.id ? 'selected' : ''}" style="--tier:${C.LEVELS[c.tier].color}"><button data-chart="${esc(c.id)}" class="difficulty-select" role="radio" aria-checked="${c.id === current.id}"><b>${c.level}</b><span>${esc(c.name)}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${C.LEVELS[c.tier].name} · ${esc(String(chartUnits(c)))} 物量${fakes(c) ? ' · ' + fakes(c) + ' 假键' : ''}</small></span>${c.rec?.status === 'pending' ? '<em class="rec-badge">REC</em>' : ''}${c.mode === 'show' ? '<em class="show-plus">SHOW+</em>' : ''}</button><button class="library-delete" data-chart-delete="${esc(c.id)}" title="删除本地难度" aria-label="删除难度 ${esc(c.name)}">×</button></div>`,
-    )
-    .join('');
-  $$('[data-song-select]').forEach((b) => (b.onclick = () => switchSong(b.dataset.songSelect)));
-  $$('[data-song-group]').forEach((b) => (b.onclick = () => toggleGroup(b.dataset.songGroup)));
-  $$('[data-chart]').forEach((b) => (b.onclick = () => switchChart(b.dataset.chart)));
-  $$('[data-chart-delete]').forEach(
-    (b) => (b.onclick = () => deleteLocalModal(session.activeSongId, b.dataset.chartDelete)),
-  );
+  $('editorCurrent').innerHTML =
+    `${DCCovers.slot(item, 'editor-current-cover')}<div><b data-song-title="${esc(item.id)}">${esc(item.song.title || '未命名歌曲')}</b><small>${esc(item.song.artist || '未填写艺术家')}</small><span class="editor-current-group">分组：${group ? esc(group.name) : '未分组'}</span></div><div class="difficulty-row selected" style="--tier:${C.LEVELS[ch.tier].color}"><span class="difficulty-select"><b>${ch.level}</b><span>${esc(ch.name)}<small>${ch.mode === 'show' ? '秀谱 · ' : ''}${C.LEVELS[ch.tier].name} · ${esc(String(chartUnits(ch)))} 物量${fakes ? ' · ' + fakes + ' 假键' : ''} · 共 ${item.charts.length} 个难度</small></span>${ch.rec?.status === 'pending' ? '<em class="rec-badge">REC</em>' : ''}${ch.mode === 'show' ? '<em class="show-plus">SHOW+</em>' : ''}</span></div>`;
+  DCCovers.watch($('editorCurrent'));
 }
-$('deleteSongBtn').onclick = () => deleteLocalModal(session.activeSongId);
+$('backToLibraryBtn').onclick = () => DCPages.show('library');
 $('startEditBtn').onclick = openWorkspace;
 $('crumbBtn').onclick = openLibrary;
-function mergeSongsModal() {
+function mergeSongsModal(targetId = session.activeSongId) {
   if (!mutationAllowed()) return;
   if (session.songs.length < 2) {
     toast('先加载两组本地歌曲，再合并其经典 / 秀谱难度');
     return;
   }
-  const target = activeSong(),
-    options = session.songs.filter((s) => s.id !== target.id);
+  const target = session.songs.find((s) => s.id === targetId);
+  if (!target) return;
+  const options = session.songs.filter((s) => s.id !== target.id);
   openModal(
     header('合并本地谱面分组') +
       `<div class="modal-content"><p class="modal-copy">保留“${esc(target.song.title)}”作为大类，将另一组全部经典 / 秀谱难度及媒体移入。操作可撤销；建议先导出 ZIP。</p><label class="field">要移入的本地歌曲<select id="mergeSourceSong">${options.map((s) => `<option value="${esc(s.id)}">${esc(s.song.title)} · ${s.charts.length} 谱</option>`).join('')}</select></label><div class="modal-actions"><button data-close>取消</button><button id="confirmMergeSongs" class="primary">确认合并</button></div></div>`,
@@ -79,7 +65,9 @@ function mergeSongsModal() {
     try {
       pause();
       cancelAnalysis();
-      // Both songs' files are renamed into the merged song, so their bytes are read first.
+      // Both songs' charts and files go into the merged song, so they are read first.
+      await ensureCharts(target.id);
+      await ensureCharts(sourceId);
       await DCMedia.ensureSongs(session.songs.filter((s) => s.id === target.id || s.id === sourceId));
       const result = DCProject.mergeSongs(session, assets, target.id, sourceId);
       deletionBusy = true;
@@ -97,11 +85,13 @@ function mergeSongsModal() {
       analysis = null;
       position = session.view.position || 0;
       rebuildCaches();
-      await loadChartAssets();
+      if (inEditor()) await loadChartAssets();
+      else DCMedia.trim([]);
       changed();
       flushSave();
       $('modal').close();
-      toast('经典与秀谱已合为同一歌曲分组，可撤销');
+      window.DCPages?.refresh();
+      toast('经典与秀谱已合为同一歌曲，可撤销');
     } catch (error) {
       deletionBusy = false;
       toast('合并失败：' + error.message);
@@ -113,6 +103,9 @@ async function switchSong(id, { load = true } = {}) {
   drag = null;
   if (id === session.activeSongId) return;
   if (!mutationAllowed()) return;
+  // 6.14.0: the song's notes are read before it becomes the active one.
+  await ensureCharts(id);
+  if (id === session.activeSongId || !mutationAllowed()) return;
   pause();
   cancelAnalysis();
   if (saveTimer) flushSave(false); // 6.12.0: what waits for the autosave goes before the song changes
@@ -336,9 +329,11 @@ function deleteLocalModal(songId, chartId = null) {
   };
   $('deleteLocalBackup').onclick = async () => {
     try {
-      await DCMedia.ensureSong(item);
+      const live = await ensureCharts(item.id),
+        one = ch && live.charts.find((c) => c.id === ch.id);
+      await DCMedia.ensureSong(live);
       download(
-        C.zipStore(songEntries(item, ch ? [ch] : item.charts)),
+        C.zipStore(songEntries(live, one ? [one] : live.charts)),
         DCProject.fileName(item.song.title) + '-' + DCProject.timestamp() + '.zip',
       );
     } catch (err) {
@@ -381,6 +376,10 @@ async function applyDeletion(plan, songIds) {
   plan.project.savedAt = Math.max(Date.now(), (session.savedAt || 0) + 1);
   plan.project.clipboard = [];
   plan.project.view.selection = [];
+  // 6.14.0: the song that becomes active (the old one was deleted) is loaded before it takes over;
+  // keepUnchanged then carries its loaded charts into the new library.
+  const nextActive = plan.project.songs.find((s) => s.id === plan.project.activeSongId);
+  if (nextActive?.charts.some((c) => c.stub)) await ensureCharts(nextActive.id);
   session = keepUnchanged(plan.project, songIds);
   assets = plan.assets;
   // The library is saved first; the files and analyses nobody uses any more go afterwards.
@@ -416,6 +415,7 @@ async function applyDeletion(plan, songIds) {
   syncUI();
   if (plan.activeChanged && inEditor()) await loadChartAssets();
   else if (audioBuffer && !analysis && autoAnalysis()) runAnalysis(false).catch(() => {});
+  window.DCPages?.refresh();
 }
 /** 6.13.0 管理 → 删除: several whole songs at once, in the task terminal. */
 function deleteSongsModal(songs, done) {

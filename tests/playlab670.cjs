@@ -32,18 +32,22 @@ const $ = (id) => doc.getElementById(id),
       ['歌曲信息', '难度', '编辑区设定'],
     );
     const order = [...panel.children].map((e) => e.id || e.dataset.group || e.className);
-    assert(order.indexOf('song') < order.indexOf('chartList'), 'song info first');
-    assert(order.indexOf('chartList') < order.indexOf('timing'), 'timing belongs to the difficulty');
+    assert(order.indexOf('song') < order.indexOf('chart'), 'song info first');
+    assert(order.indexOf('chart') < order.indexOf('timing'), 'timing belongs to the difficulty');
     assert(order.indexOf('timing') < order.indexOf('display'));
     assert(order.indexOf('display') < order.indexOf('startEditBtn'));
 
     // Sorting: added → title → artist → added.
     assert.equal(w.DC.state.library.sort, 'added');
-    $('librarySortBtn').click();
-    $('librarySortBtn').click();
+    // 6.14.0: on the library page, as a menu.
+    w.DCPages.show('library');
+    $('libSortBtn').click();
+    doc.querySelector('[data-lib-sort="artist"]').click();
     assert.equal(w.DC.state.library.sort, 'artist');
-    assert.equal($('librarySortBtn').textContent, '艺术家');
-    $('librarySortBtn').click();
+    assert.match($('libSortName').textContent, /艺术家/);
+    $('libSortBtn').click();
+    doc.querySelector('[data-lib-sort="added"]').click();
+    w.DCPages.show('editor');
 
     // Built-in templates are listed, read-only, and can be copied.
     $('recipesBtn').click();

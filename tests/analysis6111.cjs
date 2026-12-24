@@ -36,7 +36,7 @@ const $ = (id) => doc.getElementById(id);
     await w.__qa.importFiles([new w.File([zip], 'second.zip', { type: 'application/zip' })]);
     await until(() => w.DC.state.songs.length === 2 && w.DC.state.activeSongId !== first, 'import');
     $('songCover').style.backgroundImage = 'url("blob:previous")';
-    doc.querySelector(`[data-song-select="${first}"]`).click();
+    w.__qa.switchSong(first);
     await wait(0);
     assert.equal($('songCover').style.backgroundImage, '', 'the previous cover is gone at once');
 

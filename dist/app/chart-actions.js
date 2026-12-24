@@ -1,9 +1,10 @@
 /* New / converted show charts and replacing music or background. */
 'use strict';
-$('newChartBtn').onclick = () => {
+/* 6.14.0: started from the library page's sheet, once the song is open in the editor (pages.js). */
+function addClassicChart() {
   if (mutationAllowed() && editableChart()) creationWizard();
-};
-$('newShowChartBtn').onclick = () => {
+}
+function addShowChart() {
   if (!mutationAllowed()) return;
   openModal(
     header('添加秀谱难度') +
@@ -42,7 +43,7 @@ $('newShowChartBtn').onclick = () => {
     changed();
     toast('空白秀谱已创建');
   };
-};
+}
 $('convertChartBtn').onclick = () => {
   if (!mutationAllowed()) return;
   const show = isShow(),

@@ -163,7 +163,7 @@ require('./load-app.cjs')(
   w,
   root,
   `
-window.__unitCounter={total:()=>chartUnits(chart()),render:()=>{let seen=null;const original=skin.drawNumber;skin.drawNumber=function(c,text,...args){seen=text;return original.call(this,c,text,...args)};try{drawPreview();}finally{skin.drawNumber=original;}return seen;}};window.__qa={loadedMedia:()=>[...assets.values()].filter((r)=>!DCMedia.isStub(r)).length,decoded:()=>!!audioBuffer,groupFor,toggleGroup,project:()=>session,importFiles:handleImports,layout:applyDeviceLayout,audio:getAudio,setMusic:b=>audioBuffer=b,geometry,draw:drawEditor,bottom:viewBottom,pause,showHooks,setAnalysis:a=>{analysis=a;drawDirty=true;},analysisDraw:drawAnalysis};`,
+window.__unitCounter={total:()=>chartUnits(chart()),render:()=>{let seen=null;const original=skin.drawNumber;skin.drawNumber=function(c,text,...args){seen=text;return original.call(this,c,text,...args)};try{drawPreview();}finally{skin.drawNumber=original;}return seen;}};window.__qa={switchSong:(id)=>switchSong(id),deleteSong:(id)=>deleteLocalModal(id),switchChart:(id)=>switchChart(id),merge:(id)=>mergeSongsModal(id),addShow:()=>addShowChart(),addClassic:()=>addClassicChart(),loadedMedia:()=>[...assets.values()].filter((r)=>!DCMedia.isStub(r)).length,decoded:()=>!!audioBuffer,groupFor,toggleGroup,project:()=>session,importFiles:handleImports,layout:applyDeviceLayout,audio:getAudio,setMusic:b=>audioBuffer=b,geometry,draw:drawEditor,bottom:viewBottom,pause,showHooks,setAnalysis:a=>{analysis=a;drawDirty=true;},analysisDraw:drawAnalysis};`,
 );
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(test, message) {

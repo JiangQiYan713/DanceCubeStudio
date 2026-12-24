@@ -81,7 +81,7 @@ const cold = (h) => h >= 90 && h < 300;
     groups[1].click();
     const visible = () =>
       [...doc.querySelectorAll('[data-settings-tab]')].filter((t) => !t.hidden).map((t) => t.textContent);
-    assert.deepEqual(visible(), ['谱面编辑区', '预览画面', '节拍音']);
+    assert.deepEqual(visible(), ['谱面编辑区', '预览画面', '节拍音', '制谱须知']);
     assert(!doc.querySelector('[data-settings-page="editor"]').hidden);
     groups[0].click();
     doc.querySelector('[data-settings-tab="cursor"]').click();

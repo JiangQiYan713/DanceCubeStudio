@@ -90,9 +90,9 @@
       read();
       const p = result?.ok ? plan(info, result) : null;
       const history = Array.isArray(result?.history) ? result.history : [];
-      box.innerHTML = `<div class="update-versions"><div><small>安卓客户端</small><b>${e(info.app || '未知')}</b><span>versionCode ${e(info.appCode || '—')}</span></div><div><small>已下载的代码</small><b>${e(info.site || siteVersion || '未知')}</b><span>正在运行 ${e(siteVersion || '—')}</span></div></div><label class="check-line"><input id="updateAuto" type="checkbox" ${info.auto !== false ? 'checked' : ''}> 启动时自动检查更新</label><div class="button-row"><button id="updateCheck" type="button" ${busy ? 'disabled' : ''}>${busy ? '正在检查…' : '检查更新'}</button></div><div id="updateResult" class="update-result">${
+      box.innerHTML = `<div class="update-versions"><div><small>安卓客户端</small><b>${e(info.app || '未知')}</b><span>versionCode ${e(info.appCode || '—')}</span></div><div><small>已下载的代码</small><b>${e(info.site || siteVersion || '未知')}</b><span>正在运行 ${e(siteVersion || '—')}</span></div></div><label class="check-line"><input id="updateAuto" type="checkbox" ${info.auto !== false ? 'checked' : ''}> 启动时自动检查更新</label><div id="updateResult" class="update-result">${
         !result
-          ? '<p class="field-hint">点“检查更新”读取最新版本和历史版本。</p>'
+          ? '<p class="field-hint">在主页右上角点“检查更新”后，这里列出最新版本和历史版本，可以回滚。</p>'
           : !result.ok
             ? `<p class="field-hint">检查更新失败：${e(result.error || '未知原因')}</p>`
             : `${
@@ -131,11 +131,6 @@
         bridge.setAuto(event.target.checked);
         toast(event.target.checked ? '启动时会自动检查更新' : '已关闭自动检查更新');
       };
-      $('updateCheck').onclick = () => {
-        busy = true;
-        draw();
-        bridge.check();
-      };
       if ($('updateApp')) $('updateApp').onclick = () => bridge.updateApp();
       if ($('updateSite')) $('updateSite').onclick = () => bridge.updateSite();
       box.querySelectorAll('[data-rollback-site]').forEach((button) => {
@@ -170,6 +165,8 @@
         };
     };
     // 6.12.0: answers come through DCUpdateBus (update-terminal.js), shared with the start-up check.
+    // 6.14.0: the check itself is started from the home page only; the last answer is shown here.
+    if (!result && root.DCUpdateBus.last) result = root.DCUpdateBus.last;
     const off = root.DCUpdateBus.listen((answer) => {
       if (!box.isConnected) return off();
       busy = false;

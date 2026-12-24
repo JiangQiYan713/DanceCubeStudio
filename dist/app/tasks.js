@@ -100,7 +100,7 @@ const DCTask = (() => {
       shown = true;
       box.querySelector('#taskTitle').textContent = title;
       box.querySelector('#taskStop').hidden = false;
-      box.querySelector('#taskStop').disabled = locked;
+      lockStop(locked);
       box.querySelector('#taskClose').hidden = true;
       if (!box.open) box.showModal();
     }
@@ -124,11 +124,20 @@ const DCTask = (() => {
       commit() {
         t.check();
         locked = true;
-        box.querySelector('#taskStop').disabled = true;
+        lockStop(true);
       },
     };
+    /* 6.14.0: a phase that cannot be stopped shows a grey button that says so. */
+    function lockStop(on) {
+      const b = box.querySelector('#taskStop');
+      b.disabled = on;
+      b.classList.toggle('locked', on);
+      b.textContent = on ? '正在写入，不能停止' : '停止';
+      b.title = on ? '这一步写入本机曲库，中途停止会只写一半' : '随时停止';
+    }
     logBox.textContent = '';
     bar.value = 0;
+    lockStop(false);
     active = {
       title,
       /* A question to the user (a dialog of its own) while the task waits: the terminal steps aside. */

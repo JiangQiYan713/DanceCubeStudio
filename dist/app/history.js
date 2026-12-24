@@ -128,6 +128,8 @@ async function restoreSnapshot(value) {
     assetChanged =
       assets.size !== value.assets.size ||
       [...assets].some(([k, v]) => !DCMedia.same(value.assets.get(k), v));
+  // 6.14.0: a snapshot may hold stubs of songs edited since: what waits for the autosave is written first.
+  if (saveTimer) flushSave(false);
   session = DCHistory.revive(value.project);
   librarySignature = '';
   // A copy: loading bytes into the live map must not touch the snapshot.

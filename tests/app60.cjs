@@ -217,6 +217,11 @@ async function until(test, message) {
     );
     const chartSnapshot = () =>
       JSON.stringify(w.DC.state.songs.map((s) => ({ id: s.id, song: s.song, charts: s.charts })));
+    // 6.14.0: songs that are not open hold chart stubs; all are loaded (and pinned) before comparing.
+    for (const s of w.DC.state.songs) {
+      w.DCCharts.pin(s.id, 'test');
+      await w.DCCharts.ensure(s.id);
+    }
     const snapshot = chartSnapshot();
     $('playLabBtn').click();
     await until(() => $('playStart') && !$('playStart').disabled, 'setup loaded');

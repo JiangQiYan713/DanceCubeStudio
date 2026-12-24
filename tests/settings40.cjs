@@ -142,10 +142,10 @@ const $ = (id) => d.getElementById(id),
   try {
     await w.DCWebSettings.init(hooks);
     w.DCWebSettings.open();
-    assert.equal(d.querySelectorAll('.web-setting-group').length, 11); // 6.12.0: 保存与同步
+    assert.equal(d.querySelectorAll('.web-setting-group').length, 12); // 6.12.0: 保存与同步; 6.14.0: 制谱须知
     assert(
       d.querySelectorAll('.web-setting-group:not([hidden])').length === 1 &&
-        d.querySelectorAll('[data-settings-tab]').length === 11,
+        d.querySelectorAll('[data-settings-tab]').length === 12,
       'one category is shown at a time',
     );
     assert(

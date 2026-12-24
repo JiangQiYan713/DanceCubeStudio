@@ -31,8 +31,41 @@
         !s.available
           ? '<p class="field-hint">仅安卓客户端可用：浏览器不能长期写入你选定的文件夹。网页版请用“导出”保存歌曲包。</p>'
           : `<ol class="sync-list"><li class="${s.enabled ? 'done' : ''}"><b>1 开启同步</b><label class="check-line"><input id="syncEnabled" type="checkbox" ${s.enabled ? 'checked' : ''}> 把曲库按“分组 / 歌曲”文件夹复制到手机存储</label></li><li class="${s.granted ? 'done' : ''} ${s.enabled ? '' : 'off'}"><b>2 存储权限</b><span>${s.granted ? '已授权，' + (s.writable === false ? '<em class="bad">但无法写入</em>' : '可以写入') : s.chosen ? '<em class="bad">授权已失效，请重新授权</em>' : '尚未授权'}</span><div class="button-row"><button type="button" id="syncGrant" ${s.enabled ? '' : 'disabled'}>${s.granted ? '重新授权' : '申请权限'}</button><button type="button" id="syncCheck" ${s.granted ? '' : 'disabled'}>检查权限</button></div><small>安卓会打开系统的文件夹选择界面，只授予选中的那一个文件夹，不需要“所有文件访问权限”。</small></li><li class="${s.granted && s.name ? 'done' : ''} ${s.enabled ? '' : 'off'}"><b>3 目录位置</b><span>${s.name ? e(s.name) : '未选择'}</span><div class="button-row"><button type="button" id="syncChoose" ${s.enabled ? '' : 'disabled'}>${s.name ? '更改目录' : '选择目录'}</button><button type="button" id="syncNow" ${s.enabled && s.granted ? '' : 'disabled'}>立即同步全部</button></div><small>建议新建一个空文件夹，例如 Documents/DanceCube。只会写入和删除本应用复制过去的文件。</small></li></ol><p class="field-hint" id="syncState">${S.running ? '正在同步…' : last.at ? '上次同步 ' + when(last.at) + ' · ' + last.songs + ' 首歌曲 · ' + last.files + ' 个文件' + (last.error ? ' · <em class="bad">' + e(last.error) + '</em>' : '') : s.enabled && s.granted ? '保存后几秒内自动同步有变化的歌曲。' : ''}</p>`
-      }</fieldset>`;
+      }</fieldset>${coverBox()}`;
       bind(s);
+      bindCovers();
+    };
+    // 6.14.0: covers of official songs found by song number (account page, 官方公开数据).
+    const coverBox = () => {
+      const O = root.DCOfficialCovers;
+      if (!O) return '';
+      const h = O.hours();
+      return `<fieldset class="settings-group"><legend>官方曲绘缓存</legend><div class="settings-grid"><label class="field">保留时长<select id="officialCoverHours">${O.CHOICES.map((v) => `<option value="${v}" ${v === h ? 'selected' : ''}>${O.label(v)}${v === 24 ? '（默认）' : ''}</option>`).join('')}</select></label><button type="button" id="officialCoverClear">清除已缓存的曲绘</button></div><p class="field-hint" id="officialCoverStats">按歌曲编号向官方查到的曲绘，保留期间直接从本机读取，不再请求和下载。选“不保留”则每次都向官方读取。</p></fieldset>`;
+    };
+    const bindCovers = () => {
+      const O = root.DCOfficialCovers;
+      if (!O || !$('officialCoverHours')) return;
+      const stats = () =>
+        O.stats().then((x) => {
+          if ($('officialCoverStats'))
+            $('officialCoverStats').textContent =
+              '本机已保存 ' +
+              x.count +
+              ' 张官方曲绘，约 ' +
+              (x.bytes / 1048576).toFixed(1) +
+              ' MB。保留期间直接从本机读取，不再请求和下载；选“不保留”则每次都向官方读取。';
+        });
+      stats();
+      $('officialCoverHours').onchange = (event) => {
+        O.setHours(+event.target.value);
+        toast('官方曲绘缓存：' + O.label(+event.target.value));
+        setTimeout(stats, 300);
+      };
+      $('officialCoverClear').onclick = async () => {
+        await O.clear();
+        toast('已清除缓存的官方曲绘');
+        stats();
+      };
     };
     const $ = (id) => box.querySelector('#' + id);
     const bind = (s) => {

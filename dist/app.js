@@ -45,7 +45,8 @@ async function resetEverything() {
   $('modal').close();
   toast('已恢复初始 Crush BETA(VIP) 双难度与默认皮肤');
 }
-$('resetBtn').onclick = () => {
+/* 6.14.0: in 设置 → 备份与恢复 (no longer at the bottom of the editor's song panel). */
+window.DCResetAll = () => {
   if (!mutationAllowed()) return;
   openModal(
     header('全部重置') +
@@ -169,6 +170,7 @@ const DCBoot = {
           found = {
             value,
             splitLoaded: true,
+            needMeta: split.needMeta,
             stored: split.stored,
             repaired: split.repaired,
             lost: split.lost,
@@ -218,6 +220,8 @@ const DCBoot = {
   },
   /** Stage 5: runs once the editor is open. Nothing here is needed for editing. */
   async tidy(lib) {
+    // 6.14.0: an outline without chart stubs is written once, so the next start reads only one song.
+    if (lib.needMeta) flushSave(false);
     await writeChain.catch(() => {});
     if (!writtenCharts.size) return; // the library is not stored in pieces yet: keep the old copies
     try {
@@ -280,6 +284,10 @@ async function boot() {
       splitLoaded = lib.splitLoaded;
     session = lib.value || original;
     rememberStored(splitLoaded ? lib.stored : []);
+    // 6.14.0: only the active song keeps its notes. A save from before 6.14.0 was read whole: the songs
+    // read from IndexedDB go back to stubs at once, and the outline gets its stubs with the next save.
+    if (activeSong().charts.some((c) => c.stub)) await ensureCharts(session.activeSongId);
+    trimCharts();
     releaseAndroidLayout();
     position = +session.view.position || 0;
 
@@ -392,6 +400,9 @@ async function boot() {
     // 6.13.0: the converter after 24 hours unused (unless kept), converted copies after their days.
     setTimeout(() => DCConvert.tidy().catch(() => {}), 4000);
     setInterval(() => DCConvert.tidy().catch(() => {}), 3600000);
+    // 6.14.0: official covers older than the chosen time.
+    setTimeout(() => window.DCOfficialCovers?.tidy().catch(() => {}), 5000);
+    setInterval(() => window.DCOfficialCovers?.tidy().catch(() => {}), 3600000);
     // 6.13.0: the last page ended in the middle of a long task (closed by the system, or a crash).
     // The Android app says when it had to reopen the page (the system ended it, mostly for lack of memory).
     const lost = DCTask.interrupted();

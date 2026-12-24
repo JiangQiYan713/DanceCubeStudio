@@ -72,21 +72,6 @@ const LIBRARY_SORTS = [
   ['name', '按歌曲名 · 艺术家'],
   ['artist', '按艺术家 · 歌曲名'],
 ];
-$('librarySortBtn').onclick = () => {
-  const at = LIBRARY_SORTS.findIndex(([id]) => id === session.library.sort);
-  session.library.sort = LIBRARY_SORTS[(at + 1) % LIBRARY_SORTS.length][0];
-  redrawLibrary();
-  save();
-  toast('歌曲' + LIBRARY_SORTS.find(([id]) => id === session.library.sort)[1] + '排序');
-};
-$('libraryFoldBtn').onclick = () => {
-  if (!libraryGroups().length) {
-    libraryManager();
-    return;
-  }
-  setGroupsOpen(!libraryGroups().some((g) => g.open));
-};
-$('libraryManageBtn').onclick = () => libraryManager();
 
 /* The dialog: tick songs, then move, export or import them together. */
 function libraryManager(ticked = new Set()) {

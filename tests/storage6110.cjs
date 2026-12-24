@@ -64,7 +64,7 @@ const $ = (id) => doc.getElementById(id),
     assert((await keys('asset:')).length >= stored.length + 2, 'new files stored');
 
     // Back to the first song: its files are read again.
-    doc.querySelector(`[data-song-select="${first}"]`).click();
+    w.__qa.switchSong(first);
     await until(() => w.DC.state.activeSongId === first, 'switch');
     await until(() => w.DC.loadedMedia.some((k) => !k.startsWith('song-')), 'first song media read');
     assert(!w.DC.loadedMedia.some((k) => k.startsWith('song-' + second)), 'second song let go');
@@ -141,7 +141,7 @@ const $ = (id) => doc.getElementById(id),
     mirror();
     assert.notEqual(lanes(), firstBefore, 'mirrored');
     const firstMirrored = lanes();
-    doc.querySelector(`[data-song-select="${second}"]`).click();
+    w.__qa.switchSong(second);
     await until(() => w.DC.state.activeSongId === second, 'switch 2');
     const secondBefore = lanes();
     mirror();
@@ -165,7 +165,7 @@ const $ = (id) => doc.getElementById(id),
     assert.equal(report.songs.length, 2);
     assert(report.songs.every((s) => s.media > 0 && s.chartBytes > 0));
     assert(report.totals.media >= 4096 + 2048);
-    $('storageBtn').click();
+    w.DCStorageReport.open();
     await until(
       () => doc.querySelectorAll('.storage-table tbody tr:not(.storage-group)').length === 2,
       'panel',
@@ -177,10 +177,10 @@ const $ = (id) => doc.getElementById(id),
     const secondFiles = (await keys('asset:')).filter((k) => k.includes('song-' + second));
     assert(secondFiles.length >= 2);
     if (w.DC.state.activeSongId !== second) {
-      doc.querySelector(`[data-song-select="${second}"]`).click();
+      w.__qa.switchSong(second);
       await until(() => w.DC.state.activeSongId === second, 'switch 3');
     }
-    $('deleteSongBtn').click();
+    w.__qa.deleteSong(w.DC.state.activeSongId);
     $('deleteLocalSaved').checked = true;
     $('deleteLocalSaved').dispatchEvent(new w.Event('change'));
     $('deleteLocalConfirm').click();

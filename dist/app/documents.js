@@ -44,5 +44,3 @@ $('devGuideBtn').onclick = () => docsModal('DEVELOPMENT.md', '开发文档');
 $('planBtn').onclick = () => docsModal('plan.md', '计划');
 $('legalBtn').onclick = () => docsModal('LEGAL.md', '法律声明与数据说明');
 $('onsetListBtn').onclick = onsetListModal;
-$('newSongBtn').onclick = newSongModal;
-$('mergeSongsBtn').onclick = mergeSongsModal;

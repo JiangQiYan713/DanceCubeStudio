@@ -84,12 +84,9 @@ function exportModal(chosen) {
     const format = $('exportFormat').value;
     $('showSVOptions').hidden =
       format !== 'txt' || !selected().some((s) => s.charts.some((c) => c.mode === 'show'));
-    $('multiPressHint').hidden = !selected().some((s) =>
-      s.charts.some((c) => c.level !== 0 && DCShow.hasMultiPress(c)),
-    );
-    const fake = selected().some((s) =>
-      s.charts.some((c) => (c.mode === 'show' ? c.showStats.fake > 0 : c.notes.some(C.isFake))),
-    );
+    // 6.14.0: songs that are not loaded answer from their stubs (chartStub keeps both flags).
+    $('multiPressHint').hidden = !selected().some((s) => s.charts.some(chartMultiPress));
+    const fake = selected().some((s) => s.charts.some(chartHasFake));
     $('txtMergeLabel').hidden = format !== 'txt';
     $('txtExportInfo').hidden = format !== 'txt';
     $('mczFakeWarning').hidden = format !== 'mcz' || !fake;
@@ -110,13 +107,7 @@ function exportModal(chosen) {
       scope = $('exportScope').value,
       merge = $('txtMerge').checked,
       forceSV = $('forceShowSV').checked;
-    if (
-      format === 'mcz' &&
-      list.some((s) =>
-        s.charts.some((c) => (c.mode === 'show' ? c.showStats.fake > 0 : c.notes.some(C.isFake))),
-      ) &&
-      !$('acceptFakeLoss').checked
-    ) {
+    if (format === 'mcz' && list.some((s) => s.charts.some(chartHasFake)) && !$('acceptFakeLoss').checked) {
       toast('请先确认 Malody 会覆盖假键的提示');
       return;
     }
@@ -174,14 +165,25 @@ function exportModal(chosen) {
             t.step(
               (multi ? '(' + (i + 1) + '/' + list.length + ') ' : '') + (item.song.title || '未命名歌曲'),
             );
-            await DCMedia.ensureSong(session.songs.find((s) => s.id === item.id) || item);
-            const folder = multi ? songFolder(item) : '',
+            // 6.14.0: the song's charts are read for this song only, and let go again below.
+            pinSong(item.id, 'export');
+            let files;
+            try {
+              const live = await ensureCharts(item.id),
+                song = scope === 'chart' ? item : { ...item, charts: live.charts };
+              await DCMedia.ensureSong(live);
+              const folder = multi ? songFolder(song) : '';
               files =
                 format === 'txt'
-                  ? txtEntries(item).map((f) => ({ ...f, name: folder + f.name }))
-                  : songEntries(item, item.charts, folder, format);
+                  ? txtEntries(song).map((f) => ({ ...f, name: folder + f.name }))
+                  : songEntries(song, song.charts, folder, format);
+              if (multi && format !== 'txt') manifest.songs.push({ folder, song: song.song });
+            } finally {
+              unpinSong(item.id, 'export');
+            }
             for (const f of files) zip.add(f.name, f.data);
-            if (multi && format !== 'txt') manifest.songs.push({ folder, song: item.song });
+            files = null;
+            trimCharts();
             DCMedia.trim(inEditor() ? [session.activeSongId] : []);
             await new Promise((resolve) => setTimeout(resolve, 0));
           }
@@ -541,13 +543,6 @@ async function importFiles(fileList, groupId, t) {
       bundles.length === 1 && bundles[0].newAudio ? { songId: added.id, chartId: added.charts[0].id } : null,
   };
 }
-$('addSongsBtn').onclick = () => {
-  if (mutationAllowed()) $('chartFile').click();
-};
-$('importBtn').onclick = () => {
-  if (mutationAllowed()) $('chartFile').click();
-};
-$('exportBtn').onclick = () => exportModal();
 /** 6.13.0: the file chooser of 新建 → 从文件添加; songs go into groupId (the library page's tab). */
 let importGroup = '';
 function pickFiles(groupId = '') {

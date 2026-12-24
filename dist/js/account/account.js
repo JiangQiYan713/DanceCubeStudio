@@ -115,14 +115,9 @@
   function updateButton() {
     page.refresh();
     if (!$('accountBtn')) return;
+    // 6.14.0: one fixed name; how each login stands is shown in the account window, not on the button.
     const value = vault.list().find((a) => a.active),
-      name = value
-        ? value.expired
-          ? '重新登录'
-          : '官方账号管理'
-        : vault.list().length
-          ? '选择账号'
-          : '登录';
+      name = '官方账号管理';
     $('accountBtn').innerHTML = page.group() + `<span>${hooks.esc(name)}</span>`;
     $('accountBtn').title = '舞立方账号：切换、登录与账号功能';
     $('accountBtn').classList.toggle('signed-in', !!value && !value.expired);
@@ -220,7 +215,7 @@
       rows = tokenLog(key);
     hooks.openModal(
       hooks.header('Token 刷新') +
-        `<div class="modal-content token-panel"><dl class="token-dates"><dt>登录令牌有效至</dt><dd>${item.token ? e(time(item.expiresAt) + left(item.expiresAt)) : '已过期'}</dd><dt>刷新令牌有效至</dt><dd>${item.refresh ? e(time(item.refreshExpiresAt) + left(item.refreshExpiresAt)) : '没有（需要重新登录才能续期）'}</dd></dl><p class="field-hint">刷新会用刷新令牌向官方服务换一个新的登录令牌（官方回答一般为 30 天），并换一个新的刷新令牌。到期前两天内也会自动刷新。记录只保存在本机，不含令牌本身。</p><div class="modal-actions"><button type="button" id="tokenRenew" class="primary" ${item.refresh ? '' : 'disabled'}>立即刷新</button></div><h4>刷新记录 <small>${rows.length ? '最近 ' + rows.length + ' 次' : ''}</small></h4>${
+        `<div class="modal-content token-panel"><dl class="token-dates"><dt>登录令牌有效至</dt><dd>${item.token ? e(time(item.expiresAt) + left(item.expiresAt)) : '已过期'}</dd><dt>刷新令牌有效至</dt><dd>${item.refresh ? e(time(item.refreshExpiresAt) + left(item.refreshExpiresAt)) : '没有（需要重新登录才能续期）'}</dd></dl><p class="field-hint">刷新会用刷新令牌向官方服务换一个新的登录令牌和一个新的刷新令牌。实测（2026-12）：新登录令牌约 7 天有效，新刷新令牌约 15 天有效，从刷新时算起；所以手动刷新可能让有效期比原来更短。到期前两天内会自动刷新，平时不需要手动刷新。记录只保存在本机，不含令牌本身。</p><div class="modal-actions"><button type="button" id="tokenRenew" class="primary" ${item.refresh ? '' : 'disabled'}>立即刷新</button></div><h4>刷新记录 <small>${rows.length ? '最近 ' + rows.length + ' 次' : ''}</small></h4>${
           rows.length
             ? `<ol class="token-log">${rows
                 .map(
@@ -1302,44 +1297,26 @@
     await load();
   }
   /* Covers: official songs through the official ranking list, which answers a song number with its cover
-     (6.6.0); custom charts through their shop page. One song after the other. Covers found are kept. */
-  const COVER_KEY = 'dc-official-covers';
-  let coverMemo = null;
-  function coverMemory() {
-    if (coverMemo) return coverMemo;
-    try {
-      coverMemo = JSON.parse(localStorage.getItem(COVER_KEY) || '{}') || {};
-    } catch (e) {
-      coverMemo = {};
-    }
-    return coverMemo;
-  }
+     (6.6.0); custom charts through their shop page. One song after the other. 6.14.0: the address and the
+     picture are kept by DCOfficialCovers (24 hours by default, set in 保存与同步). */
   async function officialCover(id, signal) {
-    const memo = coverMemory(),
-      known = memo[id];
-    if (known && Date.now() - known[1] < (known[0] ? 30 : 3) * 864e5) return known[0];
-    const data = await request('/api/User/GetMusicRankingNew', {
-        params: {
-          musicIndex: 0,
-          page: 1,
-          pagesize: 20,
-          machineRank: false,
-          keyword: String(id),
-          isStrict: false,
-        },
-        signal,
-      }),
-      hit = A.list(data).find((x) => Number(x.MusicID) === id),
-      url = (hit && A.mediaURL(hit.Cover)) || '';
-    memo[id] = [url, Date.now()];
-    try {
-      const keys = Object.keys(memo);
-      if (keys.length > 3000) for (const k of keys.slice(0, keys.length - 3000)) delete memo[k];
-      localStorage.setItem(COVER_KEY, JSON.stringify(memo));
-    } catch (e) {
-      // Only a cache.
-    }
-    return url;
+    const look = async () => {
+      const data = await request('/api/User/GetMusicRankingNew', {
+          params: {
+            musicIndex: 0,
+            page: 1,
+            pagesize: 20,
+            machineRank: false,
+            keyword: String(id),
+            isStrict: false,
+          },
+          signal,
+          auth: false,
+        }),
+        hit = A.list(data).find((x) => Number(x.MusicID) === id);
+      return (hit && A.mediaURL(hit.Cover)) || '';
+    };
+    return root.DCOfficialCovers ? root.DCOfficialCovers.get(id, look) : look();
   }
   /* Covers of custom charts, one song after the other. Official songs have none, so they are not asked for. */
   async function fillCovers(rows, view) {

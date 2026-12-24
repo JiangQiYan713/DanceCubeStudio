@@ -74,9 +74,14 @@ async function idb(run) {
     assert.equal(T.interrupted(), null);
     assert.equal(T.history()[0].result, 'interrupted');
 
-    // Export from 工具 (no song open): the whole library, built song by song.
+    // 6.14.0: 工具 has no 导入 / 导出 (the library page's ＋ 新建 and ⚙ 管理 do that).
     w.DCPages.show('tools');
-    doc.querySelector('[data-page-tool="export"]').click();
+    assert(!doc.querySelector('[data-page-tool="export"],[data-page-tool="import"]'));
+    // Export from the library page (no song open): every song, built song by song.
+    w.DCPages.show('library');
+    $('libManageBtn').click();
+    $('libPickAll').click();
+    $('libExportPicked').click();
     assert(
       ![...$('exportScope').options].some((o) => o.value === 'song'),
       'no "current song" outside the editor',
@@ -87,6 +92,7 @@ async function idb(run) {
     const zip = downloads.at(-1);
     assert.equal(qa.loadedMedia(), 0, 'export lets go of each song');
     assert.match(T.history()[0].title, /导出《/);
+    $('libManageDone').click();
 
     // A second song in a group: tabs 全部 / the group / 未分组.
     const group = qa.groupFor('收藏 A');

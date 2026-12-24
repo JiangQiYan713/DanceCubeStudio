@@ -625,7 +625,8 @@
           cache.set(key, buffer);
         }
         if (token !== selectionToken || !form.isConnected) return;
-        const snapshot = C.validateChart(chart),
+        // 6.14.0: the list holds charts without notes; the loaded one comes back with the media.
+        const snapshot = C.validateChart(media.chart || chart),
           model = P.prepare(snapshot, { duration: buffer.duration });
         selected = { song, chart: snapshot, buffer, background: media.background };
         stopMini();

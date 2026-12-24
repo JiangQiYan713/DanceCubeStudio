@@ -2,11 +2,14 @@
    The looks live in css/desktop.css, css/tablet.css and css/phone.css. */
 'use strict';
 const touchDevice = () => matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0;
+/* 6.14.0: phone first, tablet second; a computer uses the tablet layout (the 'pc' styles are kept only
+   for old settings and are never chosen). Keyboard shortcuts follow the input, not the layout. */
 function deviceKind() {
-  if (session?.settings.deviceMode && session.settings.deviceMode !== 'auto')
-    return session.settings.deviceMode;
+  const mode = session?.settings.deviceMode;
+  if (mode === 'phone' || mode === 'tablet') return mode;
+  if (mode === 'pc') return 'tablet';
   if (innerWidth < 720) return 'phone';
-  if (!touchDevice()) return 'pc';
+  if (!touchDevice()) return 'tablet';
   const tablet = /iPad|Tablet/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) >= 600;
   return tablet ? 'tablet' : 'phone';
 }
@@ -86,7 +89,7 @@ function applyDeviceLayout() {
     const slot = document.querySelector(`[data-slot="${places[device]}"]`);
     if ($(id).parentElement !== slot) slot.append($(id));
   }
-  const keyboard = !touchDevice() || device === 'pc' || settings().mobileShortcuts;
+  const keyboard = !touchDevice() || settings().mobileShortcuts;
   $('shortcutHint').hidden = !keyboard;
   $$('[data-page-tab]').forEach((b) => b.classList.toggle('active', b.dataset.pageTab === phonePage));
   $('railLibraryBtn').classList.toggle('active', html.classList.contains('show-library'));

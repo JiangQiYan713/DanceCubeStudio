@@ -105,9 +105,17 @@ const DCLibrarySync = (() => {
             remove(entry.folder);
             entry = null;
           }
-          await DCMedia.ensureSong(item);
-          const list = songEntries(item, item.charts, folder, 'zip'),
-            next = {};
+          // 6.14.0: the charts are read for this song and let go again after it (trimCharts).
+          pinSong(item.id, 'sync');
+          let list;
+          try {
+            const live = await ensureCharts(item.id);
+            await DCMedia.ensureSong(live);
+            list = songEntries(live, live.charts, folder, 'zip');
+          } finally {
+            unpinSong(item.id, 'sync');
+          }
+          const next = {};
           for (const f of list) {
             const name = f.name.slice(folder.length),
               s = signature(f.data);
@@ -121,6 +129,8 @@ const DCLibrarySync = (() => {
           writeIndex(index);
           dirty.delete(item.id);
           changed++;
+          list = null;
+          trimCharts();
           if (item.id !== session.activeSongId || !inEditor())
             DCMedia.trim(inEditor() ? [session.activeSongId] : []);
         }

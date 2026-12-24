@@ -594,13 +594,12 @@
         '界面布局',
         'select',
         [
-          ['auto', '自动检测'],
-          ['pc', '电脑'],
+          ['auto', '自动检测（电脑使用平板布局）'],
           ['tablet', '平板'],
           ['phone', '手机'],
         ],
       ],
-      ['mobileShortcuts', '手机 / 平板启用电脑快捷键', 'checkbox'],
+      ['mobileShortcuts', '触屏设备也启用键盘快捷键', 'checkbox'],
     ],
     screen: [
       [
@@ -697,6 +696,7 @@
     ['preview', '预览画面'],
     ['cursor', '光标'],
     ['sound', '节拍音'],
+    ['consent', '制谱须知'],
     ['backup', '备份与恢复'],
     ['save', '保存与同步'],
     ['update', '更新与版本'],
@@ -705,7 +705,7 @@
   // Two levels since 6.6.0: a few groups, each with its pages.
   const GROUPS = [
     ['appearance', '外观', ['look', 'wallpaper', 'cursor', 'other']],
-    ['chart', '谱面与试玩', ['editor', 'preview', 'sound']],
+    ['chart', '谱面与试玩', ['editor', 'preview', 'sound', 'consent']],
     ['system', '设备与数据', ['device', 'save', 'backup', 'update']],
   ];
   const groupOf = (key) => GROUPS.find((g) => g[2].includes(key));
@@ -889,11 +889,12 @@
         ) +
         group(
           '恢复默认',
-          `<button id="restoreWebDefaults" type="button">恢复网页默认设置…</button><div id="webResetConfirm" hidden><p class="modal-copy">确认恢复网页默认设置？歌曲、谱面、音乐和皮肤保留。</p><button id="confirmWebDefaults" type="button">确认恢复默认</button></div>`,
+          `<button id="restoreWebDefaults" type="button">恢复网页默认设置…</button><div id="webResetConfirm" hidden><p class="modal-copy">确认恢复网页默认设置？歌曲、谱面、音乐和皮肤保留。</p><button id="confirmWebDefaults" type="button">确认恢复默认</button></div><p class="field-hint">全部重置会清除本机的歌曲、谱面、分析、皮肤、配方模板和网页设置，并退出官方账号。</p><button id="settingsResetAll" type="button" class="danger-text">全部重置…</button>`,
         ),
       // 6.8.0: filled by update-center.js after the form is in place.
       update: () => '<div id="updateCenter" class="update-center"></div>',
       save: () => '<div id="saveCenter" class="save-center"></div>',
+      consent: () => '<div id="consentCenter"></div>',
       other: () => '<div id="sillyMode"></div>',
     };
     hooks.open(
@@ -1089,6 +1090,7 @@
     updateDependencies();
     root.DCUpdateCenter?.render($('updateCenter'), { esc: e, toast: hooks.toast });
     root.DCSaveCenter?.render($('saveCenter'), { esc: e, toast: hooks.toast });
+    root.DCChartConsent?.renderSettings($('consentCenter'), { toast: hooks.toast });
     root.DCSillyMode?.renderSetting($('sillyMode'), { esc: e });
     function updateSoundTotal() {
       const type = form.querySelector('[data-pref="beatSound.type"]').value,
@@ -1254,6 +1256,7 @@
       }
     };
     $('restoreWebDefaults').onclick = () => ($('webResetConfirm').hidden = false);
+    $('settingsResetAll').onclick = () => root.DCResetAll?.();
     $('confirmWebDefaults').onclick = async () => {
       try {
         const messages = await commitPreferences(clone(root.DCProject.DEFAULT_SETTINGS), defaultRecords);

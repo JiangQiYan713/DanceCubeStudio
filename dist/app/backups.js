@@ -18,7 +18,8 @@ const DCBackups = (() => {
   function ensure(songId) {
     if (!ready || !songId || held.has(songId)) return;
     const item = session?.songs.find((s) => s.id === songId);
-    if (!item) return;
+    // A song whose charts are not loaded has nothing new to copy (6.14.0).
+    if (!item || item.charts.some((c) => c.stub)) return;
     held.add(songId);
     DCProject.sync(session);
     const record = { at: Date.now(), songId, title: item.song.title, item: C.clone(item) };

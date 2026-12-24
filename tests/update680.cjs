@@ -71,9 +71,9 @@ assert(autoBox.checked);
 autoBox.checked = false;
 autoBox.dispatchEvent(new w.Event('change'));
 assert.deepEqual(calls.at(-1), ['auto', false]);
-box.querySelector('#updateCheck').click();
-assert.deepEqual(calls.at(-1), ['check']);
-assert(box.querySelector('#updateCheck').disabled, 'busy while checking');
+// 6.14.0: no check button here (主页 → 检查更新 only); the last answer is shown when the page opens.
+assert(!box.querySelector('#updateCheck'));
+assert(/主页右上角/.test(box.textContent));
 
 // A code-only version: only the code is offered.
 w.DCUpdateResult(

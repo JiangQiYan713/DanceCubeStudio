@@ -46,7 +46,6 @@ function syncUI() {
   setField('creator', ch.creator);
   setField('chartName', ch.name);
   for (const id of ['level', 'tier', 'bpm', 'offset', 'audioBeat']) setField(id, ch[id]);
-  $('chartTotal').textContent = String(session.charts.length).padStart(2, '0');
   $('stageTitle').textContent = session.song.title;
   $('stageLevel').textContent = `${C.LEVELS[ch.tier].name} Lv.${ch.level}`;
   $('stageLevel').style.color = C.LEVELS[ch.tier].color;

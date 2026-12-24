@@ -104,6 +104,142 @@ const SKELETON_KEY = 'session-v3',
   songOfKey = (key) => key.split(':')[1],
   writtenCharts = new Map(),
   dirtyCharts = new Set();
+/*
+ * 6.14.0 谱面按需读取: only the songs in use keep their notes in memory. Every other song's charts are
+ * stubs: the chart without its notes and other large parts (chartStub), written into the outline as
+ * `chartMeta`, enough for the library page, the sheet, export checks and the playtest list. A stub is
+ * never written over its record. ensureCharts(song) reads the records back before a song is opened,
+ * exported, merged or synced; trimCharts() turns songs that are fully stored back into stubs after each
+ * save. The active song is always loaded (localStorage keeps its chart as the synchronous copy).
+ */
+const chartLoads = new Map(), // song id → the read in progress
+  pinnedSongs = new Map(); // song id → users that need its charts loaded (export, sync)
+/** A chart without its notes: the primitive fields, the BPM nodes and what export checks need. */
+function chartStub(c) {
+  if (!c || c.stub) return c;
+  const out = { stub: true };
+  for (const [k, v] of Object.entries(c)) if (v === null || typeof v !== 'object') out[k] = v;
+  out.timings = (c.timings || []).map((n) => ({ beat: n.beat, bpm: n.bpm }));
+  if (c.rec && typeof c.rec === 'object') out.rec = { status: c.rec.status };
+  try {
+    out.noteCount = c.mode === 'show' ? (c.showStats?.notes ?? c.notes?.length ?? 0) : c.notes?.length || 0;
+    out.fake = c.mode === 'show' ? (c.showStats?.fake || 0) > 0 : !!c.notes?.some(C.isFake);
+    out.multi = c.level !== 0 && !!window.DCShow?.hasMultiPress(c);
+    out.bytes = JSON.stringify(c).length; // for 存储明细, without reading the record
+  } catch {}
+  return out;
+}
+/** Export checks: the answer for a loaded chart, or the one kept with its stub. */
+const chartHasFake = (c) =>
+    c.stub ? !!c.fake : c.mode === 'show' ? c.showStats.fake > 0 : c.notes.some(C.isFake),
+  chartMultiPress = (c) => (c.stub ? !!c.multi : c.level !== 0 && DCShow.hasMultiPress(c));
+/** Keeps a song's charts loaded while `who` works with them (export, sync); unpin lets them go again. */
+function pinSong(id, who) {
+  if (!pinnedSongs.has(id)) pinnedSongs.set(id, new Set());
+  pinnedSongs.get(id).add(who);
+}
+function unpinSong(id, who) {
+  pinnedSongs.get(id)?.delete(who);
+  if (!pinnedSongs.get(id)?.size) pinnedSongs.delete(id);
+}
+/**
+ * Reads the charts of a song that are stubs. A record that is missing or broken is taken from the song's
+ * backup copy when there is one, and kept aside under 'quarantine:<key>'; a chart that cannot be read
+ * at all is dropped from the song (the others stay), and the song is refused if none is left.
+ */
+async function ensureCharts(songOrId) {
+  const id = typeof songOrId === 'string' ? songOrId : songOrId?.id,
+    item = session.songs.find((s) => s.id === id);
+  if (!item) throw Error('歌曲不存在');
+  if (!item.charts.some((c) => c.stub)) return item;
+  if (chartLoads.has(id)) return chartLoads.get(id);
+  const job = (async () => {
+    const stubs = item.charts.filter((c) => c.stub),
+      keys = stubs.map((c) => chartKey(id, c.id)),
+      found = await DCStore.getMany(keys),
+      loaded = new Map(),
+      fromBackup = new Set(),
+      quarantine = [];
+    let backup;
+    for (const [i, c] of stubs.entries()) {
+      let value = null;
+      if (usableChart(found[i]))
+        try {
+          value = C.validateChart(found[i]);
+        } catch {}
+      if (!value) {
+        if (found[i]) quarantine.push(['quarantine:' + keys[i], found[i]]);
+        if (backup === undefined) backup = (await DCStore.get('backup:' + id).catch(() => null)) || null;
+        const copy = backup?.item?.charts?.find((x) => x.id === c.id);
+        if (copy && !copy.stub && usableChart(copy))
+          try {
+            value = C.validateChart(copy);
+            fromBackup.add(c.id);
+          } catch {}
+      }
+      if (value) loaded.set(c.id, value);
+    }
+    if (quarantine.length) await DCStore.write({ put: quarantine }).catch(() => {});
+    // The song may have been rebuilt meanwhile: the stubs it has now are the ones replaced.
+    const live = session.songs.find((s) => s.id === id);
+    if (!live) throw Error('歌曲已被删除');
+    const lost = [];
+    live.charts.forEach((c, i) => {
+      if (!c.stub) return;
+      const value = loaded.get(c.id);
+      if (!value) return lost.push(c);
+      live.charts[i] = value;
+      const k = chartKey(id, c.id);
+      if (fromBackup.has(c.id)) dirtyCharts.add(k);
+      else writtenCharts.set(k, value);
+    });
+    if (lost.length === live.charts.length) throw Error('这首歌的谱面无法读取（已另存原记录）');
+    if (lost.length) {
+      live.charts = live.charts.filter((c) => !lost.includes(c));
+      if (!live.charts.some((c) => c.id === live.activeChartId)) live.activeChartId = live.charts[0].id;
+      if (live.id === session.activeSongId) DCProject.activate(session, live.id);
+      toast('《' + live.song.title + '》有 ' + lost.length + ' 个难度无法读取，已另存原记录');
+      save();
+    }
+    if (fromBackup.size) save();
+    return live;
+  })();
+  chartLoads.set(id, job);
+  try {
+    return await job;
+  } finally {
+    chartLoads.delete(id);
+  }
+}
+/** Songs that are fully stored, not active and not in use become stubs again (after each save). */
+function trimCharts() {
+  if (!session?.songs) return 0;
+  let trimmed = 0;
+  for (const item of session.songs) {
+    if (item.id === session.activeSongId || chartLoads.has(item.id) || pinnedSongs.has(item.id)) continue;
+    if (!item.charts.some((c) => !c.stub)) continue;
+    const stored = item.charts.every((c) => {
+      const k = chartKey(item.id, c.id);
+      return c.stub || (writtenCharts.get(k) === c && !dirtyCharts.has(k));
+    });
+    if (!stored) continue;
+    item.charts = item.charts.map((c) => {
+      const stub = chartStub(c);
+      writtenCharts.set(chartKey(item.id, c.id), stub);
+      return stub;
+    });
+    trimmed++;
+  }
+  return trimmed;
+}
+window.DCCharts = {
+  ensure: ensureCharts,
+  trim: trimCharts,
+  stub: chartStub,
+  pin: pinSong,
+  unpin: unpinSong,
+  loaded: () => session.songs.filter((s) => s.charts.some((c) => !c.stub)).map((s) => s.id),
+};
 function stampSession() {
   DCProject.sync(session);
   session.view.tool = tool;
@@ -126,7 +262,7 @@ function sessionParts() {
       storage: 3,
       songs: session.songs.map(({ charts: list, ...item }) => {
         for (const c of list) charts.set(chartKey(item.id, c.id), c);
-        return { ...item, chartIds: list.map((c) => c.id) };
+        return { ...item, chartIds: list.map((c) => c.id), chartMeta: list.map(chartStub) };
       }),
     };
   return { skeleton, charts, activeKey: chartKey(session.activeSongId, chart().id) };
@@ -137,11 +273,13 @@ function markSongCharts() {
 }
 function writeLocal(parts = sessionParts()) {
   try {
+    const active = parts.charts.get(parts.activeKey);
     localStorage.setItem(
       LOCAL_KEY,
       JSON.stringify({
         skeleton: parts.skeleton,
-        charts: { [parts.activeKey]: parts.charts.get(parts.activeKey) },
+        // A stub is never the synchronous copy: the record in IndexedDB stays the one to read.
+        charts: active && !active.stub ? { [parts.activeKey]: active } : {},
       }),
     );
     return true;
@@ -175,15 +313,29 @@ async function loadSplitSession(backups = new Map(), strict = false) {
   const stored = await DCStore.get(SKELETON_KEY).catch(() => null),
     tries = [];
   if (local?.skeleton && (!stored || (local.skeleton.savedAt || 0) > (stored.savedAt || 0)))
-    tries.push([local.skeleton, local.charts || {}]);
+    tries.push([
+      local.skeleton,
+      Object.fromEntries(Object.entries(local.charts || {}).filter(([, c]) => c && !c.stub)),
+    ]);
   if (stored) tries.push([stored, {}]);
   let lossy = null;
   for (const [base, extra] of tries) {
     if (!Array.isArray(base.songs) || !base.songs.length) continue;
-    const keys = base.songs.flatMap((s) => (s.chartIds || []).map((id) => chartKey(s.id, id))),
+    const activeId = base.songs.some((s) => s.id === base.activeSongId)
+        ? base.activeSongId
+        : base.songs[0].id,
+      // 6.14.0: songs other than the active one stay stubs; outlines from before 6.14.0 have no stubs yet.
+      metaOf = (s) =>
+        s.id !== activeId &&
+        Array.isArray(s.chartMeta) &&
+        s.chartMeta.length === (s.chartIds || []).length &&
+        s.chartMeta.every((m, i) => m && m.id === s.chartIds[i])
+          ? s.chartMeta
+          : null,
+      keys = base.songs.flatMap((s) => (metaOf(s) ? [] : (s.chartIds || []).map((id) => chartKey(s.id, id)))),
       needed = keys.filter((k) => !extra[k]),
       found = await DCStore.getMany(needed).catch(() => null);
-    if (!keys.length || !found) continue;
+    if (!found) continue;
     const byKey = new Map(needed.map((k, i) => [k, found[i]]));
     for (const k of keys) if (extra[k]) byKey.set(k, extra[k]);
     const repaired = new Set(),
@@ -208,10 +360,15 @@ async function loadSplitSession(backups = new Map(), strict = false) {
       value = {
         ...rest,
         songs: base.songs
-          .map(({ chartIds, ...item }) => ({
-            ...item,
-            charts: (chartIds || []).map((id) => byKey.get(chartKey(item.id, id))).filter(Boolean),
-          }))
+          .map(({ chartIds, chartMeta: _meta, ...item }) => {
+            const meta = metaOf({ ...item, chartIds, chartMeta: _meta });
+            return {
+              ...item,
+              charts: meta
+                ? meta.map((m) => ({ ...m, stub: true }))
+                : (chartIds || []).map((id) => byKey.get(chartKey(item.id, id))).filter(Boolean),
+            };
+          })
           .filter((item) => item.charts.length),
       };
     if (!value.songs.length) continue;
@@ -224,7 +381,13 @@ async function loadSplitSession(backups = new Map(), strict = false) {
       : item.charts[0].id;
     value.view = item.view || value.view;
     // Charts read from IndexedDB unchanged are known to be stored; the rest is written again.
-    const result = { value, stored: needed.filter((k) => !replaced.has(k)), repaired: [...repaired], lost };
+    const result = {
+      value,
+      stored: needed.filter((k) => !replaced.has(k)),
+      repaired: [...repaired],
+      lost,
+      needMeta: base.songs.some((s) => s.id !== activeId && !metaOf(s)),
+    };
     if (!lost.length) return result;
     lossy = lossy || result;
   }
@@ -245,7 +408,7 @@ function flushSave(full = true) {
   saveTimer = null;
   const parts = sessionParts(),
     writes = [...parts.charts].filter(
-      ([k, c]) => k === parts.activeKey || dirtyCharts.has(k) || writtenCharts.get(k) !== c,
+      ([k, c]) => !c.stub && (k === parts.activeKey || dirtyCharts.has(k) || writtenCharts.get(k) !== c),
     ),
     keep = full ? new Set(parts.charts.keys()) : null,
     localOK = writeLocal(parts);
@@ -263,6 +426,7 @@ function flushSave(full = true) {
     .then(() => {
       for (const [k, c] of writes) writtenCharts.set(k, c);
       if (keep) for (const k of [...writtenCharts.keys()]) if (!keep.has(k)) writtenCharts.delete(k);
+      trimCharts();
       if (full)
         try {
           localStorage.removeItem('dc-studio-session-v2');

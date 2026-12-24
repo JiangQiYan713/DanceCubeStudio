@@ -117,6 +117,8 @@ $('recLabBtn').onclick = () => {
     decode: (bytes) => getAudio().decodeAudioData(bytes.slice().buffer),
     commit: async (result) => {
       if (!mutationAllowed()) throw Error('请先完成当前任务');
+      // 6.14.0: the target song becomes the active one, so its charts must be loaded.
+      if (result.songId !== 'new') await ensureCharts(result.songId);
       DCProject.sync(session);
       const next = C.clone(session),
         nextAssets = new Map(assets),
@@ -233,7 +235,9 @@ $('playLabBtn').onclick = () => {
       const item = session.songs.find((s) => s.id === id);
       if (!item) return null;
       // 6.11.0: a playtest is a use of the song: its media are read and it gets a backup copy.
-      await DCMedia.ensureSong(item);
+      // 6.14.0: its charts are read too; the playtest works on the loaded chart (`chart`).
+      const live = await ensureCharts(id);
+      await DCMedia.ensureSong(live);
       DCBackups.ensure(id);
       const media = new Map(songAssets(item).filter(([, r]) => !DCMedia.isStub(r))),
         dir = (ch.filename || '').includes('/') ? ch.filename.slice(0, ch.filename.lastIndexOf('/') + 1) : '',
@@ -246,6 +250,7 @@ $('playLabBtn').onclick = () => {
         audio: resolve(ch.audioName),
         background: resolve(ch.backgroundName),
         buffer: loadedAudioName === item.assetPrefix + ch.audioName ? audioBuffer : null,
+        chart: live.charts.find((c) => c.id === ch.id) || null,
       };
     },
   }).catch((e) => toast('试玩实验室无法打开：' + e.message));

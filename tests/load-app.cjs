@@ -30,6 +30,15 @@ module.exports = function loadApp(window, root, extra = '') {
   // read, unless they ask for the real start (DC_TEST_HOME).
   if (!window.DC_TEST_HOME && !process.env.DC_TEST_HOME && window.DC_START_PAGE === undefined)
     window.DC_START_PAGE = 'editor';
+  // 6.14.0: the editor asks for the 制谱须知 first. Tests have agreed unless they ask (DC_TEST_CONSENT).
+  if (!window.DC_TEST_CONSENT && !process.env.DC_TEST_CONSENT)
+    try {
+      if (window.localStorage.getItem('dc-studio-chart-consent') === null)
+        window.localStorage.setItem(
+          'dc-studio-chart-consent',
+          JSON.stringify({ v: 1, agreed: true, upload: false, at: 0 }),
+        );
+    } catch {}
   for (const file of files) if (!app.includes(file)) window.eval(read(file));
   window.eval(app.map(read).join('\n') + extra);
   // 6.10.0: the editor opens in 浏览模式. Tests write notes, so they start in 编辑模式 unless they ask

@@ -4,7 +4,13 @@
    from the background keeps the page. The Android back key goes one page up (editor → library → home). */
 'use strict';
 const DCPages = (() => {
-  const LAYERS = { home: 'homePage', library: 'libraryPage', tools: 'toolsPage', about: 'aboutPage' };
+  const LAYERS = {
+    home: 'homePage',
+    library: 'libraryPage',
+    tools: 'toolsPage',
+    public: 'publicPage',
+    about: 'aboutPage',
+  };
   let current = 'editor',
     picked = null,
     query = '',
@@ -12,6 +18,15 @@ const DCPages = (() => {
 
   function show(page) {
     if (!(page in LAYERS) && page !== 'editor') page = 'home';
+    // 6.14.0 制谱须知: the editor opens only once the user has agreed; otherwise the library stays.
+    if (page === 'editor' && window.DCChartConsent && !DCChartConsent.agreed()) {
+      DCChartConsent.ensure().then((ok) => {
+        if (ok) show('editor');
+        else if (current !== 'library') show('library');
+      });
+      if (current === 'editor') page = 'library';
+      else return false;
+    }
     if (current === 'editor' && page !== 'editor') {
       pause();
       flushSave(false);
@@ -21,11 +36,13 @@ const DCPages = (() => {
     if (page !== 'library') {
       for (const m of $$('.pop-menu')) m.hidden = true;
     }
+    if (current === 'public' && page !== 'public') window.DCPublicData?.leave();
     current = page;
     document.documentElement.dataset.appPage = page;
     for (const [name, id] of Object.entries(LAYERS)) $(id).hidden = name !== page;
     if (page === 'home') renderHome();
     if (page === 'library') renderLibraryPage();
+    if (page === 'public') window.DCPublicData?.render($('publicBody'));
     if (page === 'editor') {
       drawDirty = true;
       requestAnimationFrame(() => {
@@ -46,7 +63,6 @@ const DCPages = (() => {
   /* ---- 主页 ---- */
   function renderHome() {
     $('homeLibraryCount').textContent = session ? session.songs.length + ' 首歌曲' : '';
-    $('homeAccountState').textContent = DCStartup.accountText() || '未登录';
     renderNet();
   }
   function renderNet() {
@@ -168,11 +184,11 @@ const DCPages = (() => {
       `<div class="lib-sheet-head">${DCCovers.slot(item, 'lib-sheet-cover')}<div><h3>${esc(item.song.title || '未命名歌曲')}</h3><p>${esc(item.song.artist || '未填写艺术家')}${group ? ' · ' + esc(group.name) : ''}</p></div><button type="button" class="lib-sheet-close" id="libSheetClose" aria-label="关闭">×</button></div><p class="lib-sheet-label">选择难度</p><div class="lib-charts" role="radiogroup" aria-label="难度">${item.charts
         .map(
           (c) =>
-            `<button type="button" role="radio" data-lib-chart="${esc(c.id)}" aria-checked="${c.id === pickedChart}" class="${c.id === pickedChart ? 'active' : ''}" style="--tier:${tierColor(c)}"><b>${esc(String(c.level))}</b><span>${esc(c.name)}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${esc(C.LEVELS[c.tier]?.name || '')}</small></span></button>`,
+            `<div class="lib-chart"><button type="button" role="radio" data-lib-chart="${esc(c.id)}" aria-checked="${c.id === pickedChart}" class="${c.id === pickedChart ? 'active' : ''}" style="--tier:${tierColor(c)}"><b>${esc(String(c.level))}</b><span>${esc(c.name)}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${esc(C.LEVELS[c.tier]?.name || '')}</small></span></button>${item.charts.length > 1 ? `<button type="button" class="lib-chart-delete" data-lib-chart-delete="${esc(c.id)}" title="删除这个难度" aria-label="删除难度 ${esc(c.name)}">×</button>` : ''}</div>`,
         )
         .join(
           '',
-        )}</div><div class="lib-sheet-actions"><button type="button" class="primary" id="libOpenEditor" ${ready ? '' : 'disabled'}><span aria-hidden="true">✏️</span>编辑</button><button type="button" id="libOpenPlay" ${ready && !isShowChart(item) ? '' : 'disabled'}><span aria-hidden="true">🎮</span>试玩</button></div><p class="field-hint" id="libSheetHint">${ready ? (isShowChart(item) ? '秀谱暂不支持试玩，可以编辑。' : '') : '先选一个难度，再编辑或试玩。'}</p>`;
+        )}</div><div class="lib-sheet-actions"><button type="button" class="primary" id="libOpenEditor" ${ready ? '' : 'disabled'}><span aria-hidden="true">✏️</span>编辑</button><button type="button" id="libOpenPlay" ${ready && !isShowChart(item) ? '' : 'disabled'}><span aria-hidden="true">🎮</span>试玩</button></div><p class="field-hint" id="libSheetHint">${ready ? (isShowChart(item) ? '秀谱暂不支持试玩，可以编辑。' : '') : '先选一个难度，再编辑或试玩。'}</p><div class="lib-sheet-more"><button type="button" id="libAddClassic">＋ 经典难度</button><button type="button" id="libAddShow">＋ 秀谱难度</button><button type="button" id="libMerge" ${session.songs.length > 1 ? '' : 'disabled'}>⇄ 合并另一首…</button></div>`;
     DCCovers.watch($('libSheet'));
     $('libSheetClose').onclick = () => {
       const was = picked;
@@ -187,6 +203,14 @@ const DCPages = (() => {
           renderSheet();
         }),
     );
+    $$('[data-lib-chart-delete]').forEach(
+      (b) => (b.onclick = () => deleteLocalModal(item.id, b.dataset.libChartDelete)),
+    );
+    // A new difficulty is made in the editor (BPM, music and undo are there): the song opens first.
+    const firstChart = () => pickedChart || item.charts[0].id;
+    $('libAddClassic').onclick = () => openSong(item.id, firstChart(), 'edit', addClassicChart);
+    $('libAddShow').onclick = () => openSong(item.id, firstChart(), 'edit', addShowChart);
+    $('libMerge').onclick = () => mergeSongsModal(item.id);
     $('libOpenEditor').onclick = () => openSong(item.id, pickedChart, 'edit');
     $('libOpenPlay').onclick = () => openSong(item.id, pickedChart, 'play');
   }
@@ -216,7 +240,7 @@ const DCPages = (() => {
   const tickedSongs = () => session.songs.filter((s) => ticked.has(s.id));
 
   /** Opens a song at one difficulty in the editor or the playtest, through the task terminal. */
-  async function openSong(id, chartId, mode) {
+  async function openSong(id, chartId, mode, then) {
     const item = session.songs.find((s) => s.id === id),
       ch = item?.charts.find((c) => c.id === chartId);
     if (!item || !ch) return;
@@ -225,7 +249,7 @@ const DCPages = (() => {
       async (t) => {
         t.step('保存未写入的修改');
         if (saveTimer) flushSave(false);
-        t.step('读取谱面 · ' + ch.notes.length + ' 个音符');
+        t.step('读取谱面 · ' + (ch.stub ? ch.noteCount || 0 : ch.notes.length) + ' 个音符');
         await openChart(id, chartId, t);
         t.check();
         t.progress(0.95, '准备' + (mode === 'play' ? '试玩' : '编辑界面'));
@@ -234,9 +258,12 @@ const DCPages = (() => {
     if (!result.ok) return;
     if (mode === 'play') $('playLabBtn').click();
     else {
+      // 制谱须知 first (asked once; not agreeing keeps the library page).
+      if (window.DCChartConsent && !(await DCChartConsent.ensure())) return;
       show('editor');
       // On a phone the editor opens on its notes, not on its own song list.
       if (deviceKind() === 'phone') openWorkspace();
+      then?.();
     }
   }
 
@@ -275,7 +302,17 @@ const DCPages = (() => {
       event.preventDefault();
       show('home');
     };
-    $('homeUpdateBtn').onclick = () => DCUpdateTerminal.open();
+    // 6.14.0: the only place to check for updates; it asks first, then opens the terminal.
+    $('homeUpdateBtn').onclick = () => {
+      openModal(
+        header('检查更新') +
+          `<div class="modal-content"><p class="modal-copy">${window.DC_ANDROID ? '连接 GitHub（或加速节点）读取最新版本，显示每一步，可以随时停止。发现新版本时会再问你是否更新，不会自动安装。' : '重新读取网站的文件清单，看是否有更新的版本。有新版本时刷新页面即可使用。'}</p><div class="modal-actions"><button type="button" data-close>取消</button><button type="button" class="primary" id="homeUpdateGo">开始检查</button></div></div>`,
+      );
+      $('homeUpdateGo').onclick = () => {
+        $('modal').close();
+        DCUpdateTerminal.open();
+      };
+    };
     $('libSearch').oninput = () => {
       query = $('libSearch').value.trim();
       renderLibraryPage();
@@ -337,16 +374,13 @@ const DCPages = (() => {
       play: () => $('playLabBtn').click(),
       rec: () => $('recLabBtn').click(),
       skin: () => $('skinBtn').click(),
-      storage: () => $('storageBtn').click(),
-      import: () => pickFiles(''),
+      storage: () => DCStorageReport.open(),
       convert: () => DCConvert.open(),
       tasklog: () => DCTask.historyModal(),
-      export: () => $('exportBtn').click(),
       guide: () => $('userGuideBtn').click(),
       dev: () => $('devGuideBtn').click(),
       plan: () => $('planBtn').click(),
       legal: () => $('legalBtn').click(),
-      update: () => DCUpdateTerminal.open(),
     };
     $$('[data-page-tool]').forEach((b) => (b.onclick = () => tools[b.dataset.pageTool]?.()));
   }

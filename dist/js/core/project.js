@@ -110,7 +110,8 @@
         ...item.song,
       };
       if (!Array.isArray(item.charts) || !item.charts.length) throw Error('歌曲缺少难度');
-      item.charts = item.charts.map(C.validateChart);
+      // 6.14.0: a stub (a chart whose notes are not loaded) is checked when its song is opened.
+      item.charts = item.charts.map((c) => (c?.stub ? { ...c, id: String(c.id) } : C.validateChart(c)));
       if (!item.charts.some((c) => c.id === item.activeChartId)) item.activeChartId = item.charts[0].id;
       item.view = { bottomBeat: null, position: 0, ...item.view };
       item.expanded = item.expanded !== false;

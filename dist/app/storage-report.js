@@ -47,7 +47,8 @@ const DCStorageReport = (() => {
         media = keys.reduce((s, k) => s + (sizes.get(k)?.size || 0), 0);
       let chartBytes = 0;
       for (const ch of item.charts) {
-        chartBytes += JSON.stringify(ch).length;
+        // 6.14.0: a chart that is not loaded tells its size from its stub.
+        chartBytes += ch.stub ? ch.bytes || 0 : JSON.stringify(ch).length;
         if (++n % 40 === 0) await pause();
       }
       const own = analyses.filter((a) => crcs.has(crcOf(a.key))),
@@ -209,4 +210,3 @@ ${many && !all ? `<button type="button" id="storageAll">显示全部 ${r.songs.l
   return { measure, open, render };
 })();
 window.DCStorageReport = DCStorageReport;
-$('storageBtn').onclick = () => DCStorageReport.open();

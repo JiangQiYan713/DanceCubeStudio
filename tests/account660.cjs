@@ -135,6 +135,7 @@ for (const name of [
   'account-login',
   'account-scan',
   'account-page',
+  'official-covers',
   'account',
 ])
   w.eval(fs.readFileSync(distFile(name), 'utf8'));
@@ -244,7 +245,8 @@ const tab = (id) => doc.querySelector('[data-account-tab="' + id + '"]').click()
     await until(() => doc.querySelector('#recordRows img.song-cover'), 'official cover');
     const look = calls.find((c) => c.url.pathname.endsWith('/GetMusicRankingNew'));
     assert.equal(look.url.searchParams.get('keyword'), '10');
-    assert(JSON.parse(w.localStorage.getItem('dc-official-covers'))[10][0].includes('c.jpg'));
+    // 6.14.0: kept by DCOfficialCovers (IndexedDB; none in this test, so the address is used as it is).
+    assert(doc.querySelector('#recordRows img.song-cover').src.includes('c.jpg'));
 
     // Score pictures: listed newest first, only from the official storage, saved through the hook.
     tab('snapshots');

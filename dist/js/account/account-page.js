@@ -156,11 +156,19 @@
         rows = h.accounts();
       layer.id = 'accountPicker';
       layer.className = 'account-picker';
-      layer.innerHTML = `<div class="account-picker-panel" role="dialog" aria-label="选择账号"><h3>账号 <small>${rows.length ? rows.length + ' 个已保存' : ''}</small></h3><div class="account-picker-list">${rows.map((a) => `<div class="account-picker-row ${a.active ? 'active' : ''} ${a.expired ? 'expired' : ''}"><button data-account-open="${e(a.key)}" title="${e(a.user.name)}">${face(a.user, 'large')}<b>${e(a.user.name)}</b><small>${a.expired ? (a.renewable ? '点击自动续期' : '需要重新登录') : '至 ' + until(a.expiresAt)}</small></button><button class="account-remove" data-account-remove="${e(a.key)}" aria-label="移除 ${e(a.user.name)}" title="从本机移除">×</button></div>`).join('')}<div class="account-picker-row"><button id="accountAdd" title="登录${rows.length ? '另一个' : ''}账号"><span class="account-face large empty">${icon('plus')}</span><b>${rows.length ? '添加账号' : '登录'}</b><small>扫码或短信</small></button></div></div><p class="field-hint">每个账号的背包、成绩与设置各自独立，互不影响。登录信息只保存在本机。</p></div>`;
+      // 6.14.0: a window in the middle of the screen; each account says how its login stands.
+      const state = (a) =>
+        a.expired
+          ? a.renewable
+            ? '<span class="session-state warn">已过期 · 点击自动续期</span>'
+            : '<span class="session-state bad">需要重新登录</span>'
+          : `<span class="session-state ok">登录有效 · 至 ${e(until(a.expiresAt))}</span>`;
+      layer.innerHTML = `<div class="account-picker-panel" role="dialog" aria-modal="true" aria-label="选择账号"><div class="account-picker-head"><h3>选择账号 <small>${rows.length ? rows.length + ' 个已保存' : '还没有登录'}</small></h3><button type="button" class="account-picker-close" id="accountPickerClose" aria-label="关闭">×</button></div><div class="account-picker-list">${rows.map((a) => `<div class="account-picker-row ${a.active ? 'active' : ''} ${a.expired ? 'expired' : ''}"><button data-account-open="${e(a.key)}" title="${e(a.user.name)}">${face(a.user, 'large')}<b>${e(a.user.name)}</b>${a.active ? '<small>当前账号</small>' : ''}${state(a)}</button><button class="account-remove" data-account-remove="${e(a.key)}" aria-label="移除 ${e(a.user.name)}" title="从本机移除">×</button></div>`).join('')}<div class="account-picker-row"><button id="accountAdd" title="登录${rows.length ? '另一个' : ''}账号"><span class="account-face large empty">${icon('plus')}</span><b>${rows.length ? '添加账号' : '登录'}</b><small>扫码或短信</small></button></div></div><p class="field-hint">点头像进入该账号的主页。每个账号的背包、成绩与设置各自独立；登录信息只保存在本机。不需要登录的排行榜在主页的“官方公开数据”里。</p></div>`;
       document.body.append(layer);
       layer.onclick = (event) => {
         if (event.target === layer) closePicker();
       };
+      $('accountPickerClose').onclick = closePicker;
       $('accountAdd').onclick = () => {
         closePicker();
         h.onLogin();

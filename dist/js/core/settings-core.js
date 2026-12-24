@@ -286,6 +286,8 @@
       ['layout', ['dancecube', 'malody'], 'dancecube'],
     ])
       out[key] = options.includes(input[key]) ? input[key] : fallback;
+    // 6.14.0: computers use the tablet layout (phone first, tablet second); a saved 电脑 becomes 平板.
+    if (out.deviceMode === 'pc') out.deviceMode = 'tablet';
     for (const [key, min, max, fallback] of [
       ['rulerSize', 7, 30, 10],
       ['hitFx', 0, 100, 100],

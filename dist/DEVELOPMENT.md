@@ -212,7 +212,7 @@ DCSettings.normalize 只接受有限数值与白名单枚举，颜色支持 #RGB
 
 ## 存储、配方和文档
 
-IndexedDB 库 `dancecube-studio-v2` 的 store：`session-v3` 曲库目录、`chart:<歌曲>:<难度>` 每个难度一条、`media-index` 与 `asset:<文件名>` 每个媒体文件一条、`backup:<歌曲>` 使用中歌曲的副本、`analysis:*` 与 `analysis-index` 采音分析（压缩、有上限）、`quarantine:*` 无法读取而另存的难度、`thumb:*` 曲绘缩略图，以及 skin、recipes 与 web-*。localStorage 存曲库目录与当前难度的同步备份（`dc-studio-session-v3`）、分析缓存上限（`dc-studio-analysis-cache-mb`），并独立存账号列表。配额失败保留现有状态并提供导出，不自动删用户文件。
+IndexedDB 库 `dancecube-studio-v2` 的 store：`session-v3` 曲库目录（6.14.0 起含每个难度的摘要 `chartMeta`）、`chart:<歌曲>:<难度>` 每个难度一条、`media-index` 与 `asset:<文件名>` 每个媒体文件一条、`backup:<歌曲>` 使用中歌曲的副本、`analysis:*` 与 `analysis-index` 采音分析（压缩、有上限）、`quarantine:*` 无法读取而另存的难度、`thumb:*` 曲绘缩略图，以及 skin、recipes 与 web-*。localStorage 存曲库目录与当前难度的同步备份（`dc-studio-session-v3`）、分析缓存上限（`dc-studio-analysis-cache-mb`），并独立存账号列表。配额失败保留现有状态并提供导出，不自动删用户文件。
 
 代码块：`DCStore`（storage.js，读写与事务）、`DCMedia`（media.js，媒体按歌曲载入与释放）、`DCBackups`（backups.js，副本）、`DCAnalysisCache`（analysis-cache.js）、`DCHistory`（history.js，撤销快照共享未改动的难度）、`DCStorageReport`（storage-report.js，存储明细）、`DCBoot`（app.js，启动分阶段）。读取其他歌曲媒体字节的代码（导出、合并、试玩、REC）先调用 `DCMedia.ensureSong(s)`；`assets` 里其他歌曲的值是 `{ stub: true, mime, size, crc }`。
 
@@ -237,6 +237,15 @@ README.md、DEVELOPMENT.md、plan.md、LEGAL.md 只在对应按钮点击后 fetc
 - `app/convert.js`（`DCConvert`）：ffmpeg.wasm 单线程核心 `@ffmpeg/core@0.12.10`（UMD，jsDelivr，失败改用 unpkg），按固定大小和 SHA-256 校验后存入独立的 IndexedDB `dancecube-tools`（`core:meta / core:js / core:wasm`，转换结果 `out:<id>`）。不进 `files.json`，也不随代码更新下载。`js/convert/convert-worker.js` 以 `createFFmpegCore({ wasmBinary })` 载入，停止即 `terminate()`。`tidy()` 在启动 4 秒后与每小时运行：未勾选保存的核心 24 小时未用即删除，转换结果按 `dc-studio-convert-keep-days`（默认 7）删除。`prepareMusic(file, t)` 是添加音乐的入口：MP3 直接返回，其他音乐 / 视频先询问。
 - 账号 Token 记录：`keepLogin(force, how)` 每次续期在 localStorage `dc-studio-token-log`（按账号，最多 50 条）记时间、结果、新旧到期时间与失败原因，不记令牌；账号页 `#accountToken` 打开 `tokenPanel()`。
 - 安卓：`onRenderProcessGone` 记录内存与原因（`UpdateBridge.lastExit()`），销毁 WebView 后重新打开页面，下次启动由网页提示。
+
+## 按需读取谱面、制谱须知与公开数据（6.14.0）
+
+- **谱面存根**（`app/storage.js`）：`chartStub(c)` 是难度的摘要（id、谱名、档位、等级、模式、计时、`noteCount`、`fake`、`multi`、`bytes`，`stub: true`），没有 `notes` / `shownotes`。目录 `sessionParts` 写入 `chartMeta`；`loadSplitSession` 只读正在编辑的歌曲和摘要缺失或无效的歌曲（返回 `needMeta`，启动整理时补写），其余歌曲直接用摘要。存根从不写入数据库，`DCProject.normalize` 原样保留存根。
+- `ensureCharts(songOrId)`（`DCCharts.ensure`）读入一首歌的全部难度：记录无效时从 `backup:<id>` 取，原记录另存 `quarantine:*`；读不到的难度去掉并提示，一个也没有时抛错。同一首歌同时只读一次。`trimCharts()` 在每次成功保存后把不在编辑、没有被固定、已全部写入的歌曲放回存根。跨歌曲的工作（导出、同步、合并、试玩所选歌曲）先 `pinSong(id, who)` 再 `ensureCharts`，结束后 `unpinSong` 和 `trimCharts()`。撤销恢复快照前先 `flushSave`，副本（`DCBackups.ensure`）跳过含存根的歌曲。用到其它歌曲音符的新代码必须走这条路，不能直接读 `item.charts[i].notes`。
+- **制谱须知**（`js/settings/chart-consent.js`，`DCChartConsent`）：`agreed()`、`ensure()`（返回 Promise<boolean>，用自己的 `<dialog id="consentDialog">`，不占用共用的 `#modal`）、`withdraw()`、`renderSettings(box)`。`DCPages.show('editor')` 和 `openSong(…, 'edit')` 在未同意时先询问，不同意留在歌曲库。localStorage `dc-studio-chart-consent` = `{v: 1, agreed, upload, at}`；改动条款时提高 `v`，旧的同意随之失效。测试默认已同意，`DC_TEST_CONSENT` 测试真实默认。
+- **官方曲绘缓存**（`js/account/official-covers.js`，`DCOfficialCovers`）：`get(id, lookup)` 在保留时间内直接返回本机图片的 object URL，否则调用 `lookup()` 取地址并下载图片（阿里云 OSS 允许跨域读取）；`fromURL(id, url)` 用于已经知道地址的列表；`hours / setHours`（`dc-studio-official-cover-hours`，默认 24，可选 0/1/6/24/72/168/720）、`stats`、`clear`、`tidy`（启动 5 秒后和每小时）。独立 IndexedDB `dancecube-official-cache`。
+- **官方公开数据**（`js/account/public-data.js`，`DCPublicData`）：`get(path, params)` 只接受白名单里的路径、固定官方地址、不带 Authorization、串行且间隔 400 ms。页面层 `#publicPage`，`render(box)` / `leave()`。需要登录的（本店排名 `machineRank=true`、玩家与战队详情、商店下载）留在账号页。
+- **检查更新**只在主页右上角，先确认再 `DCUpdateTerminal.open()`；`DCUpdateBus.last` 保存最后一次结果供“更新与版本”页显示。`DCTask` 的 `t.commit()` 之后停止按钮为灰色（`#taskStop.locked`）。
 
 ## 验证与发布
 

@@ -130,7 +130,11 @@ w.fetch = async (input) => {
   if (!fs.existsSync(file)) return new Response('missing', { status: 404 });
   return new Response(fs.readFileSync(file));
 };
-require('./load-app.cjs')(w, root);
+require('./load-app.cjs')(
+  w,
+  root,
+  'window.__qa={addShow:()=>addShowChart(),switchChart:(id)=>switchChart(id),exportModal:()=>exportModal()};',
+);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(test, message) {
   for (let i = 0; i < 200; i++) {
@@ -188,7 +192,7 @@ async function until(test, message) {
     $('noteSpeed').value = '8';
     $('noteSpeed').dispatchEvent(new w.Event('input'));
     $('settingsBtn').click();
-    assert.equal(doc.querySelectorAll('.web-setting-group').length, 11); // 6.12.0: 保存与同步
+    assert.equal(doc.querySelectorAll('.web-setting-group').length, 12); // 6.12.0: 保存与同步; 6.14.0: 制谱须知
     assert(doc.querySelector('[data-pref="hitFx"]'));
     assert.equal(doc.querySelectorAll('[data-line]').length, w.DCSettings.LINES.length);
     doc.querySelector('[data-pref="theme"]').value = 'custom';
@@ -322,14 +326,14 @@ async function until(test, message) {
     assert.equal(w.DC.currentChart.mode, 'show');
     assert(w.DC.currentChart.shownotes.some((n) => n.position === 'F'));
     assert.equal(w.DC.currentChart.shownotes.find((n) => n.kind === 'slide').stack, 3);
-    $('newShowChartBtn').click();
+    w.__qa.addShow();
     $('newShowLevel').value = '0';
     $('newShowForm').dispatchEvent(new w.Event('submit', { cancelable: true, bubbles: true }));
     assert.equal(w.DC.currentChart.level, 0);
     assert.equal(w.DC.currentChart.mode, 'show');
     assert.equal(w.DC.currentChart.shownotes.length, 0);
     assert.equal(w.DC.currentChart.notes.length, 0);
-    doc.querySelector('[data-chart="' + showId + '"]').click();
+    w.__qa.switchChart(showId);
     await until(() => w.DC.currentChart.id === showId, 'switch back');
     w.DC.seek(2.5);
     $('playBtn').click();
@@ -338,7 +342,7 @@ async function until(test, message) {
     assert(w.DC.position > 2.5);
     $('playBtn').click();
     assert(!w.DC.playing);
-    $('exportBtn').click();
+    w.__qa.exportModal();
     $('exportFormat').value = 'mcz';
     $('exportFormat').dispatchEvent(new w.Event('change'));
     assert(!$('mczShowWarning').hidden);

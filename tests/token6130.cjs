@@ -103,6 +103,9 @@ const log = () => JSON.parse(w.localStorage.getItem('dc-studio-token-log') || '{
     await delay(50);
     assert.equal(calls.filter((c) => c.path.endsWith('/token')).length, 0);
     w.DCAccount.open();
+    // 6.14.0: the window in the middle says how each login stands.
+    assert(doc.querySelector('.account-picker-panel #accountPickerClose'));
+    assert.match(doc.querySelector('.account-picker-row .session-state').textContent, /登录有效 · 至/);
     doc.querySelector('[data-account-open]').click();
     await until(
       () => doc.getElementById('accountToken'),
