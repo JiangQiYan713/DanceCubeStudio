@@ -101,7 +101,7 @@ async function measureTiming(origin = { kind: 'calibrate', chartId: chart().id }
   }
   beginTask('timing', '⌁ 本地 BPM / 变 BPM 与 Offset 校准');
   $('analysisBadge').textContent = '测量节拍';
-  worker = new Worker('js/chart/analysis-worker.js?v=6.17.8');
+  worker = new Worker('js/chart/analysis-worker.js?v=6.17.9');
   const currentWorker = worker;
   return new Promise((resolve, reject) => {
     rejectAnalysis = reject;

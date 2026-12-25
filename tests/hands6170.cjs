@@ -279,6 +279,32 @@ console.log('hands6170 ok');
   });
   assert.equal(new Set(blur.notes.map((n) => n.lane + 1 + n.limb)).size, 2);
   assert.ok(blur.notes.every((n) => n.limb === (n.lane === 2 ? 'L' : 'R')));
+  // 6.17.9: 苹果铃声 1:43 (combo 1263): 1+2+4, 1+2, 1+2+4, 1+2+5 … — the left arm keeps hand 1 / elbow 2 on
+  // every chord, the 1+2 doubles between included; never right elbow 4 with right hand 1.
+  const shape = H.analyze({
+    bpm: 140,
+    notes: [
+      [240, [0, 1, 3]],
+      [240.5, [0, 1]],
+      [241, [0, 1, 3]],
+      [241.5, [0, 1, 4]],
+      [242, [0, 1, 3]],
+      [242.5, [0, 1]],
+      [243, [0, 1, 4]],
+    ].flatMap(([beat, lanes]) => lanes.map((l) => tap(l, beat))),
+  });
+  for (const n of shape.notes)
+    if (n.lane < 2)
+      assert.equal(n.limb, n.lane === 0 ? 'L' : 'LE', 'beat ' + n.beat + ' lane ' + (n.lane + 1));
+  // 6.17.9: a double sea with one key fixed and the other wandering (21 13 16 15 14 15 16 13 21): the left hand
+  // stays on 1, the right hand does the finding; mirrored for 4.
+  const seaOf = (seq) =>
+    H.analyze({
+      bpm: 140,
+      notes: seq.split(' ').flatMap((p, i) => [...p].map((k) => tap(+k - 1, 10 + i * 0.5))),
+    }).notes;
+  for (const n of seaOf('21 13 16 15 14 15 16 13 21')) assert.equal(n.limb, n.lane === 0 ? 'L' : 'R');
+  for (const n of seaOf('45 46 43 42 41 42 43 46 45')) assert.equal(n.limb, n.lane === 3 ? 'R' : 'L');
   const stream = H.analyze({
     bpm: 261,
     notes: Array.from({ length: 64 }, (_, i) => tap([0, 5, 1, 4, 2, 3, 1, 4][i % 8], 100 + i * 0.25)),

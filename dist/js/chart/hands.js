@@ -126,6 +126,8 @@
     jack: 0.8, // same hand, same key, faster than FAST (the second of two: still fine)
     tooFast: 12, // a third press in a row less than FAST apart by one limb
     pairFast: 4, // a forearm across two keys for a tap inside a fast run of chords
+    anchor: 6, // a run of doubles with one fixed key: the fixed key stays with the hand on its side
+    topTwist: 3, // elbow 1 + hand 4 or elbow 4 + hand 1: 1 + 2 / 4 + 5 come first
     blurElbow: 10, // an elbow inside a run of single notes closer than the Perfect window (hands hard-hold it)
     conflict: 1000,
   };
@@ -366,6 +368,16 @@
         }
         const rush = 0.15 / Math.max(0.02, t - limb.used);
         if (rush > 1) c += W.rush * (rush - 1);
+        // The key that stays in an anchored run of doubles belongs to the hand on its side; the other hand
+        // never takes it (and the anchor hand takes nothing else).
+        if (group.anchor !== undefined) {
+          const own = sideOf(group.anchor);
+          if ((key === group.anchor) !== (p.limb === own)) {
+            c += W.anchor;
+            why.push('不动键换手');
+          } else if (key === group.anchor) why.push('一手守住不动的键');
+          else why.push('另一手专注定位');
+        }
         // Two fast presses one hand can still force (硬抗); a third in a row has to be split between the hands
         // (or handed to an elbow) — TAPE ERROR - 41 at 1:42: 4 4 5 is right, left, right.
         if (tooFast(limb, t, group)) {
@@ -389,6 +401,12 @@
         const row = (k) => (k === 1 || k === 4 ? 0 : k === 2 || k === 5 ? 1 : 2);
         if (turn) {
           why.push('肘不动，小臂转向');
+          // 6.17.9: elbow on 1 with the hand on 4 (or elbow 4, hand 1) twists the forearm across the top row
+          // and swaps what the eye reads by colour; 1 + 2 / 4 + 5 are the elbow pairs players reach for first
+          // (苹果铃声 1:43, combo 1263: left elbow 2 + left hand 1 throughout, not right elbow 4 + right hand 1).
+          // (Not in a fast run of chords, where elbow 1 + hand 4 is how 14 + 45 is split: 5867 Burn's tail.)
+          if (!group.fastChords && ((key === 4 && rest[0] === 1) || (key === 1 && rest[0] === 4)))
+            c += W.topTwist;
           // Pointing the forearm down (hand below the elbow) is the less natural way round.
           if (row(key) > row(rest[0])) c += W.handBelow;
         } else if (sideOf(key) !== p.limb) {
@@ -401,6 +419,14 @@
       } else if (p.limb === 'LE' || p.limb === 'RE') {
         c += hold ? W.forearmHold : W.forearm;
         if (p.keys.some((k) => k === 1 || k === 4)) c += W.forearmHigh;
+        if (
+          p.keys.length === 1 &&
+          !group.fastChords &&
+          (at[p.limb[0]]?.keys || []).some(
+            (k) => (k === 4 && p.keys[0] === 1) || (k === 1 && p.keys[0] === 4),
+          )
+        )
+          c += W.topTwist;
         if (tooFast(limb, t, group)) c += W.tooFast;
         if (group.blur) c += W.blurElbow;
         // In a fast run of chords the forearm strikes one key and the hand the other; lying across two keys
@@ -523,7 +549,49 @@
         near = (h) =>
           h && Math.abs(h.t - g.t) < 0.1 + EPS && armChord([...new Set(h.notes.map((n) => n.key))], mine);
       g.seesaw = !!mine && (near(groups[i - 1]) || near(groups[i + 1]));
+      // 6.17.9: a two-key hand–elbow chord between chords of three keys and more that contain both keys
+      // (苹果铃声 1:43, combo 1263: 1+2+4, 1+2, 1+2+4 …): the same arm keeps its hand and elbow on them. A
+      // player reads the passage as one shape by its colours; switching limbs for every other chord does not
+      // happen. Elbows may take it, and changing who presses which key costs (see W.keep).
+      const both = (h) =>
+        h &&
+        Math.abs(h.t - g.t) < 0.6 + EPS &&
+        new Set(h.notes.map((n) => n.key)).size > 2 &&
+        keys.every((k) => h.notes.some((n) => n.key === k));
+      // (Side pairs only — 1+2, 4+5, 2+3, 5+6: a 1+4 or 3+6 double is two hands.)
+      g.shape =
+        keys.length === 2 &&
+        sideOf(keys[0]) === sideOf(keys[1]) &&
+        (both(groups[i - 1]) || both(groups[i + 1]));
     });
+    // 6.17.9: a run of doubles with one key in all of them while the other wanders without a rule (21 13 16 15
+    // 14 15 16 13 21: 1 throughout, the other on 2, 3, 6, 5, 4 …). A player keeps one hand on the key that
+    // stays — it only follows the beat — and lets the other hand do the finding. Three or more different
+    // partners count; a swing between two (21 14 21 14, or 21 21 14 14 14 21 14) is a fixed shape already
+    // and needs nothing.
+    const two = (g) => new Set(g.notes.map((n) => n.key)).size === 2 && g.notes.length === 2;
+    for (let i = 0; i < groups.length;) {
+      if (!two(groups[i])) {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j + 1 < groups.length && two(groups[j + 1]) && groups[j + 1].t - groups[j].t < 0.5 + EPS) j++;
+      // the longest stretches sharing one key
+      for (let a = i; a <= j;) {
+        let best = null;
+        for (const k of groups[a].notes.map((n) => n.key)) {
+          let b = a;
+          while (b + 1 <= j && groups[b + 1].notes.some((n) => n.key === k)) b++;
+          if (!best || b > best.b) best = { k, b };
+        }
+        const run = groups.slice(a, best.b + 1),
+          others = new Set(run.map((g) => g.notes.find((n) => n.key !== best.k).key));
+        if (run.length >= 4 && others.size >= 3) for (const g of run) g.anchor = best.k;
+        a = best.b + 1;
+      }
+      i = j + 1;
+    }
     // Fast runs: presses less than FAST apart, three or more in a row. Judged by time, not by note value
     // (a 1/16 at 100 BPM is 150 ms and needs no split; at 200 BPM it is 75 ms). A run of double chords
     // (5867 Burn's tail, 45 12 45 14 … every 75 ms) may use the elbows: the elbows take one key of each pair
@@ -573,12 +641,12 @@
           LE:
             need > 2 ||
             (g.peak > 2 && keys.some((k) => g.byKey[k].hold)) ||
-            (g.seesaw && armChord(keys, 'LE')) ||
+            ((g.seesaw || g.shape) && armChord(keys, 'LE')) ||
             (g.fastChords && keys.length >= 2),
           RE:
             need > 2 ||
             (g.peak > 2 && keys.some((k) => g.byKey[k].hold)) ||
-            (g.seesaw && armChord(keys, 'RE')) ||
+            ((g.seesaw || g.shape) && armChord(keys, 'RE')) ||
             (g.fastChords && keys.length >= 2),
           // The head from five keys down (TAPE ERROR - 41's ending), a knee when the arms are full (four
           // or more, as in 5867 Burn), the body (肚子) only for six (6079).
@@ -641,6 +709,7 @@
             end: n.te,
             guard: n.guard,
             fastChords: !!g.fastChords,
+            anchor: g.anchor !== undefined,
             limb: p.limb,
             hand: p.limb === 'L' || p.limb === 'LE' ? 'L' : p.limb === 'R' || p.limb === 'RE' ? 'R' : '',
             hard:
@@ -814,7 +883,7 @@
     const extra = new Map(
       // (Fast runs of double chords are ours too: V26 splits by note value, and has no elbows.)
       own.notes
-        .filter((n) => !n.hand || n.limb.length > 1 || during(n) || n.fastChords)
+        .filter((n) => !n.hand || n.limb.length > 1 || during(n) || n.fastChords || n.anchor)
         .map((n) => [n.inputIndex, n]),
     );
     // A hand holding one of our notes is not free for V26 either, which never sees that hold: notes that
