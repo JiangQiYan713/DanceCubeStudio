@@ -107,7 +107,7 @@
     comfort: 6, // keys of distance per second that cost nothing extra
     rush: 1.4, // per (0.15 s / time since the limb was last used), above 1
     cross: 1.6, // a hand on the other side (2.6 for the far key 2 / 5)
-    crossed: 4, // hands crossed over each other
+    crossed: 8, // hands crossed over each other
     forearm: 3.2, // a forearm on a tap
     forearmHold: 2.2, // a forearm on a hold
     forearmMove: 1.5, // a forearm that moves to another key
@@ -127,6 +127,7 @@
     jack: 2, // same hand, same key, faster than FAST (the second of two: still fine)
     tooFast: 12, // a third press in a row less than FAST apart by one limb
     pairFast: 4, // a forearm across two keys for a tap inside a fast run of chords
+    elbowReach: 6, // an elbow on the far bottom key (right elbow 3, left elbow 6), on top of W.cross
     oneArm: 3, // a double in a fast run of doubles not played by one arm's hand + elbow
     anchor: 6, // a run of doubles with one fixed key: the fixed key stays with the hand on its side
     topTwist: 3, // elbow 1 + hand 4 or elbow 4 + hand 1: 1 + 2 / 4 + 5 come first
@@ -243,7 +244,9 @@
         if (h.t < g.t - EPS) continue;
         if (h.t > until + EPS) break;
         const down =
-          notes.filter((n) => Math.abs(n.t - h.t) <= MOMENT + EPS).length +
+          // (A 保护套 or a blurred single note is down only at its own moment: 18727 combo 1710, three guard
+          // doubles within 75 ms, is not a six-key chord.)
+          notes.filter((n) => Math.abs(n.t - h.t) <= (n.guard || n.blur ? EPS : MOMENT + EPS)).length +
           ends.filter(([a, b]) => a < h.t - MOMENT - EPS && b > h.t + EPS).length;
         peak = Math.max(peak, down);
       }
@@ -422,6 +425,9 @@
           c += key === 2 || key === 5 ? W.cross * 1.6 : W.cross;
           why.push('伸到对侧');
         }
+        // 6.17.10: any hand pressing a lower row than its own resting elbow (right elbow 4, right hand 5) has
+        // the shoulder up the same way, pair or not.
+        if (!turn && rest.length === 1 && row(key) > row(rest[0])) c += W.handBelow;
       } else if (p.extend) {
         c += W.forearm + 1;
         why.push('肘部加压相邻键');
@@ -456,7 +462,9 @@
         if (p.keys.length === 1 && handKeys.some((k) => rowOf(k) > rowOf(p.keys[0]))) c += W.handBelow;
         if (hold && !at[p.limb[0]] && hand.busy <= t + EPS && group.notes.length === 1) c += W.handFirst;
         // A forearm on the far bottom key (right elbow on 3, left elbow on 6) reaches over like a hand does.
-        if (p.keys.length === 1 && sideOf(p.keys[0]) !== p.limb[0]) c += W.cross;
+        // 6.17.10: and the upper arm is too short for it — the body has to lean over, which costs effort,
+        // mobility and balance (left elbow 1/2 with right elbow 3: no; the left elbow takes 3, the right 6).
+        if (p.keys.length === 1 && sideOf(p.keys[0]) !== p.limb[0]) c += W.cross + W.elbowReach;
         if (d > EPS && limb.used > -Infinity) c += W.forearmMove * d + (0.3 / gap) * 2;
         // Look ahead while it holds: notes on this arm's side that its hand could not press from there (a
         // forearm across two keys lifts the hand; on one key the hand reaches only its neighbours) — 6079,
@@ -690,7 +698,7 @@
           // or more, as in 5867 Burn), the body (肚子) only for six (6079).
           H: need > 4,
           K: need > 3 || (g.peak > 2 && keys.some((k) => (k === 3 || k === 6) && g.byKey[k].hold)),
-          B: need > 5 || g.peak > 5,
+          B: g.peak > 5, // (six keys really down — not limbs that are merely still busy: 18727 combo 1710)
         };
         // A key pressed again while its own hold has not ended: the chart asks for the impossible.
         const clash = keys.filter((k) => heldKeys.has(k));
@@ -705,8 +713,10 @@
             R: true,
             LE: true,
             RE: true,
-            B: true,
-            H: true,
+            // (Body and head still only for the keys they are for: 18727 combo 1710, three guard doubles
+            // within 75 ms, is no belly.)
+            B: g.peak > 5,
+            H: g.peak > 4,
             K: true,
           });
           penalty = W.conflict;

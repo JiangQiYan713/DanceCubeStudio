@@ -274,6 +274,23 @@
         e.shift = tr[other].some((o) => Math.abs(o.t - e.t) < 0.5 && o.lanes.some((l) => e.lanes.includes(l)))
           ? sign * YIELD
           : 0;
+    /*
+     * 6.17.10: a hand striking next to its own elbow (right hand 4 with the right elbow on 5): players let the
+     * key "make way" and touch it a little towards the elbow's side, so the forearm meets the elbow's key
+     * nearer the middle, not right at the joint — the strike comes from turning the forearm, which is easier
+     * on the arm than pushing it forward with the upper arm.
+     */
+    const PAIR_SHIFT = 0.03;
+    for (const side of ['L', 'R'])
+      for (const e of tr[side]) {
+        const el = tr[side + 'E'].find(
+          (x) => x.t <= e.t + 0.15 && Math.max(x.end, x.t) >= e.t - 0.15 && x.lanes.length === 1,
+        );
+        if (!el || !ARM_PAIRS[side].some(([h, k]) => e.lanes.includes(h) && k === el.lanes[0])) continue;
+        const dx = dot(sub(LANES[el.lanes[0]], middle(e.lanes)), AXIS_U);
+        if (Math.abs(dx) > 0.01) e.shift = (e.shift || 0) + Math.sign(dx) * PAIR_SHIFT;
+        e.paired = true;
+      }
     const spot = (e) => add(middle(e.lanes), mul(AXIS_U, e.shift || 0));
 
     /* Where a hand is at time t: pressing, or lifted between two presses on a short arc. */
@@ -297,7 +314,10 @@
         free = release,
         span = n ? Math.max(0.01, Math.min(TRAVEL, n.t - free)) : 0,
         k = n && n.t - t < span ? ease(1 - (n.t - t) / span) : 0,
-        lift = 0.06 + 0.1 * Math.sin(Math.PI * k) * Math.min(1, len(sub(to, from)) / 0.4);
+        // (Higher between strikes next to its elbow: the forearm turns up, lifting the elbow's contact too.)
+        lift =
+          (e?.paired || n?.paired ? 0.1 : 0.06) +
+          0.1 * Math.sin(Math.PI * k) * Math.min(1, len(sub(to, from)) / 0.4);
       return {
         pos: add(lerp(from, to, k), mul(NORMAL, k > 0.97 ? 0.015 + (1 - k) * 1.5 : lift)),
         press: null,
@@ -338,7 +358,7 @@
         dir = toward(k, target),
         reach = Math.min(FORE - 0.05, len(sub(target, k)) || 0.3),
         elbow = add(add(k, mul(dir, -(FORE - reach))), mul(NORMAL, 0.03)),
-        lift = hand.press ? 0.015 : 0.04;
+        lift = hand.press ? 0.015 : 0.07; // 6.17.10: the hand lifts higher between strikes (forearm turning)
       return { elbow, hand: add(add(elbow, mul(dir, FORE)), mul(NORMAL, lift)) };
     }
 

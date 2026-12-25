@@ -459,6 +459,36 @@ console.log('hands6170 ok');
       }),
     },
   );
+  // 6.17.11: right hand on 4 with the right elbow striking 5 beside it: the hand touches 4 a little towards
+  // the elbow's side (right), and lifts higher between strikes.
+  const pairReport = H.analyze({
+      bpm: 200,
+      notes: [
+        [4, 5],
+        [1, 4],
+        [4, 5],
+        [1, 4],
+        [4, 5],
+        [1, 4],
+      ].flatMap(([a, b], i) => [tap(a - 1, 10 + i * 0.25), tap(b - 1, 10 + i * 0.25)]),
+    }),
+    pairView = S.create(
+      { getContext: () => ctx2d, clientWidth: 640, clientHeight: 360 },
+      { report: pairReport },
+    ),
+    r4 = pairReport.notes.find((n) => n.limb === 'R' && n.lane === 3);
+  assert.ok(r4, 'right hand on 4');
+  assert.ok(
+    pairReport.notes.some((n) => n.limb === 'RE' && n.lane === 4),
+    'right elbow on 5',
+  );
+  const pressAt = pairView.pose(r4.t + 0.005).limbs.R.hand,
+    lane4 = pairView.pose(r4.t + 0.005).lanes[3];
+  assert.equal(pressAt.press?.[0], 3);
+  assert.ok(pressAt.pos[0] > lane4[0] + 0.02, 'shifted right: ' + (pressAt.pos[0] - lane4[0]).toFixed(3));
+  // An elbow never reaches to the far bottom key while it can be helped (6.17.11: the upper arm is too short).
+  for (const r of [pairReport, inter, shape])
+    assert.ok(!r.notes.some((n) => (n.limb === 'RE' && n.lane === 2) || (n.limb === 'LE' && n.lane === 5)));
   const xs = { L: [], R: [] };
   for (let t = 0; t < 2; t += 1 / 120) {
     const { limbs } = jackView.pose(t);
