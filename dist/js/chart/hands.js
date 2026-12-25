@@ -46,23 +46,32 @@
       [1, 2],
       [2, 3],
       [3, 6],
+      [6, 3],
+      [3, 2],
     ],
     RE: [
       [1, 4],
       [4, 5],
       [5, 6],
       [6, 3],
+      [3, 6],
+      [6, 5],
     ],
   };
-  const pairsOf = (arm) => ARM_PAIRS[arm].map(([h, e]) => [Math.min(h, e), Math.max(h, e)]);
+  // With the elbow still on a key the forearm can turn so the hand presses either neighbour of that key on
+  // the ring 1-4-5-6-3-2 (it cannot reach over one: 2 and 4 have 1 between them): left elbow on 3 → hand on
+  // 2 or 6, on 2 → 1 or 3; right elbow on 5 → 4 or 6, on 6 → 5 or 3 (6079 at 2:10: elbows hold 3 and 5,
+  // the hands play 2 / 6 and 6 / 4; at 1:29: right hand 3, right elbow 6, then the hand turns to 5).
+  const uniq = (sets) => [...new Map(sets.map((x) => [x.join(), x])).values()];
+  const pairsOf = (arm) => uniq(ARM_PAIRS[arm].map(([h, e]) => [Math.min(h, e), Math.max(h, e)]));
   const armChord = (keys, arm) =>
     keys.length === 2 && ARM_PAIRS[arm].some(([h, e]) => keys.includes(h) && keys.includes(e));
   // What each limb may press. Knee: one at a time (a player has to stand), only 3 or 6.
   const REACH = {
     L: [[1], [2], [3], [4], [5], [6]],
     R: [[4], [5], [6], [1], [2], [3]],
-    LE: [...ARM_PAIRS.LE.map(([, e]) => [e]), ...pairsOf('LE')],
-    RE: [...ARM_PAIRS.RE.map(([, e]) => [e]), ...pairsOf('RE')],
+    LE: uniq([...ARM_PAIRS.LE.map(([, e]) => [e]), ...pairsOf('LE')]),
+    RE: uniq([...ARM_PAIRS.RE.map(([, e]) => [e]), ...pairsOf('RE')]),
     B: [[3], [6]],
     H: [[1], [4]],
     K: [[3], [6]],
@@ -78,10 +87,16 @@
     forearm: 3.2, // a forearm on a tap
     forearmHold: 2.2, // a forearm on a hold
     forearmMove: 1.5, // a forearm that moves to another key
-    forearmHigh: 1, // a forearm on an upper key (1 / 4): the arm has to point down
+    forearmHigh: 3, // a forearm on an upper key (1 / 4): the arm has to point down (an elbow tap on 4 is awkward)
     body: 7, // body or head
     knee: 12, // a knee on 3 or 6: the player stands on one leg, dearer than the head
     kneeLight: 4, // … where no more than three keys are down
+    headHold: 3, // per second the head stays on a key
+    kneeHold: 1, // per second a knee stays on a key
+    slowRepeat: 5, // head or knee again within 0.6 s
+    blockAhead: 2,
+    kneeBelly: 8,
+    handBelow: 1.5, // a hand pressing below its resting elbow // belly and knee on the panel at once // per later note (up to 6) the hand of a holding forearm could not press
     jack: 2.5, // same hand, same key, faster than 0.11 s
     conflict: 1000,
   };
@@ -216,8 +231,8 @@
           a = down(arm, picks);
         if (!h || !a) continue;
         if (a.length > 1) return false;
-        const partner = ARM_PAIRS[arm].find(([, e]) => e === a[0])?.[0];
-        if (h.some((k) => k !== partner)) return false;
+        const partners = ARM_PAIRS[arm].filter(([, e]) => e === a[0]).map(([k]) => k);
+        if (h.some((k) => !partners.includes(k))) return false;
       }
       return true;
     };
@@ -288,7 +303,19 @@
           c += W.jack;
           why.push('同手快速连打');
         }
-        if (sideOf(key) !== p.limb) {
+        // With its elbow resting on a key, the hand reaches that key's neighbours by turning the forearm: not
+        // a reach across (6079 at 2:10: left elbow on 3, left hand on 6).
+        const elbowArm = p.limb + 'E',
+          rest = Object.keys(state.limbs[elbowArm]?.ends || {})
+            .map(Number)
+            .filter((y) => state.limbs[elbowArm].ends[y] > t + EPS),
+          turn = rest.length === 1 && ARM_PAIRS[elbowArm].some(([h, e]) => h === key && e === rest[0]);
+        const row = (k) => (k === 1 || k === 4 ? 0 : k === 2 || k === 5 ? 1 : 2);
+        if (turn) {
+          why.push('肘不动，小臂转向');
+          // Pointing the forearm down (hand below the elbow) is the less natural way round.
+          if (row(key) > row(rest[0])) c += W.handBelow;
+        } else if (sideOf(key) !== p.limb) {
           c += key === 2 || key === 5 ? W.cross * 1.6 : W.cross;
           why.push('伸到对侧');
         }
@@ -298,13 +325,38 @@
       } else if (p.limb === 'LE' || p.limb === 'RE') {
         c += hold ? W.forearmHold : W.forearm;
         if (p.keys.some((k) => k === 1 || k === 4)) c += W.forearmHigh;
+        // A forearm on the far bottom key (right elbow on 3, left elbow on 6) reaches over like a hand does.
+        if (p.keys.length === 1 && sideOf(p.keys[0]) !== p.limb[0]) c += W.cross;
         if (d > EPS && limb.used > -Infinity) c += W.forearmMove * d + (0.3 / gap) * 2;
+        // Look ahead while it holds: notes on this arm's side that its hand could not press from there (a
+        // forearm across two keys lifts the hand; on one key the hand reaches only its neighbours) — 6079,
+        // beat 274: a right forearm on 3 would leave the right hand unable to play 4 and 5.
+        const te = Math.max(...p.keys.map((k) => group.byKey[k].te)),
+          side = p.limb[0],
+          reach =
+            p.keys.length === 1 ? ARM_PAIRS[p.limb].filter(([, e]) => e === p.keys[0]).map(([h]) => h) : [];
+        let blocked = 0;
+        for (let i = (group.index ?? Infinity) + 1; group.list && i < group.list.length; i++) {
+          const later = group.list[i];
+          if (later.t >= te - EPS || blocked >= 6) break;
+          for (const n of later.notes) if (sideOf(n.key) === side && !reach.includes(n.key)) blocked++;
+        }
+        c += W.blockAhead * Math.min(6, blocked);
         why.push(p.keys.length === 2 ? '肘压两键' : '肘部按键');
       } else {
         // Head (5 keys and more), knee (one, on 3 or 6) and body (6 keys): only where arms are not enough.
         // A knee holding 3 / 6 while the hands roam (5867 Burn): with only three keys down at the most, a hand
         // reaching over usually does it (14384, beat 393), so the knee costs more there.
         c += p.limb === 'K' ? W.knee + (group.peak <= 3 ? W.kneeLight : 0) : W.body;
+        // Neck and knee are far less nimble than an elbow: long holds and quick repeats cost more, the head
+        // most (a good chart does not ask for long, fast or precise head work).
+        const long = Math.max(...p.keys.map((k) => group.byKey[k].te - t));
+        if (p.limb === 'H') c += W.headHold * long;
+        if (p.limb === 'K') c += W.kneeHold * long;
+        if ((p.limb === 'H' || p.limb === 'K') && t - limb.used < 0.6) c += W.slowRepeat;
+        // Belly and knee together: the hips go forward for the belly while one leg is lifted — awkward.
+        const other = p.limb === 'K' ? 'B' : p.limb === 'B' ? 'K' : null;
+        if (other && (at[other] || state.limbs[other].busy > t + EPS)) c += W.kneeBelly;
         why.push(p.limb === 'B' ? '身体按键' : p.limb === 'H' ? '头部按键' : '膝盖按键');
       }
       cost += c;
@@ -369,6 +421,7 @@
     const beam = Math.max(4, Math.min(256, options.beam || 24));
     let states = [startState()];
     const problems = [];
+    groups.forEach((g, i) => ((g.list = groups), (g.index = i)));
     for (const g of groups) {
       g.byKey = {};
       for (const n of g.notes) {

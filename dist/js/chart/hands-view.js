@@ -10,7 +10,7 @@
     asked = 0;
   function run(chart) {
     if (typeof Worker === 'undefined') return Promise.reject(Error('当前浏览器不支持后台计算'));
-    worker ||= new Worker('js/chart/hands-worker.js?v=6.17.3');
+    worker ||= new Worker('js/chart/hands-worker.js?v=6.17.4');
     const id = ++asked,
       { bpm, timings, audioBeat, offset, mode } = chart,
       notes = chart.notes.map(({ id, lane, beat, end }) => ({ id, lane, beat, end: end ?? null }));
@@ -60,8 +60,9 @@
         ['最多同时按下', s.maxTogether + ' 键'],
         ['难点组', `${s.hardGroups}（每百音符 ${s.hardPer100.toFixed(1)} 个难点）`],
         ['无法按到', s.conflictGroups + ' 组'],
+        ['模拟体力', '计算中…', 'handsEffort'],
       ]
-        .map(([a, b]) => `<div><small>${a}</small><b>${e(b)}</b></div>`)
+        .map(([a, b, id]) => `<div${id ? ` id="${id}"` : ''}><small>${a}</small><b>${e(b)}</b></div>`)
         .join(''),
       compare = v26?.error
         ? `<p class="field-hint">枫律 V26 单独分析未能运行：${e(v26.error)}</p>`
@@ -127,6 +128,16 @@
     root.__handsDuration = view.duration; // for checks
     root.__handsSeek = (t) => view.seek(t);
     root.__handsPose = (t) => view.pose(t);
+    // Simulated effort, worked out from the 3D poses in the background (see DCHandsStage `effort`).
+    view.effort?.().then((x) => {
+      const cell = document.getElementById('handsEffort');
+      if (!x || !cell) return;
+      const part = (k) => Math.round((100 * x.by[k]) / (x.total || 1)) + '%';
+      cell.title = `模型按人体比例分配模拟质量（共 60 mokg），按演出动作逐帧计算动能与势能的增加量，即肌肉要做的功（moJ，模拟焦耳）。站着不动、弯腰保持不计。最累的 5 秒从 ${clock(x.peakAt)} 开始。`;
+      cell.querySelector('b').textContent =
+        `平均 ${Math.round(x.power)} moW · 最累 5 秒 ${Math.round(x.peak5)} moW（${clock(x.peakAt)}）· 手臂 ${part('arms')} / 躯干 ${part('torso')} / 腿 ${part('legs')}`;
+      root.__handsEffort = x;
+    });
     playBtn.onclick = () => (view.playing ? view.pause() : view.play());
     seekBar.oninput = () => view.seek((+seekBar.value / 1000) * view.duration);
     seekBar.onpointerdown = () => (dragging = true);

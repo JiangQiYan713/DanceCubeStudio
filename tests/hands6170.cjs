@@ -41,8 +41,8 @@ for (const engine of ['v26', 'own']) {
   ];
   let r = run(notes, o);
   assert.equal(r.stats.conflictGroups, 0, engine);
-  // 6.17.3 arm pairs: with the left elbow on 2 the left hand may only press 1, so the forearm rolls onto 3.
-  assert.match(limbs(r), /^0:2LE 0:5RE 1:1L 1\.5:4R 2:3LE 2\.5:6RE/);
+  // 6.17.4: the elbows stay on 2 and 5, the forearms turn so the hands reach both neighbours (1 / 3, 4 / 6).
+  assert.equal(limbs(r), '0:2LE 0:5RE 1:1L 1.5:4R 2:3L 2.5:6R 3:1L 3.5:4R 4:3L 4.5:6R');
   assert.ok(F.analyzeStudio({ bpm: 150, notes }).stats.conflictGroups > 0);
   // Six keys at once, held: elbows, hands beside them, body on 3 or 6 and head on 1 or 4.
   r = run(
@@ -174,7 +174,7 @@ assert.deepEqual(
 console.log('hands6170 ok');
 // 6.17.0 3D 演出: the limbs' events, one per limb and moment; the editor's BPMList and 变速 are two buttons.
 {
-  const sctx = { console, Math, Map, Set, Object, Array, Number, String, JSON };
+  const sctx = { console, Math, Map, Set, Object, Array, Number, String, JSON, Date, Promise, setTimeout };
   vm.createContext(sctx);
   sctx.globalThis = sctx;
   vm.runInContext(fs.readFileSync(distFile('hands-stage'), 'utf8'), sctx);
@@ -203,11 +203,27 @@ console.log('hands6170 ok');
     assert.ok(Math.abs(L(body.head, body.neck) - S.NECK - S.HEAD_R) < 1e-9);
     for (const side of ['L', 'R'])
       if (limbs[side].arm.on === 1)
-        assert.ok(Math.abs(L(body.S[side], limbs[side].down.elbow) - S.UPPER) < 0.02, t + ' ' + side); // the body is smoothed over ±60 ms
+        assert.ok(Math.abs(L(body.S[side], limbs[side].down.elbow) - S.UPPER) < 0.06, t + ' ' + side); // smoothed body, head lean: the drawn elbow lifts a little
     if (limbs.head.pressing)
       assert.ok(Math.abs(L(body.head, lanes[0]) - S.HEAD_R) < 0.01, 'head on lane 0 at ' + t);
   }
   assert.ok(view.pose(3.9).limbs.head.pressing);
+  // 6.17.4: 6079 beats 208–221 — right hand 3, right elbow 6, then the forearm turns so the hand plays 5;
+  // the belly takes 3 again, the head 4 last (3–6 is a hand–elbow pair both ways).
+  const apple = H.analyze({
+    bpm: 140,
+    notes: [
+      hold(0, 208, 223),
+      hold(2, 210, 215),
+      hold(1, 211, 223),
+      hold(5, 212, 223),
+      hold(4, 216, 223),
+      hold(2, 218, 223),
+      hold(3, 220, 223),
+    ],
+  });
+  assert.equal(apple.notes.map((n) => n.lane + 1 + n.limb).join(' '), '1L 3R 2LE 6RE 5R 3B 4H');
+  assert.equal(apple.stats.conflictGroups, 0);
   // 6.17.3: a knee on 3 keeps thigh and shin at their length, and the knee on its lane.
   const kneeReport = H.analyze({
       bpm: 150,
@@ -237,6 +253,34 @@ console.log('hands6170 ok');
     }
   }
   assert.ok(kneeSeen);
+  // 6.17.4: minimum-jerk easing (no speed or acceleration at either end); the forearm keeps its length and
+  // turns smoothly with the hand while the elbow stays down.
+  const E = S.ease,
+    dE = (k) => (E(k + 1e-4) - E(k - 1e-4)) / 2e-4;
+  assert.ok(Math.abs(E(0.5) - 0.5) < 1e-12 && Math.abs(dE(1e-4)) < 1e-6 && Math.abs(dE(1 - 1e-4)) < 1e-6);
+  assert.ok(Math.abs((dE(2e-4) - dE(1e-4)) / 1e-4) < 0.01);
+  for (const v of [view, kneeView]) {
+    let before = null;
+    for (let t = 0; t < 4.2; t += 1 / 60) {
+      const { arms, limbs } = v.pose(t);
+      for (const side of ['L', 'R']) {
+        const { elbow, wrist } = arms[side];
+        assert.ok(Math.abs(L(elbow, wrist) - S.FORE) < 1e-9);
+        if (before && limbs[side].arm.on === 1 && before.limbs[side].arm.on === 1)
+          assert.ok(L(before.arms[side].wrist, wrist) < 0.12, 'forearm jump at ' + t + ' ' + side);
+      }
+      before = { arms, limbs };
+    }
+  }
+  // Simulated effort: legs count when a knee goes up, and the busier chart costs more.
+  const calm = S.create(
+    { getContext: () => ctx2d, clientWidth: 640, clientHeight: 360 },
+    { report: H.analyze({ bpm: 120, notes: [tap(0, 0), tap(3, 2)] }) },
+  );
+  Promise.all([kneeView.effort(), calm.effort()]).then(([busy, quiet]) => {
+    assert.ok(busy.total > 0 && busy.by.legs > 0 && busy.by.arms > 0);
+    assert.ok(busy.power > quiet.power * 2, busy.power + ' ' + quiet.power);
+  });
   // Phone dialogs are pop-ups (a margin all round); only the key test keeps the whole screen.
   const phone = fs.readFileSync(path.join(dist, 'css/phone.css'), 'utf8'),
     rule = phone.slice(phone.indexOf("html[data-device='phone'] dialog:not(.key-test) {")).split('}')[0];

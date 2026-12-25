@@ -55,12 +55,16 @@
       [0, 1],
       [1, 2],
       [2, 5],
+      [5, 2],
+      [2, 1],
     ],
     R: [
       [0, 3],
       [3, 4],
       [4, 5],
       [5, 2],
+      [2, 5],
+      [5, 4],
     ],
   };
   const HIP = [0, 0.6, -0.5],
@@ -104,7 +108,9 @@
   function lerp(a, b, k) {
     return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
   }
-  const ease = (k) => k * k * (3 - 2 * k),
+  // Minimum jerk (Flash & Hogan): the path a human hand takes between two points; speed and acceleration
+  // are both zero at the ends, so a limb starts and stops without a kick.
+  const ease = (k) => k * k * k * (10 - k * (15 - 6 * k)),
     clampLen = (v, max) => (len(v) > max ? mul(norm(v), max) : v);
   /* A point of the panel plane: (u, v) metres from its centre, lifted towards the player. */
   function plane(u, v, lift = 0) {
@@ -119,19 +125,27 @@
       if (!list) continue;
       const lane = n.lane ?? n.key - 1,
         last = list.at(-1);
+      // Each lane keeps its own end (`ends`): a forearm on a tap and a hold lies over both only until the
+      // tap is done, then on the hold alone (6079, beat 96: elbow on 2 + 3, then the hand plays 2).
+      const until = Math.max(n.end ?? n.t, n.t + HOLD_MIN);
       if (last && Math.abs(last.t - n.t) < 1e-6) {
         if (!last.lanes.includes(lane)) last.lanes.push(lane);
-        last.end = Math.max(last.end, n.end ?? n.t, n.t + HOLD_MIN);
+        last.ends[lane] = Math.max(last.ends[lane] ?? 0, until);
+        last.end = Math.max(last.end, until);
       } else if (last && n.limb.length > 1 && last.end > n.t + 1e-6) {
         // A forearm (or head, body, knee) still down presses one more lane (肘部加压相邻键): from now on it
-        // covers both, as long as either is held.
+        // covers both, as long as each is held.
+        const ends = {};
+        for (const l of last.lanes) if (last.ends[l] > n.t + 1e-6) ends[l] = last.ends[l];
+        ends[lane] = Math.max(ends[lane] ?? 0, until);
         list.push({
           t: n.t,
-          end: Math.max(last.end, n.end ?? n.t, n.t + HOLD_MIN),
-          lanes: [...new Set([...last.lanes, lane])],
+          end: Math.max(...Object.values(ends)),
+          lanes: Object.keys(ends).map(Number),
+          ends,
         });
         last.end = n.t;
-      } else list.push({ t: n.t, end: Math.max(n.end ?? n.t, n.t + HOLD_MIN), lanes: [lane] });
+      } else list.push({ t: n.t, end: until, lanes: [lane], ends: { [lane]: until } });
     }
     for (const l of Object.values(out)) l.sort((a, b) => a.t - b.t);
     return out;
@@ -158,10 +172,19 @@
     const same = (a, b) =>
       a && b && a.lanes.length === b.lanes.length && a.lanes.every((l) => b.lanes.includes(l));
     if (e && t <= e.end) {
-      const out = { on: 1, lanes: e.lanes, pressing: true };
+      // A lane let go while the others stay down: the forearm comes off it over SLIDE (mix), and not at all if
+      // the same lane is pressed again right away.
+      const keep = (l) =>
+          !e.ends || e.ends[l] >= t - 1e-9 || (n && n.lanes.includes(l) && n.t - e.ends[l] < SLIDE),
+        held = e.lanes.filter(keep),
+        out = { on: 1, lanes: held.length ? held : e.lanes, pressing: true };
+      if (held.length && held.length < e.lanes.length) {
+        const off = Math.max(...e.lanes.filter((l) => !keep(l)).map((l) => e.ends[l]));
+        if (t - off < SLIDE) out.mix = { from: e.lanes, to: held, w: ease((t - off) / SLIDE) };
+      }
       // Still down when the next press is on other lanes right away: slide over in the last 80 ms.
       if (n && !same(e, n) && n.t - t < SLIDE && n.t - e.end < SLIDE)
-        out.mix = { from: e.lanes, to: n.lanes, w: ease(1 - (n.t - t) / SLIDE) };
+        out.mix = { from: out.lanes, to: n.lanes, w: ease(1 - (n.t - t) / SLIDE) };
       return out;
     }
     // A quick repeat on the same lanes: it stays down in between (no lifting for a few hundredths).
@@ -245,7 +268,14 @@
         n = list[i + 1];
       // The hand leaves at least 30 ms before its next press (a short note may "end" after the next one is
       // due), so it always travels there instead of jumping.
-      const release = e ? (n ? Math.min(e.end, Math.max(e.t, n.t - 0.03)) : e.end) : -Infinity;
+      // A tap only touches the panel briefly: it lets go after a third of the gap, so a quick jump (67 ms in
+      // 6079 at 0:35) gets most of the time to travel.
+      const tap = e && e.end - e.t <= HOLD_MIN + 1e-6,
+        release = e
+          ? n
+            ? Math.min(e.end, tap ? e.t + Math.max(0.02, 0.35 * (n.t - e.t)) : Math.max(e.t, n.t - 0.03))
+            : e.end
+          : -Infinity;
       if (e && t <= release) return { pos: add(middle(e.lanes), mul(NORMAL, 0.015)), press: e.lanes };
       const from = e ? middle(e.lanes) : LANES[home],
         to = n ? middle(n.lanes) : from,
@@ -279,22 +309,34 @@
           hand: add(end, mul(NORMAL, 0.05)),
         };
       }
-      // One lane: the forearm points at the partner lane (the only one its hand may press), whether the hand
-      // is pressing or not, so the elbow does not jump when the hand lifts.
+      // One lane: the forearm points where the hand is going, so it turns about the pad with the hand instead
+      // of snapping from one lane to the other (elbow on 3: hand 2, then hand 6); it never jumps, since the
+      // hand does not.
       const k = LANES[lanes[0]],
-        partner = pairs.find(([, e]) => e === lanes[0])?.[0],
-        target = partner != null ? LANES[partner] : CENTER,
+        partners = pairs.filter(([, e]) => e === lanes[0]).map(([h]) => LANES[h]),
+        rest = partners.length ? partners[0] : CENTER,
+        flat = sub(hand.pos, mul(NORMAL, dot(sub(hand.pos, k), NORMAL))),
+        d = len(sub(flat, k)),
+        // (Only right over the elbow's own lane is the hand's direction undefined: there, the partner lane.)
+        w = ease(Math.max(0, Math.min(1, (d - 0.04) / 0.08))),
+        target = lerp(rest, flat, w),
         dir = toward(k, target),
-        reach = partner != null ? len(sub(target, k)) : 0.3,
-        elbow = add(add(k, mul(dir, -Math.max(0.05, FORE - reach))), mul(NORMAL, 0.03));
-      return { elbow, hand: hand.press ? hand.pos : add(add(elbow, mul(dir, FORE)), mul(NORMAL, 0.04)) };
+        reach = Math.min(FORE - 0.05, len(sub(target, k)) || 0.3),
+        elbow = add(add(k, mul(dir, -(FORE - reach))), mul(NORMAL, 0.03)),
+        lift = hand.press ? 0.015 : 0.04;
+      return { elbow, hand: add(add(elbow, mul(dir, FORE)), mul(NORMAL, lift)) };
     }
 
+    /* Moving the forearm to other lanes: the elbow slides, the forearm turns (its direction is blended, not
+     * its two ends, so it never gets shorter on the way). */
     function forearmAt(side, arm, hand) {
       if (!arm.mix) return forearmDown(side, arm.lanes, hand);
       const a = forearmDown(side, arm.mix.from, hand),
-        b = forearmDown(side, arm.mix.to, hand);
-      return { elbow: lerp(a.elbow, b.elbow, arm.mix.w), hand: lerp(a.hand, b.hand, arm.mix.w) };
+        b = forearmDown(side, arm.mix.to, hand),
+        w = arm.mix.w,
+        elbow = lerp(a.elbow, b.elbow, w),
+        dir = norm(lerp(norm(sub(a.hand, a.elbow)), norm(sub(b.hand, b.elbow)), w));
+      return { elbow, hand: add(elbow, mul(dir, FORE)) };
     }
     /* Where a head, belly or knee goes: its lanes, or between two sets while it moves over. */
     const placeOf = (x) => (x.mix ? lerp(middle(x.mix.from), middle(x.mix.to), x.mix.w) : middle(x.lanes));
@@ -478,7 +520,7 @@
     }
 
     /* Two-bone IK: the elbow for a hand at `target`, bending down and outwards. Bones keep their length. */
-    function armIK(side, s, target) {
+    function armIK(side, s, target, prefer = null) {
       let d = sub(target, s),
         dist = len(d);
       if (dist > REACH) {
@@ -487,11 +529,114 @@
         dist = REACH;
       }
       const u = norm(d),
-        pole = [side === 'L' ? -0.5 : 0.5, -0.7, -0.2],
+        pole = prefer || [side === 'L' ? -0.5 : 0.5, -0.7, -0.2],
         v = norm(sub(pole, mul(u, dot(pole, u)))),
         cos = Math.max(-1, Math.min(1, (UPPER * UPPER + dist * dist - FORE * FORE) / (2 * UPPER * dist))),
         sin = Math.sqrt(1 - cos * cos);
       return { elbow: add(s, add(mul(u, UPPER * cos), mul(v, UPPER * sin))), hand: target };
+    }
+
+    /* Elbow and wrist of one arm: IK to the hand, blended with the forearm lying down; bones keep length. */
+    /*
+     * With shoulder and hand fixed, the elbow can still turn around the line between them. It turns as
+     * little as it can: toward where it was on average over ±60 ms (the least kinetic energy for the arm),
+     * so a quick jump of a folded arm does not swing the elbow 30 cm in one frame (6079, 0:35).
+     */
+    function swivel(side, s, t) {
+      let sum = [0, 0, 0];
+      for (const [dt, w] of SMOOTH) {
+        const h = handAt(tr[side], t + dt, homeOf[side]).pos;
+        sum = add(sum, mul(sub(armIK(side, s, h).elbow, s), w));
+      }
+      return sum;
+    }
+    function armPose(side, limbs, body, t) {
+      const { hand, arm, down } = limbs[side],
+        s = body.S[side],
+        ik = armIK(side, s, hand.pos, t == null ? null : swivel(side, s, t));
+      if (!down) return { elbow: ik.elbow, wrist: ik.hand };
+      // Where the body could not bring the shoulder close enough, the elbow lifts a little off the panel
+      // instead (and on the way down the arm keeps its length too).
+      // Directions are blended, not points (a point halfway can pass close to the shoulder and swing the bone).
+      const upper = norm(lerp(norm(sub(ik.elbow, s)), norm(sub(down.elbow, s)), arm.on)),
+        elbow = add(s, mul(upper, UPPER)),
+        fore = norm(lerp(norm(sub(ik.hand, ik.elbow)), norm(sub(down.hand, elbow)), arm.on));
+      return { elbow, wrist: add(elbow, mul(fore, FORE)) };
+    }
+
+    /*
+     * Simulated effort (模拟体力). Every part of the model has a simulated mass in mokg (模拟千克; shares of a
+     * 60 mokg body after the usual anthropometric tables: trunk ~50 %, head 8 %, thigh 10 %, shank and foot
+     * 6 %, upper arm 3 %, forearm and hand 2 %), distances are the stage's metres (the panel is machine
+     * sized). The pose is sampled at 60 per second; for each part its kinetic energy (moving its centre plus
+     * turning it: ½·m·v² + ½·(m/12)·|vA − vB|² for a rod A–B) and potential energy (m·g·height, so bending
+     * down and straightening up count, thighs included) are followed, and every rise is work the muscles
+     * had to do (moJ, 模拟焦耳). Holding still in a bent pose is not counted.
+     */
+    const MASS = { head: 4.9, trunk: 29.8, upper: 1.7, fore: 1.3, thigh: 6, shin: 3.7 },
+      G = 9.8;
+    function partsOf(t) {
+      const limbs = limbsAt(t),
+        body = bodyAt(t, limbs),
+        out = [
+          ['head', body.head, body.head, 'torso'],
+          ['trunk', body.hip, body.neck, 'torso'],
+        ];
+      for (const side of ['L', 'R']) {
+        const { elbow, wrist } = armPose(side, limbs, body, t);
+        out.push(['upper', body.S[side], elbow, 'arms'], ['fore', elbow, wrist, 'arms']);
+      }
+      for (const side of [-1, 1]) {
+        const leg = body.legs[side];
+        out.push(['thigh', leg.top, leg.knee, 'legs'], ['shin', leg.knee, leg.foot, 'legs']);
+      }
+      return out;
+    }
+    /* Runs in slices of ~30 ms so the page stays responsive; resolves with the totals (null if closed). */
+    async function effort(step = 1 / 60) {
+      const from = Math.max(0, first - 0.5),
+        to = last + 0.5,
+        by = { arms: 0, torso: 0, legs: 0 },
+        perSecond = [];
+      let prev = partsOf(from),
+        prevE = null,
+        slice = Date.now();
+      for (let t = from + step; t <= to; t += step) {
+        if (Date.now() - slice > 30) {
+          await new Promise((done) => setTimeout(done, 0));
+          if (dead) return null;
+          slice = Date.now();
+        }
+        const cur = partsOf(t),
+          energy = cur.map(([kind, a, b], i) => {
+            const m = MASS[kind],
+              [, pa, pb] = prev[i],
+              va = mul(sub(a, pa), 1 / step),
+              vb = mul(sub(b, pb), 1 / step),
+              v = lerp(va, vb, 0.5),
+              mid = lerp(a, b, 0.5),
+              rel = sub(va, vb);
+            return 0.5 * m * dot(v, v) + 0.5 * (m / 12) * dot(rel, rel) + m * G * mid[1];
+          });
+        if (prevE)
+          cur.forEach(([, , , group], i) => {
+            const work = Math.max(0, energy[i] - prevE[i]);
+            by[group] += work;
+            const sec = Math.floor(t - from);
+            perSecond[sec] = (perSecond[sec] || 0) + work;
+          });
+        prev = cur;
+        prevE = energy;
+      }
+      const total = by.arms + by.torso + by.legs,
+        seconds = Math.max(1, to - from);
+      let peak = 0,
+        peakAt = from;
+      for (let i = 0; i + 5 <= perSecond.length; i++) {
+        const sum = perSecond.slice(i, i + 5).reduce((a, b) => a + (b || 0), 0);
+        if (sum > peak) ((peak = sum), (peakAt = from + i));
+      }
+      return { total, by, power: total / seconds, peak5: peak / 5, peakAt, seconds };
     }
 
     let yaw = 0,
@@ -592,6 +737,20 @@
       for (const part of [limbs.head, limbs.body, limbs.knee])
         if (part.pressing) for (const l of part.lanes) ((held[l] = true), contacts.push([l, COLORS.body[0]]));
 
+      // The floor (y = 0) the player stands on: a faint grid and the two foot prints.
+      g.lineWidth = 1;
+      g.strokeStyle = 'rgba(120,140,200,.10)';
+      const floorLine = (a, b) => {
+        const pa = P(a),
+          pb = P(b);
+        if (pa[2] < 0.1 || pb[2] < 0.1) return;
+        g.beginPath();
+        g.moveTo(pa[0], pa[1]);
+        g.lineTo(pb[0], pb[1]);
+        g.stroke();
+      };
+      for (let x = -1.2; x <= 1.21; x += 0.3) floorLine([x, 0, -1.2], [x, 0, 0.9]);
+      for (let z = -1.2; z <= 0.91; z += 0.3) floorLine([-1.2, 0, z], [1.2, 0, z]);
       // The floating panel: a faint plate, the light from its stand, then the preview texture.
       let corners;
       if (map) {
@@ -747,8 +906,8 @@
           },
         ]);
       };
-      // Legs, only in charts that use a knee (a standing player needs no legs to read the hands).
-      if (usesKnee)
+      // Legs: feet on the floor; the thighs follow the hips when the player leans or bends.
+      {
         for (const side of [-1, 1]) {
           const leg = body.legs[side],
             raised = side === (limbs.knee.on > 0 ? (limbs.knee.lanes[0] === 2 ? -1 : 1) : 0);
@@ -761,6 +920,7 @@
             raised ? COLORS.body[0] : null,
           );
         }
+      }
       // Torso, shoulders, neck and head (all bones keep their length).
       // Half transparent, so the notes behind stay readable.
       segment(body.hip, body.neck, 0.15, 'rgba(46,51,70,.5)', 'rgba(22,25,36,.5)');
@@ -798,17 +958,7 @@
         const [bright, mid, dark] = COLORS[side],
           { hand, arm, down } = limbs[side],
           s = body.S[side],
-          ik = armIK(side, s, hand.pos);
-        let elbow = ik.elbow,
-          wrist = ik.hand;
-        if (down) {
-          elbow = lerp(ik.elbow, down.elbow, arm.on);
-          wrist = lerp(ik.hand, down.hand, arm.on);
-          // Bones never stretch: where the body could not bring the shoulder close enough, the elbow lifts
-          // a little off the panel instead (and on the way down the arm keeps its length too).
-          elbow = add(s, mul(norm(sub(elbow, s)), UPPER));
-          wrist = add(elbow, mul(norm(sub(wrist, elbow)), FORE));
-        }
+          { elbow, wrist } = armPose(side, limbs, body, t);
         joint(s, 0.045, dark, mid);
         segment(s, elbow, 0.06, mid, dark);
         segment(elbow, wrist, 0.05, bright, mid);
@@ -936,8 +1086,17 @@
       /** The pose at time t, for checks: bone lengths, head and lanes. */
       pose(t) {
         const limbs = limbsAt(t);
-        return { limbs, body: bodyAt(t, limbs), lanes: LANES, textured: !!map };
+        const body = bodyAt(t, limbs);
+        return {
+          limbs,
+          body,
+          arms: { L: armPose('L', limbs, body, t), R: armPose('R', limbs, body, t) },
+          lanes: LANES,
+          textured: !!map,
+        };
       },
+      /** Simulated effort over the chart (moJ, moW); see `effort`. */
+      effort,
       get playing() {
         return playing;
       },
@@ -965,5 +1124,5 @@
       },
     };
   }
-  root.DCHandsStage = { create, tracks, SCHEMES, UPPER, FORE, SPINE, NECK, HEAD_R, THIGH, SHIN };
+  root.DCHandsStage = { create, tracks, SCHEMES, UPPER, FORE, SPINE, NECK, HEAD_R, THIGH, SHIN, ease };
 })(typeof window === 'undefined' ? globalThis : window);

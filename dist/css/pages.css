@@ -2008,3 +2008,6 @@ html[data-device='phone'] .lib-sheet-actions button {
     max-height: 56vh;
   }
 }
+.hands-stats > #handsEffort {
+  grid-column: 1 / -1;
+}

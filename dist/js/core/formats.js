@@ -55,10 +55,13 @@
       if (!row || row.startsWith('#')) continue;
       const m = row.match(re);
       if (!m) throw Error('TXT 第 ' + (i + 1) + ' 行格式无效');
-      const lanes = [...m[1]].map(Number);
-      if (new Set(lanes).size !== lanes.length) throw Error('TXT 第 ' + (i + 1) + ' 行轨道重复');
-      const beat = +m[2],
+      const lanes = [...m[1]].map(Number),
+        beat = +m[2],
         end = m[3] === undefined ? null : +m[3];
+      // Official files stack fake notes (end = start) on one lane, e.g. "44-203-203" in 5867's easiest
+      // chart: the game takes them, so do we (both are kept). Real notes twice on one lane stay an error.
+      if (new Set(lanes).size !== lanes.length && end !== beat)
+        throw Error('TXT 第 ' + (i + 1) + ' 行轨道重复');
       if (!Number.isFinite(beat) || (end !== null && (!Number.isFinite(end) || end < beat)))
         throw Error('TXT 拍数或长条区间无效');
       for (const lane of lanes)
