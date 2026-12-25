@@ -41,7 +41,8 @@ for (const engine of ['v26', 'own']) {
   ];
   let r = run(notes, o);
   assert.equal(r.stats.conflictGroups, 0, engine);
-  assert.match(limbs(r), /^0:2LE 0:5RE 1:1L 1\.5:4R 2:3L 2\.5:6R/);
+  // 6.17.3 arm pairs: with the left elbow on 2 the left hand may only press 1, so the forearm rolls onto 3.
+  assert.match(limbs(r), /^0:2LE 0:5RE 1:1L 1\.5:4R 2:3LE 2\.5:6RE/);
   assert.ok(F.analyzeStudio({ bpm: 150, notes }).stats.conflictGroups > 0);
   // Six keys at once, held: elbows, hands beside them, body on 3 or 6 and head on 1 or 4.
   r = run(
@@ -79,6 +80,32 @@ for (const engine of ['v26', 'own']) {
   );
   assert.match(r.notes.find((n) => n.guard).reason, /保护套/);
   assert.equal(run([hold(1, 0, 0.5)], o).notes[0].guard, false, 'a 0.2 s hold counts 2: not a 保护套');
+  assert.equal(r.stats.K, 0, 'no knee where a hand reaching over does it (14384, beat 393)');
+  // 6.17.3 arm pairs (hand → elbow: left 4-1 1-2 2-3 3-6, right 1-4 4-5 5-6 6-3). 14384 combo 61: left hand
+  // holds 2, right hand holds 4, the right elbow takes the 保护套 on 5 (never right elbow 4 + right hand 5).
+  r = run([hold(1, 0, 10), hold(3, 1, 10), hold(4, 2, 2.25)], o);
+  assert.equal(limbs(r), '0:2L 1:4R 2:5RE', engine);
+  // A 保护套 right after a note on its own key: the same hand touches again (TAPE ERROR - 41, beat 16.75 / 17).
+  r = run([tap(3, 0), tap(0, 1), hold(0, 1.25, 1.4), tap(3, 2)], o);
+  assert.equal(r.notes[1].limb, r.notes[2].limb, limbs(r));
+  assert.match(r.notes[2].reason, /同一只手再点一下/);
+  // Knee: 3 held long while both hands roam over 1 / 6 / 5 / 2 (5867 Burn, beats 64–72).
+  r = run(
+    [
+      hold(0, 0, 3),
+      hold(4, 1, 3),
+      hold(2, 2, 8),
+      ...[5, 0, 4, 1, 5, 0, 4, 1, 5, 0].map((l, i) => tap(l, 4 + i * 0.25)),
+    ],
+    o,
+  );
+  assert.equal(r.stats.conflictGroups, 0, limbs(r));
+  assert.match(limbs(r), /2:3K/);
+  // Six keys held one after another (6079): hands 1 / 4, elbows 2 / 5, the belly and one knee on 3 / 6.
+  r = run([hold(0, 0, 9), hold(1, 1, 9), hold(4, 2, 9), hold(3, 3, 9), hold(5, 4, 9), hold(2, 5, 9)], o);
+  assert.equal(r.stats.conflictGroups, 0, limbs(r));
+  assert.equal(r.stats.B + r.stats.K, 2, limbs(r));
+  assert.equal(r.stats.H, 0, limbs(r));
   // Hand and forearm are one arm: with the right elbow down, the right hand stays right.
   r = run([tap(0, 0), tap(1, 0), tap(3, 0), tap(4, 0)], o);
   for (const n of r.notes)
@@ -176,11 +203,40 @@ console.log('hands6170 ok');
     assert.ok(Math.abs(L(body.head, body.neck) - S.NECK - S.HEAD_R) < 1e-9);
     for (const side of ['L', 'R'])
       if (limbs[side].arm.on === 1)
-        assert.ok(Math.abs(L(body.S[side], limbs[side].down.elbow) - S.UPPER) < 0.005, t);
+        assert.ok(Math.abs(L(body.S[side], limbs[side].down.elbow) - S.UPPER) < 0.02, t + ' ' + side); // the body is smoothed over ±60 ms
     if (limbs.head.pressing)
       assert.ok(Math.abs(L(body.head, lanes[0]) - S.HEAD_R) < 0.01, 'head on lane 0 at ' + t);
   }
   assert.ok(view.pose(3.9).limbs.head.pressing);
+  // 6.17.3: a knee on 3 keeps thigh and shin at their length, and the knee on its lane.
+  const kneeReport = H.analyze({
+      bpm: 150,
+      notes: [
+        hold(0, 0, 3),
+        hold(4, 1, 3),
+        hold(2, 2, 8),
+        ...[5, 0, 4, 1, 5, 0, 4, 1, 5, 0].map((l, i) => tap(l, 4 + i * 0.25)),
+      ],
+    }),
+    kneeView = S.create(
+      { getContext: () => ctx2d, clientWidth: 640, clientHeight: 360 },
+      { report: kneeReport },
+    );
+  let kneeSeen = false;
+  for (let t = 0; t < 3.4; t += 0.05) {
+    const { limbs, body, lanes } = kneeView.pose(t);
+    for (const side of [-1, 1]) {
+      const leg = body.legs[side];
+      assert.ok(
+        Math.abs(L(leg.top, leg.knee) - S.THIGH) < 1e-9 && Math.abs(L(leg.knee, leg.foot) - S.SHIN) < 1e-9,
+      );
+    }
+    if (limbs.knee.pressing) {
+      kneeSeen = true;
+      assert.ok(L(body.legs[-1].knee, lanes[2]) < 0.09, 'left knee on lane 2 at ' + t);
+    }
+  }
+  assert.ok(kneeSeen);
   // Phone dialogs are pop-ups (a margin all round); only the key test keeps the whole screen.
   const phone = fs.readFileSync(path.join(dist, 'css/phone.css'), 'utf8'),
     rule = phone.slice(phone.indexOf("html[data-device='phone'] dialog:not(.key-test) {")).split('}')[0];

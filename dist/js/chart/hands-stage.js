@@ -13,7 +13,8 @@
  *     The head never stretches out: to reach lane 0 or 3 the whole body bends forward from the hips. The
  *     body (肚子) has no clear contact surface on a real machine, so a glow shows it.
  *   - Elbow pads, head and body are drawn only when the chart uses them.
- * Time is chart time in seconds (DCCore.beatToTime), so an <audio> element of the song can drive it.
+ * Time is chart time in seconds (DCCore.beatToTime), which is the song's own time: the decoded song is
+ * started at that point, as in the editor.
  */
 (function (root) {
   'use strict';
@@ -47,7 +48,25 @@
   };
   const BODY = ['#c9a2ff', '#7d55c7'];
   /* The player, in metres: x right, y up, z into the machine. */
+  /* Hand and elbow lanes of one arm (hands.js ARM_PAIRS, as lanes): hand → elbow. */
+  const ARM_PAIRS = {
+    L: [
+      [3, 0],
+      [0, 1],
+      [1, 2],
+      [2, 5],
+    ],
+    R: [
+      [0, 3],
+      [3, 4],
+      [4, 5],
+      [5, 2],
+    ],
+  };
   const HIP = [0, 0.6, -0.5],
+    HIP_W = 0.1, // hip joint, either side of the centre
+    THIGH = 0.33,
+    SHIN = 0.36,
     SPINE = 0.55, // hip → base of the neck
     NECK = 0.12,
     HEAD_R = 0.1,
@@ -55,11 +74,12 @@
     UPPER = 0.32,
     FORE = 0.38, // elbow → finger tip
     REACH = (UPPER + FORE) * 0.985,
-    SHRUG = 0.05,
-    HIP_MAX = 0.3,
+    SHRUG = 0.07,
+    HIP_MAX = 0.4,
     HOLD_MIN = 0.07,
     TRAVEL = 0.22,
-    EASE = 0.25; // seconds to put a forearm, the head or the body down
+    EASE = 0.25, // seconds to put a forearm, the head or the body down
+    SLIDE = 0.08; // seconds for a forearm that stays down to move to its next lanes
   const SPINE_REST = norm([0, 1, 0.08]);
 
   function add(a, b) {
@@ -93,7 +113,7 @@
 
   /* Events per limb from a report: { t, end (≥ t + HOLD_MIN), lanes }. Notes of one limb at one time merge. */
   function tracks(report) {
-    const out = { L: [], R: [], LE: [], RE: [], B: [], H: [] };
+    const out = { L: [], R: [], LE: [], RE: [], B: [], H: [], K: [] };
     for (const n of report.notes) {
       const list = out[n.limb];
       if (!list) continue;
@@ -102,6 +122,15 @@
       if (last && Math.abs(last.t - n.t) < 1e-6) {
         if (!last.lanes.includes(lane)) last.lanes.push(lane);
         last.end = Math.max(last.end, n.end ?? n.t, n.t + HOLD_MIN);
+      } else if (last && n.limb.length > 1 && last.end > n.t + 1e-6) {
+        // A forearm (or head, body, knee) still down presses one more lane (肘部加压相邻键): from now on it
+        // covers both, as long as either is held.
+        list.push({
+          t: n.t,
+          end: Math.max(last.end, n.end ?? n.t, n.t + HOLD_MIN),
+          lanes: [...new Set([...last.lanes, lane])],
+        });
+        last.end = n.t;
       } else list.push({ t: n.t, end: Math.max(n.end ?? n.t, n.t + HOLD_MIN), lanes: [lane] });
     }
     for (const l of Object.values(out)) l.sort((a, b) => a.t - b.t);
@@ -126,24 +155,50 @@
     const i = at(list, t),
       e = list[i],
       n = list[i + 1];
-    if (e && t <= e.end) return { on: 1, lanes: e.lanes, pressing: true };
-    if (n && n.t - t < EASE) return { on: ease(1 - (n.t - t) / EASE), lanes: n.lanes };
-    if (e && t - e.end < EASE) return { on: ease(1 - (t - e.end) / EASE), lanes: e.lanes };
-    return { on: 0, lanes: null };
+    const same = (a, b) =>
+      a && b && a.lanes.length === b.lanes.length && a.lanes.every((l) => b.lanes.includes(l));
+    if (e && t <= e.end) {
+      const out = { on: 1, lanes: e.lanes, pressing: true };
+      // Still down when the next press is on other lanes right away: slide over in the last 80 ms.
+      if (n && !same(e, n) && n.t - t < SLIDE && n.t - e.end < SLIDE)
+        out.mix = { from: e.lanes, to: n.lanes, w: ease(1 - (n.t - t) / SLIDE) };
+      return out;
+    }
+    // A quick repeat on the same lanes: it stays down in between (no lifting for a few hundredths).
+    if (e && n && same(e, n) && n.t - e.end < 2 * EASE) return { on: 1, lanes: e.lanes };
+    // Going down for the next press and coming up from the last one can overlap: the larger wins, so the
+    // value never jumps from one frame to the next.
+    const rise = n && n.t - t < EASE ? ease(1 - (n.t - t) / EASE) : 0,
+      fall = e && t - e.end < EASE ? ease(1 - (t - e.end) / EASE) : 0;
+    if (!rise && !fall) return { on: 0, lanes: null };
+    const out = rise >= fall ? { on: rise, lanes: n.lanes } : { on: fall, lanes: e.lanes };
+    // Both at once on different lanes: the place moves from one to the other by their weights (mix.w = 1:
+    // all the next press), instead of switching over in one frame.
+    if (rise && fall)
+      out.mix = { from: e.lanes, to: n.lanes, w: ease((t - e.end) / Math.max(1e-3, n.t - e.end)) };
+    return out;
   }
 
-  function create(canvas, { report, audio = null, colors = 'cyan-orange', panel = null, onTime = () => {} }) {
+  function create(canvas, { report, sound = null, colors = 'cyan-orange', panel = null, onTime = () => {} }) {
     const COLORS = { ...(SCHEMES[colors] || SCHEMES['cyan-orange']), body: BODY },
       g = canvas.getContext('2d'),
       tr = tracks(report),
       usesBody = tr.B.length > 0,
       usesHead = tr.H.length > 0,
       usesElbow = { L: tr.LE.length > 0, R: tr.RE.length > 0 },
+      usesKnee = tr.K.length > 0,
       last = report.notes.reduce((m, n) => Math.max(m, n.end ?? n.t, n.t), 0),
       first = report.notes.length ? report.notes[0].t : 0;
 
     /* The texture and where its pixels sit on the plane. */
-    const TEX = 560,
+    /*
+     * The preview is painted at ZOOM_TEX of the texture, around its centre: with the default 键位状态提示区
+     * (1.3 × the frame radius) the areas stick out of the preview's own picture, and must not be cut off.
+     */
+    const TEX = 720,
+      ZOOM_TEX = 0.62,
+      shift = (TEX * (1 - ZOOM_TEX)) / 2,
+      inTex = ([x, y]) => [x * ZOOM_TEX + shift, y * ZOOM_TEX + shift],
       texRatio = Math.min(2, root.devicePixelRatio || 1),
       tex = panel && root.document ? root.document.createElement('canvas') : null,
       tg = tex?.getContext('2d') || null;
@@ -151,11 +206,18 @@
     if (tex && tg) {
       tex.width = tex.height = Math.round(TEX * texRatio);
       try {
-        const lanes = panel.lanes(TEX, TEX),
+        const lanes = panel.lanes(TEX, TEX).map(inTex),
           cx = lanes.reduce((s, p) => s + p[0], 0) / 6,
           cy = lanes.reduce((s, p) => s + p[1], 0) / 6,
           r = lanes.reduce((s, p) => s + Math.hypot(p[0] - cx, p[1] - cy), 0) / 6;
-        if (r > 1) map = { cx, cy, k: r / LANE_R, box: panel.bounds(TEX, TEX), lanes };
+        if (r > 1)
+          map = {
+            cx,
+            cy,
+            k: r / LANE_R,
+            box: [...inTex(panel.bounds(TEX, TEX).slice(0, 2)), ...inTex(panel.bounds(TEX, TEX).slice(2))],
+            lanes,
+          };
       } catch {
         map = null;
       }
@@ -181,11 +243,14 @@
       const i = at(list, t),
         e = list[i],
         n = list[i + 1];
-      if (e && t <= e.end) return { pos: add(middle(e.lanes), mul(NORMAL, 0.015)), press: e.lanes };
+      // The hand leaves at least 30 ms before its next press (a short note may "end" after the next one is
+      // due), so it always travels there instead of jumping.
+      const release = e ? (n ? Math.min(e.end, Math.max(e.t, n.t - 0.03)) : e.end) : -Infinity;
+      if (e && t <= release) return { pos: add(middle(e.lanes), mul(NORMAL, 0.015)), press: e.lanes };
       const from = e ? middle(e.lanes) : LANES[home],
         to = n ? middle(n.lanes) : from,
-        free = e ? e.end : -Infinity,
-        span = n ? Math.min(TRAVEL, n.t - free) : 0,
+        free = release,
+        span = n ? Math.max(0.01, Math.min(TRAVEL, n.t - free)) : 0,
         k = n && n.t - t < span ? ease(1 - (n.t - t) / span) : 0,
         lift = 0.06 + 0.1 * Math.sin(Math.PI * k) * Math.min(1, len(sub(to, from)) / 0.4);
       return {
@@ -200,44 +265,51 @@
      *  - on two lanes: it lies across both, the hand lifted past the second;
      *  - otherwise the hand rests a forearm's length towards the panel centre.
      */
-    function forearmDown(lanes, hand) {
+    function forearmDown(side, lanes, hand) {
+      const pairs = ARM_PAIRS[side];
       if (lanes.length > 1) {
-        const [a, b] = lanes.map((l) => LANES[l]),
+        // Lying over a hand–elbow pair: elbow end past the elbow lane, hand end past the hand lane.
+        const pair = pairs.find(([h, e]) => lanes.includes(h) && lanes.includes(e)) || [lanes[1], lanes[0]],
+          a = LANES[pair[1]],
+          b = LANES[pair[0]],
           dir = toward(a, b),
-          mid = lerp(a, b, 0.5),
-          half = len(sub(b, a)) / 2;
-        const end = add(mid, mul(dir, half + 0.02));
+          end = add(b, mul(dir, 0.02));
         return {
           elbow: add(add(end, mul(dir, -FORE)), mul(NORMAL, 0.03)),
           hand: add(end, mul(NORMAL, 0.05)),
         };
       }
-      const k = LANES[lanes[0]];
-      if (hand.press) {
-        const target = middle(hand.press),
-          dir = toward(k, target),
-          reach = len(sub(target, k));
-        return {
-          elbow: add(add(k, mul(dir, -Math.max(0.05, FORE - reach))), mul(NORMAL, 0.03)),
-          hand: hand.pos,
-        };
-      }
-      const dir = toward(k, CENTER),
-        elbow = add(add(k, mul(dir, -0.05)), mul(NORMAL, 0.03));
-      return { elbow, hand: add(add(elbow, mul(dir, FORE)), mul(NORMAL, 0.04)) };
+      // One lane: the forearm points at the partner lane (the only one its hand may press), whether the hand
+      // is pressing or not, so the elbow does not jump when the hand lifts.
+      const k = LANES[lanes[0]],
+        partner = pairs.find(([, e]) => e === lanes[0])?.[0],
+        target = partner != null ? LANES[partner] : CENTER,
+        dir = toward(k, target),
+        reach = partner != null ? len(sub(target, k)) : 0.3,
+        elbow = add(add(k, mul(dir, -Math.max(0.05, FORE - reach))), mul(NORMAL, 0.03));
+      return { elbow, hand: hand.press ? hand.pos : add(add(elbow, mul(dir, FORE)), mul(NORMAL, 0.04)) };
     }
 
+    function forearmAt(side, arm, hand) {
+      if (!arm.mix) return forearmDown(side, arm.lanes, hand);
+      const a = forearmDown(side, arm.mix.from, hand),
+        b = forearmDown(side, arm.mix.to, hand);
+      return { elbow: lerp(a.elbow, b.elbow, arm.mix.w), hand: lerp(a.hand, b.hand, arm.mix.w) };
+    }
+    /* Where a head, belly or knee goes: its lanes, or between two sets while it moves over. */
+    const placeOf = (x) => (x.mix ? lerp(middle(x.mix.from), middle(x.mix.to), x.mix.w) : middle(x.lanes));
     /* Limb states at time t. */
     function limbsAt(t) {
       const out = {};
       for (const side of ['L', 'R']) {
         const hand = handAt(tr[side], t, homeOf[side]),
           arm = usesElbow[side] ? downAt(tr[side + 'E'], t) : { on: 0 },
-          down = arm.on > 0 ? forearmDown(arm.lanes, hand) : null;
+          down = arm.on > 0 ? forearmAt(side, arm, hand) : null;
         out[side] = { hand, arm, down };
       }
       out.head = usesHead ? downAt(tr.H, t) : { on: 0 };
       out.body = usesBody ? downAt(tr.B, t) : { on: 0 };
+      out.knee = usesKnee ? downAt(tr.K, t) : { on: 0 };
       return out;
     }
 
@@ -247,7 +319,7 @@
      * onto their lane by bending at the hips and shifting the hips; then, for each arm that cannot reach,
      * shrug its shoulder (≤ SHRUG) and lean the chest the rest of the way.
      */
-    function bodyAt(t, limbs) {
+    function solveBody(t, limbs, preset = null) {
       let sway = [0, 0, 0];
       for (const dt of [-0.3, -0.15, 0, 0.15]) {
         const s = limbsAt(t + dt);
@@ -263,14 +335,27 @@
         dir = norm(lerp(dir, norm(sub(point, hip)), k));
       };
       const head = limbs.head;
-      if (head.on > 0) reachTo(add(middle(head.lanes), mul(NORMAL, HEAD_R)), SPINE + NECK + HEAD_R, head.on);
+      if (head.on > 0) reachTo(add(placeOf(head), mul(NORMAL, HEAD_R)), SPINE + NECK + HEAD_R, head.on);
       const belly = limbs.body;
       if (belly.on > 0) {
         // The belly sits a quarter up the spine and 12 cm in front of it.
-        const target = add(middle(belly.lanes), mul(NORMAL, 0.03)),
+        const target = add(placeOf(belly), mul(NORMAL, 0.03)),
           now = add(add(hip, mul(dir, SPINE * 0.3)), [0, 0, 0.12]);
         hip = add(hip, mul(clampLen(sub(target, now), HIP_MAX), belly.on));
       }
+      // A knee on lane 2 (key 3, left leg) or 5 (key 6, right leg): the thigh keeps its length, so the hips
+      // come forward and up; the other leg stands.
+      const knee = limbs.knee,
+        kneeSide = knee.on > 0 ? (knee.lanes[0] === 2 ? -1 : 1) : 0,
+        kneeTarget = knee.on > 0 ? add(placeOf(knee), mul(NORMAL, 0.05)) : null,
+        hipJoint = (side) => add(hip, mul(norm(sub(AXIS_U, mul(dir, dir[0]))), side * HIP_W)),
+        kneeReach = () => {
+          if (!kneeTarget) return;
+          const d = sub(kneeTarget, hipJoint(kneeSide)),
+            gap = len(d) - THIGH;
+          hip = add(hip, mul(clampLen(mul(norm(d), gap), HIP_MAX), knee.on));
+        };
+      kneeReach();
       const shrug = { L: [0, 0, 0], R: [0, 0, 0] };
       const parts = () => {
         const neck = add(hip, mul(dir, SPINE)),
@@ -287,15 +372,18 @@
         const { neck, S } = parts();
         let move = [0, 0, 0];
         for (const side of ['L', 'R']) {
+          // The hand must be within reach; with the forearm down, the elbow must be one upper arm away. The
+          // two demands are weighted by how far down the forearm is, so the body moves without jumps.
           const { hand, arm, down } = limbs[side],
-            // With the forearm down, the elbow (one upper arm away) is what must be reached.
-            target = arm.on > 0.5 ? down.elbow : hand.pos,
-            range = arm.on > 0.5 ? UPPER : REACH,
-            d = sub(target, S[side]),
-            gap = len(d) - range;
-          if (pass === 0 && arm.on <= 0.5)
-            shrug[side] = mul(norm(d), Math.min(SHRUG, 0.02 + Math.max(0, gap)));
-          if (gap > 0 || arm.on > 0.5) move = add(move, mul(norm(d), gap * (arm.on > 0.5 ? arm.on : 1)));
+            on = down ? arm.on : 0,
+            dh = sub(hand.pos, S[side]),
+            gh = Math.max(0, len(dh) - REACH);
+          move = add(move, mul(norm(dh), gh * (1 - on)));
+          if (pass === 0) shrug[side] = mul(norm(dh), Math.min(SHRUG, 0.02 + gh) * (1 - on));
+          if (on > 0) {
+            const de = sub(down.elbow, S[side]);
+            move = add(move, mul(norm(de), (len(de) - UPPER) * on));
+          }
         }
         if (len(move) < 1e-4) break;
         const goal = add(neck, move),
@@ -304,20 +392,89 @@
         hip = add(hip, clampLen(sub(goal, add(hip, mul(bend, SPINE))), 0.12));
         if (len(sub(hip, HIP)) > HIP_MAX) hip = add(HIP, clampLen(sub(hip, HIP), HIP_MAX));
       }
-      // The head on the panel wins over the arms: bring it back onto its lane if they pulled it away.
-      if (head.on > 0) reachTo(add(middle(head.lanes), mul(NORMAL, HEAD_R)), SPINE + NECK + HEAD_R, head.on);
+      // Head and knee on the panel win over the arms: bring them back if the arms pulled the body away.
+      kneeReach();
+      if (head.on > 0) reachTo(add(placeOf(head), mul(NORMAL, HEAD_R)), SPINE + NECK + HEAD_R, head.on);
       // What is still missing, the shoulders make up (they move a few centimetres in every direction).
       const before = parts();
       for (const side of ['L', 'R']) {
         const { hand, arm, down } = limbs[side],
-          elbowDown = arm.on > 0.5,
-          d = sub(elbowDown ? down.elbow : hand.pos, before.S[side]),
-          gap = len(d) - (elbowDown ? UPPER : REACH);
-        if (elbowDown || gap > 0)
-          shrug[side] = add(shrug[side], mul(norm(d), Math.max(-SHRUG, Math.min(SHRUG, gap))));
+          on = down ? arm.on : 0,
+          dh = sub(hand.pos, before.S[side]),
+          gh = Math.max(0, len(dh) - REACH);
+        let d = mul(norm(dh), Math.min(SHRUG, gh) * (1 - on));
+        if (on > 0) {
+          const de = sub(down.elbow, before.S[side]);
+          d = add(d, mul(norm(de), Math.max(-SHRUG, Math.min(SHRUG, len(de) - UPPER)) * on));
+        }
+        shrug[side] = add(shrug[side], d);
+      }
+      if (preset) {
+        hip = preset.hip;
+        dir = preset.dir;
+        shrug.L = preset.shrug.L;
+        shrug.R = preset.shrug.R;
       }
       const { neck, S } = parts();
-      return { hip, dir, neck, S, head: add(neck, mul(dir, NECK + HEAD_R)) };
+      // Legs: feet stay on the floor; the knee bends forwards. A raised knee goes onto its lane.
+      const legs = {};
+      for (const side of [-1, 1]) {
+        const top = hipJoint(side),
+          foot = [side * 0.13, 0, HIP[2] - 0.04],
+          d = sub(foot, top),
+          dist = Math.min(len(d), (THIGH + SHIN) * 0.999),
+          u = norm(d),
+          pole = norm(sub([0, 0, 1], mul(u, u[2]))),
+          cos = (THIGH * THIGH + dist * dist - SHIN * SHIN) / (2 * THIGH * dist),
+          stand = add(
+            top,
+            add(mul(u, THIGH * cos), mul(pole, THIGH * Math.sqrt(Math.max(0, 1 - cos * cos)))),
+          ),
+          standFoot = add(top, mul(u, dist));
+        if (side === kneeSide) {
+          // Blend the directions, not the points, so thigh and shin keep their length on the way up.
+          const up = add(top, mul(norm(sub(kneeTarget, top)), THIGH)),
+            k = add(top, mul(norm(sub(lerp(stand, up, knee.on), top)), THIGH)),
+            hang = add(k, mul(norm([0, -1, -0.35]), SHIN)),
+            f = add(k, mul(norm(sub(lerp(standFoot, hang, knee.on), k)), SHIN));
+          legs[side] = { top, knee: k, foot: f };
+        } else legs[side] = { top, knee: stand, foot: standFoot };
+      }
+      return { hip, dir, neck, S, legs, shrug, head: add(neck, mul(dir, NECK + HEAD_R)) };
+    }
+    /*
+     * The body, smoothed over ±60 ms: hips, spine and shoulder shifts are a weighted mean of the solved
+     * poses around t, so a sudden change of what the limbs need (a forearm moving to other lanes, a hand
+     * that has to reach) shows as a quick lean instead of a jerk. Bones are drawn at their length anyway.
+     */
+    const SMOOTH = [
+      [-0.06, 1],
+      [-0.04, 2],
+      [-0.02, 3],
+      [0, 4],
+      [0.02, 3],
+      [0.04, 2],
+      [0.06, 1],
+    ];
+    function bodyAt(t, limbs) {
+      let hip = [0, 0, 0],
+        dir = [0, 0, 0],
+        L = [0, 0, 0],
+        R = [0, 0, 0],
+        sum = 0;
+      for (const [dt, w] of SMOOTH) {
+        const b = solveBody(t + dt, dt ? limbsAt(t + dt) : limbs);
+        hip = add(hip, mul(b.hip, w));
+        dir = add(dir, mul(b.dir, w));
+        L = add(L, mul(b.shrug.L, w));
+        R = add(R, mul(b.shrug.R, w));
+        sum += w;
+      }
+      return solveBody(t, limbs, {
+        hip: mul(hip, 1 / sum),
+        dir: norm(dir),
+        shrug: { L: mul(L, 1 / sum), R: mul(R, 1 / sum) },
+      });
     }
 
     /* Two-bone IK: the elbow for a hand at `target`, bending down and outwards. Bones keep their length. */
@@ -345,12 +502,17 @@
       startClock = 0,
       frame = 0,
       dead = false,
-      drag = null;
-    const now = () => {
-      if (!playing) return clock;
-      if (audio && !audio.paused && speed === audio.playbackRate) return audio.currentTime;
-      return startClock + ((performance.now() - started) / 1000) * speed;
-    };
+      drag = null,
+      zoom = 1,
+      source = null;
+    const pointers = new Map();
+    /*
+     * The song plays from its decoded buffer (sound = { ctx: AudioContext, buffer }), started at the chart
+     * time like the editor does, and the picture follows the audio clock. An <audio> element is not used:
+     * its seeking in MP3 is approximate, so after a jump on the progress bar the sound drifted off the notes.
+     */
+    const clockNow = () => (sound ? sound.ctx.currentTime : performance.now() / 1000);
+    const now = () => (playing ? startClock + (clockNow() - started) * speed : clock);
     /* Camera behind and above the player, turning around the panel (drag sideways). */
     function project(p, w, h) {
       const target = [0, 1.0, 0.02],
@@ -361,8 +523,8 @@
         up = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]],
         d = sub(p, eye),
         z = dot(d, f),
-        scale = (Math.min(w, h * 1.4) * 1.68) / Math.max(0.05, z);
-      return [w / 2 + dot(d, r) * scale, h * 0.5 - dot(d, up) * scale, z, scale];
+        scale = (Math.min(w, h * 1.4) * 2.05 * zoom) / Math.max(0.05, z);
+      return [w / 2 + dot(d, r) * scale, h * 0.56 - dot(d, up) * scale, z, scale];
     }
     /* One texture triangle onto one screen triangle (affine; the panel is split finely enough). */
     function triangle(img, s0, s1, s2, t0, t1, t2) {
@@ -427,7 +589,7 @@
         if (hand.press) for (const l of hand.press) ((held[l] = true), contacts.push([l, COLORS[side][0]]));
         if (arm.pressing) for (const l of arm.lanes) ((held[l] = true), contacts.push([l, COLORS[side][1]]));
       }
-      for (const part of [limbs.head, limbs.body])
+      for (const part of [limbs.head, limbs.body, limbs.knee])
         if (part.pressing) for (const l of part.lanes) ((held[l] = true), contacts.push([l, COLORS.body[0]]));
 
       // The floating panel: a faint plate, the light from its stand, then the preview texture.
@@ -483,6 +645,7 @@
       if (map) {
         tg.setTransform(texRatio, 0, 0, texRatio, 0, 0);
         tg.clearRect(0, 0, TEX, TEX);
+        tg.setTransform(texRatio * ZOOM_TEX, 0, 0, texRatio * ZOOM_TEX, texRatio * shift, texRatio * shift);
         try {
           panel.paint(tg, TEX, TEX, t, held);
         } catch {}
@@ -535,7 +698,7 @@
         const dt = n.t - t;
         if (dt < 0 || dt > 0.6 || n.limb.length === 1) continue;
         const q = P(laneAt(n.lane ?? n.key - 1, 0.004)),
-          side = n.limb === 'LE' ? 'L' : n.limb === 'RE' ? 'R' : 'body';
+          side = n.limb === 'LE' ? 'L' : n.limb === 'RE' ? 'R' : 'body'; // head, body, knee: purple
         g.beginPath();
         g.arc(q[0], q[1], q[3] * (0.05 + dt * 0.18), 0, Math.PI * 2);
         g.strokeStyle = COLORS[side][0];
@@ -584,6 +747,20 @@
           },
         ]);
       };
+      // Legs, only in charts that use a knee (a standing player needs no legs to read the hands).
+      if (usesKnee)
+        for (const side of [-1, 1]) {
+          const leg = body.legs[side],
+            raised = side === (limbs.knee.on > 0 ? (limbs.knee.lanes[0] === 2 ? -1 : 1) : 0);
+          segment(leg.top, leg.knee, 0.075, 'rgba(58,64,88,.6)', 'rgba(22,25,36,.6)');
+          segment(leg.knee, leg.foot, 0.06, 'rgba(58,64,88,.55)', 'rgba(22,25,36,.55)');
+          joint(
+            leg.knee,
+            0.045,
+            raised && limbs.knee.pressing ? 'rgba(201,162,255,.9)' : 'rgba(64,69,94,.6)',
+            raised ? COLORS.body[0] : null,
+          );
+        }
       // Torso, shoulders, neck and head (all bones keep their length).
       // Half transparent, so the notes behind stay readable.
       segment(body.hip, body.neck, 0.15, 'rgba(46,51,70,.5)', 'rgba(22,25,36,.5)');
@@ -627,6 +804,10 @@
         if (down) {
           elbow = lerp(ik.elbow, down.elbow, arm.on);
           wrist = lerp(ik.hand, down.hand, arm.on);
+          // Bones never stretch: where the body could not bring the shoulder close enough, the elbow lifts
+          // a little off the panel instead (and on the way down the arm keeps its length too).
+          elbow = add(s, mul(norm(sub(elbow, s)), UPPER));
+          wrist = add(elbow, mul(norm(sub(wrist, elbow)), FORE));
         }
         joint(s, 0.045, dark, mid);
         segment(s, elbow, 0.06, mid, dark);
@@ -670,21 +851,28 @@
       if (clock >= last + 1) clock = Math.max(0, first - 1);
       playing = true;
       startClock = clock;
-      started = performance.now();
-      if (audio) {
+      if (sound) {
+        sound.ctx.resume?.().catch?.(() => {});
+        const at = sound.ctx.currentTime + 0.03;
+        started = at;
         try {
-          audio.currentTime = Math.max(0, clock);
-          audio.playbackRate = speed;
-          audio.play().catch(() => {});
-        } catch {}
-      }
+          source = sound.ctx.createBufferSource();
+          source.buffer = sound.buffer;
+          source.playbackRate.value = speed;
+          source.connect(sound.ctx.destination);
+          // Before the song starts (negative time) wait; otherwise start inside the buffer.
+          source.start(at + Math.max(0, -clock) / speed, Math.max(0, clock));
+        } catch {
+          source = null;
+        }
+      } else started = clockNow();
       frame = requestAnimationFrame(draw);
     }
     function pause() {
       if (!playing) return;
       clock = now();
       playing = false;
-      audio?.pause();
+      stopSound();
       cancelAnimationFrame(frame);
       draw();
     }
@@ -695,16 +883,50 @@
       if (was) play();
       else draw();
     }
+    function stopSound() {
+      try {
+        source?.stop();
+        source?.disconnect();
+      } catch {}
+      source = null;
+    }
+    /* One finger (or the mouse) turns the view; two fingers pinch to zoom; the wheel zooms too. */
+    const setZoom = (z) => {
+      zoom = Math.max(0.6, Math.min(2.6, z));
+      if (!playing) draw();
+    };
+    const spread = () => {
+      const [a, b] = [...pointers.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    };
+    canvas.style && (canvas.style.touchAction = 'none');
     canvas.onpointerdown = (e) => {
-      drag = { x: e.clientX, yaw };
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       canvas.setPointerCapture?.(e.pointerId);
+      drag = pointers.size === 2 ? { pinch: spread(), zoom } : { x: e.clientX, yaw };
     };
     canvas.onpointermove = (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (!drag) return;
+      if (drag.pinch && pointers.size === 2) return setZoom(drag.zoom * (spread() / drag.pinch));
+      if (drag.pinch) return;
       yaw = Math.max(-1.1, Math.min(1.1, drag.yaw + (e.clientX - drag.x) / 240));
       if (!playing) draw();
     };
-    canvas.onpointerup = canvas.onpointercancel = () => (drag = null);
+    canvas.onpointerup = canvas.onpointercancel = (e) => {
+      pointers.delete(e.pointerId);
+      const rest = [...pointers.values()][0];
+      drag = rest ? { x: rest.x, yaw } : null;
+    };
+    canvas.onwheel = (e) => {
+      e.preventDefault?.();
+      setZoom(zoom * Math.exp(-e.deltaY * 0.0015));
+    };
+    canvas.ondblclick = () => {
+      yaw = 0;
+      setZoom(1);
+    };
     draw();
     return {
       play,
@@ -722,6 +944,10 @@
       get time() {
         return now();
       },
+      get zoom() {
+        return zoom;
+      },
+      setZoom,
       get duration() {
         return last + 1;
       },
@@ -735,9 +961,9 @@
         dead = true;
         playing = false;
         cancelAnimationFrame(frame);
-        audio?.pause();
+        stopSound();
       },
     };
   }
-  root.DCHandsStage = { create, tracks, SCHEMES, UPPER, FORE, SPINE, NECK, HEAD_R };
+  root.DCHandsStage = { create, tracks, SCHEMES, UPPER, FORE, SPINE, NECK, HEAD_R, THIGH, SHIN };
 })(typeof window === 'undefined' ? globalThis : window);

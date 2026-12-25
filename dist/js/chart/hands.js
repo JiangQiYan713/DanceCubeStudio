@@ -32,18 +32,42 @@
   };
   const dist = (a, b) => Math.hypot(POS[a][0] - POS[b][0], POS[a][1] - POS[b][1]);
   const sideOf = (k) => (k <= 3 ? 'L' : 'R');
-  const LIMBS = ['L', 'R', 'LE', 'RE', 'B', 'H'];
-  const NAMES = { L: '左手', R: '右手', LE: '左肘', RE: '右肘', B: '身体', H: '头' };
-  // What each limb may press. Forearms: one key or two neighbours of their side.
+  const LIMBS = ['L', 'R', 'LE', 'RE', 'B', 'H', 'K'];
+  const NAMES = { L: '左手', R: '右手', LE: '左肘', RE: '右肘', B: '身体', H: '头', K: '膝盖' };
+  /*
+   * Hand and elbow of one arm, as players use them (hand key → elbow key):
+   *   left  4-1, 1-2, 2-3, 3-6;   right 1-4, 4-5, 5-6, 6-3.
+   * The elbow is the lower end of the forearm, the hand the upper end. A forearm on its own presses its
+   * elbow key, or lies over one of these pairs (both keys, the hand then off the panel).
+   */
+  const ARM_PAIRS = {
+    LE: [
+      [4, 1],
+      [1, 2],
+      [2, 3],
+      [3, 6],
+    ],
+    RE: [
+      [1, 4],
+      [4, 5],
+      [5, 6],
+      [6, 3],
+    ],
+  };
+  const pairsOf = (arm) => ARM_PAIRS[arm].map(([h, e]) => [Math.min(h, e), Math.max(h, e)]);
+  const armChord = (keys, arm) =>
+    keys.length === 2 && ARM_PAIRS[arm].some(([h, e]) => keys.includes(h) && keys.includes(e));
+  // What each limb may press. Knee: one at a time (a player has to stand), only 3 or 6.
   const REACH = {
     L: [[1], [2], [3], [4], [5], [6]],
     R: [[4], [5], [6], [1], [2], [3]],
-    LE: [[1], [2], [3], [1, 2], [2, 3]],
-    RE: [[4], [5], [6], [4, 5], [5, 6]],
+    LE: [...ARM_PAIRS.LE.map(([, e]) => [e]), ...pairsOf('LE')],
+    RE: [...ARM_PAIRS.RE.map(([, e]) => [e]), ...pairsOf('RE')],
     B: [[3], [6]],
     H: [[1], [4]],
+    K: [[3], [6]],
   };
-  const HOME = { L: 2, R: 5, LE: 2, RE: 5, B: 3, H: 1 };
+  const HOME = { L: 2, R: 5, LE: 2, RE: 5, B: 3, H: 1, K: 3 };
   const W = {
     travel: 0.6, // per unit of distance
     speed: 2.2, // per unit of (speed − comfortable speed)²
@@ -56,10 +80,13 @@
     forearmMove: 1.5, // a forearm that moves to another key
     forearmHigh: 1, // a forearm on an upper key (1 / 4): the arm has to point down
     body: 7, // body or head
+    knee: 12, // a knee on 3 or 6: the player stands on one leg, dearer than the head
+    kneeLight: 4, // … where no more than three keys are down
     jack: 2.5, // same hand, same key, faster than 0.11 s
     conflict: 1000,
   };
   const EPS = 1e-6,
+    MOMENT = 0.03, // seconds: starts closer than this are pressed together
     GUARD = 0.2, // seconds: one 物量 step
     GUARD_TEXT = '保护套（1 物量短条，按单点）';
 
@@ -125,11 +152,18 @@
     const groups = [];
     for (const n of notes) {
       const g = groups.at(-1);
-      if (g && Math.abs(g.t - n.t) < EPS) g.notes.push(n);
+      // Starts less than 30 ms apart are one chord to a player (6079 staggers chords by 1/32 beat).
+      // (A second note on a key already in the group starts a new one: that is a repeat, not a chord.)
+      if (
+        g &&
+        (Math.abs(g.t - n.t) < EPS || (n.t - g.t <= MOMENT + EPS && !g.notes.some((m) => m.key === n.key)))
+      )
+        g.notes.push(n);
       else groups.push({ t: n.t, notes: [n] });
     }
     // The most keys down at once from each start until its longest hold ends: forearms and body are
-    // only worth it where the hands alone are not enough.
+    // only worth it where the hands alone are not enough. Starts less than 30 ms apart count as one
+    // moment (some charts stagger a chord by 1/32 beat, as 6079 does): a player presses them together.
     const ends = notes.filter((n) => n.hold).map((n) => [n.t, n.te]);
     for (const g of groups) {
       const until = Math.max(g.t, ...g.notes.map((n) => n.te));
@@ -137,7 +171,9 @@
       for (const h of groups) {
         if (h.t < g.t - EPS) continue;
         if (h.t > until + EPS) break;
-        const down = h.notes.length + ends.filter(([a, b]) => a < h.t - EPS && b > h.t + EPS).length;
+        const down =
+          notes.filter((n) => Math.abs(n.t - h.t) <= MOMENT + EPS).length +
+          ends.filter(([a, b]) => a < h.t - MOMENT - EPS && b > h.t + EPS).length;
         peak = Math.max(peak, down);
       }
       g.peak = peak;
@@ -157,8 +193,7 @@
       free = LIMBS.filter((l) => state.limbs[l].busy <= t + EPS && allow[l]);
     /*
      * Hand and forearm are one arm. While the forearm is down:
-     *   - its hand stays on its own side;
-     *   - on one key, the hand can only press a neighbour of that key (elbow 3, hand 2);
+     *   - on one key, the hand can only press the key paired with it in ARM_PAIRS (left elbow 3 → hand 2);
      *   - on two keys, the forearm lies along them and the hand is past the panel's edge: no hand press.
      * (So for 2 4 held, then 3 5, then 1: hands 2 / 4, elbows 3 / 5, and the head takes 1.)
      */
@@ -180,9 +215,9 @@
         const h = down(hand, picks),
           a = down(arm, picks);
         if (!h || !a) continue;
-        if (h.some((k) => sideOf(k) !== hand)) return false;
         if (a.length > 1) return false;
-        if (h.some((k) => Math.abs(k - a[0]) !== 1)) return false;
+        const partner = ARM_PAIRS[arm].find(([, e]) => e === a[0])?.[0];
+        if (h.some((k) => k !== partner)) return false;
       }
       return true;
     };
@@ -266,9 +301,11 @@
         if (d > EPS && limb.used > -Infinity) c += W.forearmMove * d + (0.3 / gap) * 2;
         why.push(p.keys.length === 2 ? '肘压两键' : '肘部按键');
       } else {
-        // Body and head: five or six keys down is what they are for; with four, only when nothing else works.
-        c += W.body * (group.crowd > 4 ? 1 : 1.6);
-        why.push(p.limb === 'B' ? '身体按键' : '头部按键');
+        // Head (5 keys and more), knee (one, on 3 or 6) and body (6 keys): only where arms are not enough.
+        // A knee holding 3 / 6 while the hands roam (5867 Burn): with only three keys down at the most, a hand
+        // reaching over usually does it (14384, beat 393), so the knee costs more there.
+        c += p.limb === 'K' ? W.knee + (group.peak <= 3 ? W.kneeLight : 0) : W.body;
+        why.push(p.limb === 'B' ? '身体按键' : p.limb === 'H' ? '头部按键' : '膝盖按键');
       }
       cost += c;
       notes.push({ p, why, cost: c });
@@ -319,8 +356,17 @@
    * options: { beatToTime?(chart, beat), lag? (ms, default 40), beam? (default 24) }
    */
   function search(chart, options = {}) {
-    const { notes, groups, skipped, lag } = prepare(chart, options),
-      beam = Math.max(4, Math.min(256, options.beam || 24));
+    const { notes, groups, skipped, lag } = prepare(chart, options);
+    // Seesaw: a two-key hand–elbow chord of one arm with one of the other arm less than 0.1 s before or
+    // after (5867 Burn, beats 219–220: 4+5, 1+2, 4+5 …). Only there is a forearm worth it for two keys.
+    groups.forEach((g, i) => {
+      const keys = [...new Set(g.notes.map((n) => n.key))],
+        mine = armChord(keys, 'LE') ? 'RE' : armChord(keys, 'RE') ? 'LE' : null,
+        near = (h) =>
+          h && Math.abs(h.t - g.t) < 0.1 + EPS && armChord([...new Set(h.notes.map((n) => n.key))], mine);
+      g.seesaw = !!mine && (near(groups[i - 1]) || near(groups[i + 1]));
+    });
+    const beam = Math.max(4, Math.min(256, options.beam || 24));
     let states = [startState()];
     const problems = [];
     for (const g of groups) {
@@ -348,10 +394,21 @@
         const allow = {
           L: true,
           R: true,
-          LE: need > 2 || (g.peak > 2 && keys.some((k) => g.byKey[k].hold)),
-          RE: need > 2 || (g.peak > 2 && keys.some((k) => g.byKey[k].hold)),
-          B: need > 3,
-          H: need > 3,
+          // A forearm: three keys and more, a hold that has to stay while others come, or a two-key chord that
+          // is exactly one arm's hand–elbow pair (1+2 / 4+5 … struck by hand and elbow together, 5867).
+          LE:
+            need > 2 ||
+            (g.peak > 2 && keys.some((k) => g.byKey[k].hold)) ||
+            (g.seesaw && armChord(keys, 'LE')),
+          RE:
+            need > 2 ||
+            (g.peak > 2 && keys.some((k) => g.byKey[k].hold)) ||
+            (g.seesaw && armChord(keys, 'RE')),
+          // The head from five keys down (TAPE ERROR - 41's ending), a knee when the arms are full (four
+          // or more, as in 5867 Burn), the body (肚子) only for six (6079).
+          H: need > 4,
+          K: need > 3 || (g.peak > 2 && keys.some((k) => (k === 3 || k === 6) && g.byKey[k].hold)),
+          B: need > 5 || g.peak > 5,
         };
         // A key pressed again while its own hold has not ended: the chart asks for the impossible.
         const clash = keys.filter((k) => heldKeys.has(k));
@@ -361,7 +418,15 @@
           // Nothing free enough: the cheapest assignment as if the busiest limbs were free, marked.
           const loose = { ...s, limbs: { ...s.limbs } };
           for (const l of LIMBS) loose.limbs[l] = { ...s.limbs[l], busy: -Infinity };
-          options = assignments(keys, loose, g.t, { L: true, R: true, LE: true, RE: true, B: true, H: true });
+          options = assignments(keys, loose, g.t, {
+            L: true,
+            R: true,
+            LE: true,
+            RE: true,
+            B: true,
+            H: true,
+            K: true,
+          });
           penalty = W.conflict;
         }
         for (const picks of options) {
@@ -405,6 +470,7 @@
               why.some((w) => w !== '伸到对侧' && w !== '肘压两键' && w !== '肘部按键') ||
               p.limb === 'B' ||
               p.limb === 'H' ||
+              p.limb === 'K' ||
               ((p.limb === 'LE' || p.limb === 'RE') && !n.hold),
             conflict: !!s.conflict,
             reason:
@@ -497,8 +563,66 @@
     for (const p of report.problems) p.lane = p.key - 1;
     return report;
   }
+  /*
+   * 保护套 right after a note on its own key (a jack whose second note is a 1-物量 short hold): the same
+   * limb touches again, as players do (单手硬抗, TAPE ERROR - 41 beats 16.75 / 17), instead of the other
+   * hand coming in. Such a "rider" is left out of the search and gets its leader's limb afterwards. Only a
+   * rider alone at its moment, within 0.25 s of its leader's release, with nothing on that key between.
+   */
+  function riders(chart, options) {
+    const { notes } = prepare(chart, options),
+      out = new Map(),
+      last = {},
+      at = new Map();
+    for (const n of notes) at.set(Math.round(n.t * 1e5), (at.get(Math.round(n.t * 1e5)) || 0) + 1);
+    for (const n of notes) {
+      const lead = last[n.key];
+      if (n.guard && lead && n.t - lead.te <= 0.25 + EPS && at.get(Math.round(n.t * 1e5)) === 1)
+        out.set(n.inputIndex, { lead: out.get(lead.inputIndex)?.lead ?? lead.inputIndex, n });
+      last[n.key] = n;
+    }
+    return out;
+  }
   function analyze(chart, options = {}) {
-    return withLanes(combined(chart, options));
+    const ride = riders(chart, options);
+    if (!ride.size) return withLanes(combined(chart, options));
+    const keep = [];
+    (chart.notes || []).forEach((_, i) => ride.has(i) || keep.push(i));
+    const r = combined({ ...chart, notes: keep.map((i) => chart.notes[i]) }, options);
+    for (const n of r.notes) n.inputIndex = keep[n.inputIndex];
+    for (const n of r.skipped) n.inputIndex = keep[n.inputIndex];
+    const byIndex = new Map(r.notes.map((n) => [n.inputIndex, n]));
+    for (const [index, { lead, n }] of ride) {
+      const base = byIndex.get(lead);
+      if (!base) continue;
+      r.notes.push({
+        ...base,
+        id: chart.notes[index].id ?? null,
+        inputIndex: index,
+        key: n.key,
+        beat: n.beat,
+        endBeat: n.end,
+        t: n.t,
+        end: n.te,
+        guard: true,
+        hard: false,
+        conflict: false,
+        reason: NAMES[base.limb] + ' · 同一只手再点一下（' + GUARD_TEXT + '）',
+      });
+      r.stats[base.limb]++;
+      r.stats.total++;
+    }
+    r.notes.sort((a, b) => a.t - b.t || a.key - b.key);
+    let gi = -1,
+      last = null;
+    for (const n of r.notes) {
+      if (last === null || Math.abs(n.t - last) > EPS) gi++;
+      last = n.t;
+      n.groupIndex = gi;
+    }
+    r.stats.groups = gi + 1;
+    r.signature = r.notes.map((d) => (d.limb.length === 1 ? d.limb : d.limb.toLowerCase()[0])).join('');
+    return withLanes(r);
   }
   function combined(chart, options) {
     const own = search(chart, options),
@@ -515,11 +639,22 @@
       ),
       rest = [],
       back = [];
-    const guards = new Set(own.notes.filter((n) => n.guard).map((n) => n.inputIndex));
+    const guards = new Set(own.notes.filter((n) => n.guard).map((n) => n.inputIndex)),
+      firstOf = new Map(),
+      chordBeat = new Map();
+    for (const n of own.notes)
+      if (!firstOf.has(n.groupIndex) || n.t < firstOf.get(n.groupIndex).t) firstOf.set(n.groupIndex, n);
+    for (const n of own.notes) chordBeat.set(n.inputIndex, firstOf.get(n.groupIndex).beat);
     (chart.notes || []).forEach((n, i) => {
       if (extra.has(i) || own.skipped.some((s) => s.inputIndex === i)) return;
       back.push(i);
-      rest.push({ id: n.id, lane: n.lane, beat: n.beat, end: guards.has(i) ? null : n.end });
+      // V26 gets each note at its chord's first beat, so a staggered chord stays a chord there too.
+      rest.push({
+        id: n.id,
+        lane: n.lane,
+        beat: chordBeat.get(i) ?? n.beat,
+        end: guards.has(i) ? null : n.end,
+      });
     });
     const v = F.analyzeStudio(
       { ...chart, mode: undefined, notes: rest },
@@ -561,18 +696,6 @@
       if (last === null || Math.abs(n.t - last) > EPS) gi++;
       last = n.t;
       n.groupIndex = gi;
-    }
-    // A hand reaching across while its forearm on the same side is down.
-    for (const n of notes) {
-      if (n.limb !== 'L' && n.limb !== 'R') continue;
-      const arm = n.limb + 'E';
-      const down = notes.some(
-        (m) => m.limb === arm && m.t <= n.t + EPS && (Math.abs(m.t - n.t) < EPS || m.end > n.t + EPS),
-      );
-      if (down && sideOf(n.key) !== n.limb) {
-        n.hard = true;
-        n.reason += ' · ' + NAMES[arm] + '按住时伸到对侧';
-      }
     }
     const count = (f) => notes.filter(f).length,
       groupsOf = (f) => new Set(notes.filter(f).map((d) => d.groupIndex)).size;
