@@ -38,6 +38,7 @@
   // by note value (a 1/16 is 150 ms at 100 BPM and 75 ms at 200). A stream with the hands alternating every
   // 57 ms (9669, 261 BPM) is 115 ms per hand: not fast.
   const FAST = 0.1,
+    CHORD_FAST = 0.125,
     BLUR = 0.045,
     // Inside a fast run of chords both hands are busy every few hundredths, so the limit is stricter: no
     // third press within 0.25 s (5867 Burn's tail: a hand on 4 at 0, 75, 225 ms is too much).
@@ -123,9 +124,10 @@
     lieDown: 2, // a forearm laid along the key its hand holds
     handBelow: 5, // a hand pressing below its resting elbow: the whole shoulder has to lift (elbow 2, hand 3)
     handFirst: 2.5, // a forearm taking a hold that appears alone while the hand on that side is free // belly and knee on the panel at once // per later note (up to 6) the hand of a holding forearm could not press
-    jack: 0.8, // same hand, same key, faster than FAST (the second of two: still fine)
+    jack: 2, // same hand, same key, faster than FAST (the second of two: still fine)
     tooFast: 12, // a third press in a row less than FAST apart by one limb
     pairFast: 4, // a forearm across two keys for a tap inside a fast run of chords
+    oneArm: 3, // a double in a fast run of doubles not played by one arm's hand + elbow
     anchor: 6, // a run of doubles with one fixed key: the fixed key stays with the hand on its side
     topTwist: 3, // elbow 1 + hand 4 or elbow 4 + hand 1: 1 + 2 / 4 + 5 come first
     blurElbow: 10, // an elbow inside a run of single notes closer than the Perfect window (hands hard-hold it)
@@ -350,8 +352,11 @@
       for (const k of p.keys)
         for (const y of LIMBS)
           if (y !== p.limb && state.limbs[y].ends?.[k] !== undefined) {
-            const gone = t - state.limbs[y].ends[k];
-            if (gone > -EPS && gone < 0.6) c += W.swap;
+            const gone = t - state.limbs[y].ends[k],
+              // (Not after a tap: in a fast jack the other hand taking the key is the point — 18727 combo 351.)
+              // (Single notes only: in chords the same limbs keep their keys — 苹果铃声 1:43.)
+              tapped = group.notes.length === 1 && state.limbs[y].ends[k] - state.limbs[y].used < 0.1 + EPS;
+            if (gone > -EPS && gone < 0.6 && !tapped) c += W.swap;
           }
       // Straight off a 保护套 onto the next key round the ring, the hand slides over (no rush to get there).
       const slide =
@@ -384,7 +389,9 @@
           c += W.tooFast;
           why.push('连续高速，需要拆手');
         } else if (d < EPS && t - limb.used < FAST) {
-          c += W.jack;
+          // (A chord repeated by both hands is hard-held: 23896 combos 407–411; the higher price is for a
+          // single key, which the other hand could take — 18727 combo 351.)
+          c += group.notes.length > 1 ? 0.8 : W.jack;
           why.push('同手快速连打');
         }
         // With its elbow resting on a key, the hand reaches that key's neighbours by turning the forearm: not
@@ -395,7 +402,9 @@
           // left hand on 4.)
           rest = Object.keys(ex?.ends || {})
             .map(Number)
-            .filter((y) => ex.ends[y] > t + EPS || (group.fast && t - ex.used < 2.5 * FAST))
+            .filter(
+              (y) => ex.ends[y] > t + EPS || ((group.fast || group.fastChords) && t - ex.used < 2.5 * FAST),
+            )
             .concat(at[elbowArm]?.keys || []),
           turn = rest.length === 1 && ARM_PAIRS[elbowArm].some(([h, e]) => h === key && e === rest[0]);
         const row = (k) => (k === 1 || k === 4 ? 0 : k === 2 || k === 5 ? 1 : 2);
@@ -498,6 +507,17 @@
       cost += W.crossed;
       for (const n of notes) if (n.p.limb === 'L' || n.p.limb === 'R') n.why.push('双手交叉');
     }
+    // 6.17.10: inside a fast run of doubles each double is one arm — its hand and its elbow — and the arms
+    // take turns (Burn's tail: 45 = right hand 4 + right elbow 5, 14 = left elbow 1 + left hand 4; 苹果铃声
+    // combo 1551: 32 = left elbow 3 + left hand 2, 41 = right elbow 4 + right hand 1). Two hands, or a forearm
+    // lying across both keys, cost more there.
+    if (group.fastChords && picks.length && new Set(group.notes.map((n) => n.key)).size === 2) {
+      const limbs = picks
+        .map((p) => p.limb)
+        .sort()
+        .join('');
+      if (!['LLE', 'RRE'].includes(limbs)) cost += W.oneArm;
+    }
     return explain ? { cost, notes } : cost;
   }
   function advance(state, picks, group, cost, lag) {
@@ -587,7 +607,9 @@
         }
         const run = groups.slice(a, best.b + 1),
           others = new Set(run.map((g) => g.notes.find((n) => n.key !== best.k).key));
-        if (run.length >= 4 && others.size >= 3) for (const g of run) g.anchor = best.k;
+        // Only when the doubles are many (six and more): in a short stretch the hands may swap for a moment —
+        // 14, 12, 15: left 1, then left 2 / right 1, then left 1 again — which costs a player little.
+        if (run.length >= 6 && others.size >= 3) for (const g of run) g.anchor = best.k;
         a = best.b + 1;
       }
       i = j + 1;
@@ -605,6 +627,22 @@
         g.fast = run.length >= 3;
         g.fastChords = run.length >= 3 && chords >= 3 && chords * 2 >= run.length;
       }
+      i = j + 1;
+    }
+    // 6.17.10: doubles alternating a little slower still need both arms (苹果铃声 combo 1551: 32 41 32 41 …
+    // every 107 ms with the right knee on 6: left elbow 3 + left hand 2, right elbow 4 + right hand 1). Runs of
+    // doubles only — at least four in a row, all of two keys, under CHORD_FAST apart.
+    const pairOf = (g) => g.notes.length === 2 && new Set(g.notes.map((n) => n.key)).size === 2;
+    for (let i = 0; i < groups.length;) {
+      let j = i;
+      while (
+        j + 1 < groups.length &&
+        pairOf(groups[j]) &&
+        pairOf(groups[j + 1]) &&
+        groups[j + 1].t - groups[j].t < CHORD_FAST
+      )
+        j++;
+      if (j - i >= 3) for (let k = i; k <= j; k++) groups[k].fastChords = true;
       i = j + 1;
     }
     const beam = Math.max(4, Math.min(256, options.beam || 24));
@@ -821,9 +859,29 @@
       last = {},
       at = new Map();
     for (const n of notes) at.set(Math.round(n.t * 1e5), (at.get(Math.round(n.t * 1e5)) || 0) + 1);
+    // 6.17.10: a 保护套 inside a jack — another note on its key soon after, too (18727 combo 351–353: 6, 6 保护套,
+    // 6 every 75 ms) — is just a tap of that jack, and a jack that fast is split between the hands (交互).
+    const nextOnKey = (n) => notes.find((m) => m.key === n.key && m.t > n.t + EPS);
     for (const n of notes) {
-      const lead = last[n.key];
-      if (n.guard && lead && n.t - lead.te <= 0.25 + EPS && at.get(Math.round(n.t * 1e5)) === 1)
+      const lead = last[n.key],
+        after = nextOnKey(n),
+        inJack = after && after.t - n.t < 0.2 + EPS && n.t - lead?.t < 0.2 + EPS,
+        // (and nothing else in between: 1, 4, 1, 4 保护套 every 107 ms is 交互, not one hand — 苹果铃声 combo 1916)
+        between = lead && notes.some((m) => m.t > lead.t + EPS && m.t < n.t - EPS),
+        // (nor when the next note of any key follows within 0.15 s: then it is part of a fast interaction)
+        rushed = notes.some((m) => m.t > n.t + EPS && m.t < n.t + 0.15);
+      if (rushed) {
+        last[n.key] = n;
+        continue;
+      }
+      if (
+        n.guard &&
+        lead &&
+        !inJack &&
+        !between &&
+        n.t - lead.te <= 0.25 + EPS &&
+        at.get(Math.round(n.t * 1e5)) === 1
+      )
         out.set(n.inputIndex, { lead: out.get(lead.inputIndex)?.lead ?? lead.inputIndex, n });
       last[n.key] = n;
     }
@@ -880,10 +938,27 @@
         .filter((n) => n.limb !== 'L' && n.limb !== 'R')
         .map((n) => [n.t - 0.05, Math.max(n.end, n.t) + 0.05]),
       during = (n) => busy.some(([a, b]) => n.t <= b && Math.max(n.end, n.t) >= a);
+    // 6.17.10: a 保护套 with another note within 0.15 s before or after is a tap of a fast interaction; V26
+    // reads it as a hold and keeps one hand on it (苹果铃声 combo 1916: 1 4 1 4 保护套 every 107 ms).
+    const starts = own.notes.map((n) => n.t),
+      near = (n) => starts.some((t) => Math.abs(t - n.t) > EPS && Math.abs(t - n.t) < 0.15),
+      // the whole run around it too (notes chained less than 0.15 s apart), so one solver plays it
+      quick = new Set();
+    {
+      const sorted = [...own.notes].sort((a, b) => a.t - b.t);
+      for (let i = 0; i < sorted.length;) {
+        let j = i;
+        while (j + 1 < sorted.length && sorted[j + 1].t - sorted[j].t < 0.15) j++;
+        const run = sorted.slice(i, j + 1);
+        if (run.some((n) => n.guard && near(n))) for (const n of run) quick.add(n.inputIndex);
+        i = j + 1;
+      }
+    }
+    const quickGuard = (n) => quick.has(n.inputIndex);
     const extra = new Map(
       // (Fast runs of double chords are ours too: V26 splits by note value, and has no elbows.)
       own.notes
-        .filter((n) => !n.hand || n.limb.length > 1 || during(n) || n.fastChords || n.anchor)
+        .filter((n) => !n.hand || n.limb.length > 1 || during(n) || n.fastChords || n.anchor || quickGuard(n))
         .map((n) => [n.inputIndex, n]),
     );
     // A hand holding one of our notes is not free for V26 either, which never sees that hold: notes that

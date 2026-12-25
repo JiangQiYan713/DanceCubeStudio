@@ -430,7 +430,8 @@ const DCPages = (() => {
       event.preventDefault();
       $('homeBtn').click();
     };
-    // 6.14.0: the only place to check for updates; it asks first, then opens the terminal.
+    // 6.14.0: it asks first, then opens the terminal. 6.17.10: shown on 主页 only when a new version was found;
+    // checking by hand is in 应用设置 → 更新与诊断.
     $('homeUpdateBtn').onclick = () => {
       openModal(
         header('检查更新') +
@@ -495,16 +496,14 @@ const DCPages = (() => {
     $('libDeletePicked').onclick = () => deleteSongsModal(tickedSongs(), () => setManaging(false));
     $('libGroupsBtn').onclick = () => libraryManager(new Set(ticked));
     const tools = {
-      keytest: () => {
-        $('playLabBtn').click();
-        requestAnimationFrame(() => document.querySelector('[data-play-page="keytest"]')?.click());
+      // 6.17.10: 键位测试, 存储明细 and 运行记录 moved to 应用设置, 试玩 is in the song library only.
+      consent: () => {
+        openModal(header('制谱须知') + '<div class="modal-content" id="consentAbout"></div>');
+        window.DCChartConsent?.renderSettings($('consentAbout'), { toast, full: true });
       },
-      play: () => $('playLabBtn').click(),
       rec: () => $('recLabBtn').click(),
       skin: () => $('skinBtn').click(),
-      storage: () => DCStorageReport.open(),
       convert: () => DCConvert.open(),
-      tasklog: () => DCTask.historyModal(),
       guide: () => $('userGuideBtn').click(),
       dev: () => $('devGuideBtn').click(),
       plan: () => $('planBtn').click(),

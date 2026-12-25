@@ -9,7 +9,7 @@
  *
  * For diagnosis, the task that is running is noted in localStorage while it runs. If the page ends in the
  * middle (the system closing the app for lack of memory, a crash), the next start reports which task and
- * step it was, and the last 30 tasks with their steps and times are listed in 工具 → 运行记录.
+ * step it was, and the last 30 tasks with their steps and times are listed in 应用设置 → 更新与诊断 → 运行记录.
  */
 'use strict';
 const DCTask = (() => {
@@ -197,7 +197,7 @@ const DCTask = (() => {
     return finished;
   }
 
-  /** 工具 → 运行记录: the last tasks, their steps and times. */
+  /** 应用设置 → 运行记录: the last tasks, their steps and times. */
   function historyModal() {
     const label = { ok: '完成', stopped: '已停止', error: '失败', interrupted: '应用在此中断' },
       rows = history();

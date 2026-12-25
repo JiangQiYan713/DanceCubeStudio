@@ -148,7 +148,7 @@ assert.ok(thanks.includes('手序分析基于大枫树·枫律 V26（梅普露�
 assert.ok(thanks.includes('## 灵感与参考作品') && thanks.includes('轩糖'));
 assert.ok(!legal.includes('## 灵感与参考作品') && legal.includes('(THANKS.md)'));
 assert.ok(index.includes('data-page-tool="thanks"') && index.includes('id="thanksBtn"'));
-assert.ok(index.includes('指南、计划、法律声明、致谢'));
+assert.ok(index.includes('指南、制谱须知、法律声明、致谢'));
 const hands = fs.readFileSync(path.join(dist, 'HANDS.md'), 'utf8');
 assert.ok(hands.includes('V26') && hands.includes('梅普露'));
 // 全连率: the official rate counts official charts only.
@@ -305,6 +305,45 @@ console.log('hands6170 ok');
     }).notes;
   for (const n of seaOf('21 13 16 15 14 15 16 13 21')) assert.equal(n.limb, n.lane === 0 ? 'L' : 'R');
   for (const n of seaOf('45 46 43 42 41 42 43 46 45')) assert.equal(n.limb, n.lane === 3 ? 'R' : 'L');
+  // 6.17.10: 苹果铃声 combo 1551: right knee holds 6, then 32 41 32 41 … every 107 ms: left elbow 3 + left hand
+  // 2, right elbow 4 + right hand 1.
+  const inter = H.analyze({
+    bpm: 140,
+    notes: [
+      hold(5, 282, 288),
+      ...Array.from({ length: 8 }, (_, i) =>
+        (i % 2 ? [0, 3] : [2, 1]).map((l) => tap(l, 286 + i * 0.25)),
+      ).flat(),
+    ],
+  });
+  const shapeOf = (r) =>
+    r.notes
+      .filter((n) => n.beat >= 286.5)
+      .map((n) => n.lane + 1 + n.limb)
+      .join(' ');
+  assert.equal(inter.notes.find((n) => n.lane === 5).limb, 'K');
+  assert.ok(/^(2L 3LE 1R 4RE ?)+$/.test(shapeOf(inter)), shapeOf(inter));
+  // 保护套 in a fast jack (18727 combo 351–353: 6, 6 保护套, 6 every 75 ms) and in a fast 1 4 1 4 run (苹果铃声
+  // combo 1916, every 107 ms): taps of an interaction, split between the hands.
+  const g = (lane, beat) => ({ lane, beat, end: beat + 1 / 16 });
+  const jack = H.analyze({
+    bpm: 200,
+    notes: [tap(5, 132.25), g(5, 132.5), tap(5, 132.75), g(3, 133), tap(2, 133.25)],
+  });
+  const six = jack.notes.filter((n) => n.lane === 5).map((n) => n.limb);
+  assert.notEqual(six[0], six[1]);
+  assert.notEqual(six[1], six[2]);
+  const run = H.analyze({
+    bpm: 140,
+    notes: [tap(0, 370.5), tap(2, 370.5), g(0, 371), g(3, 371.25), g(0, 371.5), g(3, 371.75)],
+  });
+  assert.equal(
+    run.notes
+      .filter((n) => n.beat >= 371)
+      .map((n) => n.lane + 1 + n.limb)
+      .join(' '),
+    '1L 4R 1L 4R',
+  );
   const stream = H.analyze({
     bpm: 261,
     notes: Array.from({ length: 64 }, (_, i) => tap([0, 5, 1, 4, 2, 3, 1, 4][i % 8], 100 + i * 0.25)),

@@ -426,7 +426,7 @@ async function boot() {
             : '上次页面因内存不足被系统结束'
           : '上次应用被关闭') +
           (lost ? '，当时在“' + lost.title + (lost.step ? ' · ' + lost.step : '') + '”' : '') +
-          '；详情见 工具 → 运行记录',
+          '；详情见 应用设置 → 更新与诊断 → 运行记录',
       );
     probeRefreshRate();
     requestAnimationFrame(frame);

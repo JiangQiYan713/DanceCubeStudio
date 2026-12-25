@@ -92,7 +92,7 @@
       const history = Array.isArray(result?.history) ? result.history : [];
       box.innerHTML = `<div class="update-versions"><div><small>安卓客户端</small><b>${e(info.app || '未知')}</b><span>versionCode ${e(info.appCode || '—')}</span></div><div><small>已下载的代码</small><b>${e(info.site || siteVersion || '未知')}</b><span>正在运行 ${e(siteVersion || '—')}</span></div></div><label class="check-line"><input id="updateAuto" type="checkbox" ${info.auto !== false ? 'checked' : ''}> 启动时自动检查更新</label><div id="updateResult" class="update-result">${
         !result
-          ? '<p class="field-hint">在主页右上角点“检查更新”后，这里列出最新版本和历史版本，可以回滚。</p>'
+          ? '<p class="field-hint">点上面的“检查更新”后，这里列出最新版本和历史版本，可以回滚。</p>'
           : !result.ok
             ? `<p class="field-hint">检查更新失败：${e(result.error || '未知原因')}</p>`
             : `${

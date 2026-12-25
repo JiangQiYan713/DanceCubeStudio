@@ -76,16 +76,16 @@ const cold = (h) => h >= 90 && h < 300;
     const groups = [...doc.querySelectorAll('[data-settings-group]')];
     assert.deepEqual(
       groups.map((b) => b.textContent),
-      ['外观', '谱面与试玩', '设备与数据'],
+      ['外观', '编辑与预览', '游玩与判定', '存储与数据', '更新与诊断'],
     );
     groups[1].click();
     const visible = () =>
       [...doc.querySelectorAll('[data-settings-tab]')].filter((t) => !t.hidden).map((t) => t.textContent);
-    assert.deepEqual(visible(), ['谱面编辑区', '预览画面', '节拍音', '制谱须知']);
+    assert.deepEqual(visible(), ['谱面编辑区', '预览画面', '3D 演出']);
     assert(!doc.querySelector('[data-settings-page="editor"]').hidden);
     groups[0].click();
     doc.querySelector('[data-settings-tab="cursor"]').click();
-    assert.deepEqual(visible(), ['外观主题', '网站背景', '光标', '其它']);
+    assert.deepEqual(visible(), ['外观主题', '网站背景', '光标', '布局与操作', '趣味']);
     await until(
       () => doc.querySelectorAll('.builtin-cards [data-cursor-use]').length === 40,
       'built-in cards',

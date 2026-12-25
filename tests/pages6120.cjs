@@ -60,10 +60,17 @@ const $ = (id) => doc.getElementById(id);
     // 工具 and 关于.
     doc.querySelector('[data-home="tools"]').click();
     assert.equal($('toolsPage').hidden, false);
-    doc.querySelector('[data-page-tool="storage"]').click();
+    // 6.17.10: 工具 keeps the tools only; 存储明细 (and 键位测试, 运行记录) moved to 应用设置, 试玩 to the library.
+    assert.deepEqual(
+      [...doc.querySelectorAll('#toolsPage [data-page-tool]')].map((b) => b.dataset.pageTool),
+      ['rec', 'skin', 'convert'],
+    );
+    doc.querySelector('#toolsPage [data-page-home]').click();
+    w.DCWebSettings.open();
+    doc.querySelector('[data-settings-tab="storage"]').click();
+    doc.querySelector('[data-settings-launch="storage"]').click();
     await until(() => $('modal').open && $('storageReport'), 'storage panel');
     $('modal').close();
-    doc.querySelector('#toolsPage [data-page-home]').click();
     doc.querySelector('[data-home="about"]').click();
     assert.equal($('aboutPage').hidden, false);
     // The editor's own tool buttons still choose tools (6.12.0 tiles use data-page-tool).

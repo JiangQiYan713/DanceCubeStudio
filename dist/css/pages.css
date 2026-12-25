@@ -51,6 +51,10 @@ html[data-app-page]:not([data-app-page='editor']) .mobile-tabs {
   width: 16px;
   height: 16px;
 }
+/* 6.17.10: the update button shows only when a new version was found (checking is in 应用设置). */
+.home-corner #homeUpdateBtn:not(.has-update) {
+  display: none;
+}
 .home-corner button.has-update {
   border-color: var(--accent);
   color: var(--accent);

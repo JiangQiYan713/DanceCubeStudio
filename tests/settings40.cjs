@@ -142,10 +142,10 @@ const $ = (id) => d.getElementById(id),
   try {
     await w.DCWebSettings.init(hooks);
     w.DCWebSettings.open();
-    assert.equal(d.querySelectorAll('.web-setting-group').length, 12); // 6.12.0: 保存与同步; 6.14.0: 制谱须知
+    assert.equal(d.querySelectorAll('.web-setting-group').length, 15); // 6.12.0: 保存与同步; 6.14.0: 制谱须知; 6.17.10: 3D 演出, 键位测试, 存储明细, 运行记录 in, 制谱须知 out
     assert(
       d.querySelectorAll('.web-setting-group:not([hidden])').length === 1 &&
-        d.querySelectorAll('[data-settings-tab]').length === 12,
+        d.querySelectorAll('[data-settings-tab]').length === 15,
       'one category is shown at a time',
     );
     assert(

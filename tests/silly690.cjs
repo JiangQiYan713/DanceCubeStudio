@@ -69,7 +69,7 @@ const M = w.DCSillyMode,
   assert.equal(w.localStorage.length, 0, 'nothing saved');
 
   const settings = fs.readFileSync(distFile('web-settings'), 'utf8');
-  assert(settings.includes("['appearance', '外观', ['look', 'wallpaper', 'cursor', 'other']]"));
+  assert(settings.includes("['appearance', '外观', ['look', 'wallpaper', 'cursor', 'device', 'other']]"));
   assert(!/silly/i.test(fs.readFileSync(distFile('settings-core'), 'utf8')), 'not a saved setting');
   console.log('PASS 精神病模式: asks first, folded list, swaps and restores, never saved.');
 })().catch((err) => {

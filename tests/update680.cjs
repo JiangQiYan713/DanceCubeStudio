@@ -71,9 +71,10 @@ assert(autoBox.checked);
 autoBox.checked = false;
 autoBox.dispatchEvent(new w.Event('change'));
 assert.deepEqual(calls.at(-1), ['auto', false]);
-// 6.14.0: no check button here (主页 → 检查更新 only); the last answer is shown when the page opens.
+// 6.14.0: the last answer is shown when the page opens. 6.17.10: the check button sits above this box (in
+// the settings page, data-settings-launch="update"), not inside it.
 assert(!box.querySelector('#updateCheck'));
-assert(/主页右上角/.test(box.textContent));
+assert(/点上面的“检查更新”/.test(box.textContent));
 
 // A code-only version: only the code is offered.
 w.DCUpdateResult(

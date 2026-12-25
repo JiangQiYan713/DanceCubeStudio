@@ -157,13 +157,15 @@ w.fetch = async (input, init = {}) => {
     $('consentAgree').click();
     await until(() => doc.documentElement.dataset.appPage === 'editor', 'editor after agreeing');
     assert.equal(JSON.parse(w.localStorage.getItem('dc-studio-chart-consent')).upload, true);
-    // Withdrawn in the settings: the editor goes, and 没有 reminds where to withdraw.
-    w.DCWebSettings.open();
-    doc.querySelector('[data-settings-tab="consent"]').click();
-    assert.match($('consentCenter').textContent, /已于/);
+    // Withdrawn under 关于 → 制谱须知 (6.17.10; was in the settings): the editor goes, and 没有 reminds where
+    // to withdraw.
+    w.DCPages.show('about');
+    doc.querySelector('[data-page-tool="consent"]').click();
+    assert.match($('consentAbout').textContent, /已于/);
+    assert.match($('consentAbout').textContent, /官方自制谱上传须知/);
     $('consentWithdraw').click();
     assert.equal(w.DCChartConsent.agreed(), false);
-    assert.equal(doc.documentElement.dataset.appPage, 'library');
+    assert.notEqual(doc.documentElement.dataset.appPage, 'editor');
     if ($('modal').open) $('modal').close();
     await openEditor();
     tickAll();
@@ -203,6 +205,10 @@ w.fetch = async (input, init = {}) => {
     assert.equal(opened, 1);
     w.DCUpdateTerminal.open = realOpen;
     assert.match($('homeUpdateBtn').textContent, /检查更新/);
+    // 6.17.10: checking by hand is in 应用设置 → 更新与诊断.
+    w.DCWebSettings.open();
+    assert(doc.querySelector('#settingsPage-update [data-settings-launch="update"]'));
+    $('modal').close();
     assert(!doc.querySelector('[data-page-tool="update"]'));
 
     // ---- The terminal: 停止 turns grey where the work cannot stop ----

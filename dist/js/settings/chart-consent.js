@@ -1,7 +1,7 @@
 /* 6.14.0 制谱须知: before the editor opens for the first time the user agrees, item by item, that this is a
    third-party tool and that its charts cannot be uploaded to the official service or machines as they are.
    Those who want to publish officially read the official upload notice (scrolled to the end). Kept on
-   this device; withdrawn in 设置 → 谱面与试玩 → 制谱须知, after which it is asked again. Not agreeing
+   this device; read again and withdrawn in 关于 → 制谱须知 (6.17.10; was 设置), after which it is asked again. Not agreeing
    leaves the editor (back to the library) and asks again next time. */
 'use strict';
 (function (root) {
@@ -135,7 +135,7 @@
         $('consentNoUpload').onclick = noUpload;
       };
       const noUpload = () => {
-        d.innerHTML = `<h3 id="consentTitle">已记录：暂无上传官方的需求</h3><p class="modal-copy">如果以后需要上传官方机台，请到 设置 → 谱面与试玩 → 制谱须知 撤回同意，再次进入编辑器时即可查看官方上传须知。</p><div class="modal-actions"><button type="button" id="consentBack">返回上一步</button><button type="button" class="primary" id="consentAgree">我知道了，进入编辑器</button></div>`;
+        d.innerHTML = `<h3 id="consentTitle">已记录：暂无上传官方的需求</h3><p class="modal-copy">如果以后需要上传官方机台，请到 关于 → 制谱须知 撤回同意，再次进入编辑器时即可查看官方上传须知。</p><div class="modal-actions"><button type="button" id="consentBack">返回上一步</button><button type="button" class="primary" id="consentAgree">我知道了，进入编辑器</button></div>`;
         $('consentBack').onclick = step2;
         $('consentAgree').onclick = () => {
           save(false);
@@ -166,12 +166,12 @@
     });
     return pending;
   }
-  /** 设置 → 谱面与试玩 → 制谱须知. */
-  function renderSettings(box, { toast = () => {} } = {}) {
+  /** 关于 → 制谱须知 (full: the items and notices too, to read again). */
+  function renderSettings(box, { toast = () => {}, full = false } = {}) {
     if (!box) return;
     const draw = () => {
       const v = read();
-      box.innerHTML = `<p class="modal-copy">${v ? `已于 ${e(new Date(v.at).toLocaleString('zh-CN'))} 同意。上传官方的需求：${v.upload ? '有（已阅读官方上传须知）' : '没有'}。` : '尚未同意：下次进入谱面编辑器时会逐条询问。'}</p>${v ? '<button type="button" id="consentWithdraw" class="danger-text">撤回同意</button>' : ''}<p class="field-hint">撤回后，进入编辑器前会重新确认，并可以重新选择是否查看官方上传须知。歌曲和谱面不受影响。</p>`;
+      box.innerHTML = `${full ? `<ol class="consent-items">${ITEMS.map((t) => `<li>${e(t)}</li>`).join('')}</ol>${noticeHTML()}` : ''}<p class="modal-copy">${v ? `已于 ${e(new Date(v.at).toLocaleString('zh-CN'))} 同意。上传官方的需求：${v.upload ? '有（已阅读官方上传须知）' : '没有'}。` : '尚未同意：下次进入谱面编辑器时会逐条询问。'}</p>${v ? '<button type="button" id="consentWithdraw" class="danger-text">撤回同意</button>' : ''}<p class="field-hint">撤回后，进入编辑器前会重新确认，并可以重新选择是否查看官方上传须知。歌曲和谱面不受影响。</p>`;
       const b = box.querySelector('#consentWithdraw');
       if (b)
         b.onclick = () => {

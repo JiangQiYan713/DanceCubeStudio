@@ -702,22 +702,28 @@
   const PAGES = [
     ['look', '外观主题'],
     ['wallpaper', '网站背景'],
+    ['cursor', '光标'],
     ['device', '布局与操作'],
+    ['other', '趣味'],
     ['editor', '谱面编辑区'],
     ['preview', '预览画面'],
-    ['cursor', '光标'],
+    ['stage', '3D 演出'],
+    ['keytest', '键位测试'],
     ['sound', '节拍音'],
-    ['consent', '制谱须知'],
-    ['backup', '备份与恢复'],
     ['save', '保存与同步'],
+    ['storage', '存储明细'],
+    ['backup', '备份与恢复'],
     ['update', '更新与版本'],
-    ['other', '其它'],
+    ['tasklog', '运行记录'],
   ];
-  // Two levels since 6.6.0: a few groups, each with its pages.
+  // Two levels since 6.6.0: a few groups, each with its pages. 6.17.10: only settings live here — tools are on
+  // 工具, official data under 官方账号, documents (制谱须知 included) under 关于; 键位测试 joins 游玩与判定.
   const GROUPS = [
-    ['appearance', '外观', ['look', 'wallpaper', 'cursor', 'other']],
-    ['chart', '谱面与试玩', ['editor', 'preview', 'sound', 'consent']],
-    ['system', '设备与数据', ['device', 'save', 'backup', 'update']],
+    ['appearance', '外观', ['look', 'wallpaper', 'cursor', 'device', 'other']],
+    ['chart', '编辑与预览', ['editor', 'preview', 'stage']],
+    ['play', '游玩与判定', ['keytest', 'sound']],
+    ['system', '存储与数据', ['save', 'storage', 'backup']],
+    ['update', '更新与诊断', ['update', 'tasklog']],
   ];
   const groupOf = (key) => GROUPS.find((g) => g[2].includes(key));
   let openPage = 'look';
@@ -836,7 +842,6 @@
         ),
       preview: () =>
         group('音符与特效', grid(fields.notes)) +
-        group('玩法分析 · 3D 演出', grid(fields.arms)) +
         group(
           '性能',
           grid(fields.performance) +
@@ -908,9 +913,28 @@
           `<button id="restoreWebDefaults" type="button">恢复网页默认设置…</button><div id="webResetConfirm" hidden><p class="modal-copy">确认恢复网页默认设置？歌曲、谱面、音乐和皮肤保留。</p><button id="confirmWebDefaults" type="button">确认恢复默认</button></div><p class="field-hint">全部重置会清除本机的歌曲、谱面、分析、皮肤、配方模板和网页设置，并退出官方账号。</p><button id="settingsResetAll" type="button" class="danger-text">全部重置…</button>`,
         ),
       // 6.8.0: filled by update-center.js after the form is in place.
-      update: () => '<div id="updateCenter" class="update-center"></div>',
+      update: () =>
+        group(
+          '检查更新',
+          `<p class="field-hint">${root.DC_ANDROID ? '连接 GitHub（或加速节点）读取最新版本，显示每一步，可以随时停止；发现新版本时会再问你是否更新。' : '重新读取网站的文件清单，看是否有更新的版本。'}主页只在发现新版本时显示提示。</p><button type="button" data-settings-launch="update">检查更新</button>`,
+        ) + '<div id="updateCenter" class="update-center"></div>',
+      stage: () => group('玩法分析 · 3D 演出', grid(fields.arms)),
+      keytest: () =>
+        group(
+          '键位测试',
+          `<p class="field-hint">不需要谱面，检查判定区与按键是否顺手、延迟是否合适。会先应用这里的设置再打开。</p><button type="button" data-settings-launch="keytest">打开键位测试</button>`,
+        ),
+      storage: () =>
+        group(
+          '存储明细',
+          `<p class="field-hint">每首歌、缓存（含官方曲绘缓存）和应用本体各占多少空间。</p><button type="button" data-settings-launch="storage">查看存储明细</button>`,
+        ),
+      tasklog: () =>
+        group(
+          '运行记录',
+          `<p class="field-hint">较长操作的每一步与用时，便于排查卡顿和闪退。</p><button type="button" data-settings-launch="tasklog">查看运行记录</button>`,
+        ),
       save: () => '<div id="saveCenter" class="save-center"></div>',
-      consent: () => '<div id="consentCenter"></div>',
       other: () => '<div id="sillyMode"></div>',
     };
     hooks.open(
@@ -1110,7 +1134,6 @@
     updateDependencies();
     root.DCUpdateCenter?.render($('updateCenter'), { esc: e, toast: hooks.toast });
     root.DCSaveCenter?.render($('saveCenter'), { esc: e, toast: hooks.toast });
-    root.DCChartConsent?.renderSettings($('consentCenter'), { toast: hooks.toast });
     root.DCSillyMode?.renderSetting($('sillyMode'), { esc: e });
     root.DCBuiltin?.render($('builtinCenter'), { esc: e });
     function updateSoundTotal() {
@@ -1209,6 +1232,26 @@
       return commitPreferences(value, records);
     }
 
+    // Pages that open a tool: settings changed so far are applied first, then the tool opens.
+    const LAUNCH = {
+      keytest: () => {
+        $('playLabBtn').click();
+        requestAnimationFrame(() => document.querySelector('[data-play-page="keytest"]')?.click());
+      },
+      storage: () => root.DCStorageReport?.open(),
+      tasklog: () => root.DCTask?.historyModal(),
+      update: () => root.DCUpdateTerminal?.open(),
+    };
+    for (const b of form.querySelectorAll('[data-settings-launch]'))
+      b.onclick = async () => {
+        try {
+          await commit(collect());
+        } catch (err) {
+          return status(err.message);
+        }
+        close();
+        LAUNCH[b.dataset.settingsLaunch]?.();
+      };
     form.onsubmit = async (event) => {
       event.preventDefault();
       try {

@@ -98,7 +98,7 @@ const DCStartup = (() => {
       bridge.pageChecks?.();
     } catch {}
     if (!info.auto) {
-      step('update', 'skip', '已设为手动检查（主页右上角“检查更新”）');
+      step('update', 'skip', '已设为手动检查（应用设置 → 更新与诊断）');
       return null;
     }
     if (navigator.onLine === false) {
@@ -122,7 +122,9 @@ const DCStartup = (() => {
         step(
           'update',
           'ok',
-          '有新版本 ' + (p.siteNewer ? result.site : result.app?.version) + '，可在主页右上角更新',
+          '有新版本 ' +
+            (p.siteNewer ? result.site : result.app?.version) +
+            '，可在主页右上角或 应用设置 → 更新与诊断 更新',
         );
         markUpdate(true);
       }
