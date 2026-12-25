@@ -229,6 +229,26 @@ console.log('hands6170 ok');
       .join(' '),
     '2L 5R 3L 6R',
   );
+  // 6.17.6: a four-key hold built up one key at a time, then four taps on the same keys (5867 Burn's opening):
+  // right hand 5, left hand on the 6 tap (the right hand is holding), right elbow 6, left elbow 3 (never the
+  // elbow above the hand), left hand 2; the taps go to the same four limbs.
+  const burn = H.analyze({
+    bpm: 200,
+    notes: [
+      hold(4, 0, 27),
+      tap(5, 4),
+      hold(5, 8, 27),
+      tap(2, 12),
+      hold(2, 16, 27),
+      tap(1, 20),
+      hold(1, 24, 27),
+      tap(1, 28),
+      tap(5, 28),
+      tap(4, 28),
+      tap(2, 28),
+    ],
+  });
+  assert.equal(burn.notes.map((n) => n.lane + 1 + n.limb).join(' '), '5R 6L 6RE 3L 3LE 2L 2L 2L 3LE 5R 6RE');
   // 6.17.4: 6079 beats 208–221 — right hand 3, right elbow 6, then the forearm turns so the hand plays 5;
   // the belly takes 3 again, the head 4 last (3–6 is a hand–elbow pair both ways).
   const apple = H.analyze({
@@ -293,6 +313,22 @@ console.log('hands6170 ok');
       before = { arms, limbs };
     }
   }
+  // 6.17.6: with the forearm down, a pressing hand lands on its lane (within 3 cm along the panel).
+  const N = [0, Math.sin((25 * Math.PI) / 180), -Math.cos((25 * Math.PI) / 180)];
+  for (const v of [view, kneeView])
+    for (let t = 0; t < 4.2; t += 1 / 30) {
+      const { arms, limbs, lanes } = v.pose(t);
+      for (const side of ['L', 'R']) {
+        const l = limbs[side];
+        if (!l.hand.press || !(l.arm.on > 0.99) || l.arm.mix) continue;
+        const d = arms[side].wrist.map((x, i) => x - lanes[l.hand.press[0]][i]),
+          n = d[0] * N[0] + d[1] * N[1] + d[2] * N[2];
+        assert.ok(
+          Math.hypot(...d.map((x, i) => x - n * N[i])) < 0.03,
+          'hand off its lane at ' + t + ' ' + side,
+        );
+      }
+    }
   // Simulated effort: legs count when a knee goes up, and the busier chart costs more.
   const calm = S.create(
     { getContext: () => ctx2d, clientWidth: 640, clientHeight: 360 },

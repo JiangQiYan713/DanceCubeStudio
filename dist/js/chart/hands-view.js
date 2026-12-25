@@ -10,7 +10,7 @@
     asked = 0;
   function run(chart) {
     if (typeof Worker === 'undefined') return Promise.reject(Error('当前浏览器不支持后台计算'));
-    worker ||= new Worker('js/chart/hands-worker.js?v=6.17.5');
+    worker ||= new Worker('js/chart/hands-worker.js?v=6.17.6');
     const id = ++asked,
       { bpm, timings, audioBeat, offset, mode } = chart,
       notes = chart.notes.map(({ id, lane, beat, end }) => ({ id, lane, beat, end: end ?? null }));

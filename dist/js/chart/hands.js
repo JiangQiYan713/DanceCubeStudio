@@ -102,6 +102,7 @@
     slowRepeat: 5, // head or knee again within 0.6 s
     blockAhead: 2,
     kneeBelly: 8,
+    swap: 3, // per key just let go by another limb (within 0.6 s)
     handBelow: 5, // a hand pressing below its resting elbow: the whole shoulder has to lift (elbow 2, hand 3)
     handFirst: 2.5, // a forearm taking a hold that appears alone while the hand on that side is free // belly and knee on the panel at once // per later note (up to 6) the hand of a holding forearm could not press
     jack: 2.5, // same hand, same key, faster than 0.11 s
@@ -304,6 +305,15 @@
         hold = p.keys.some((k) => group.byKey[k].hold);
       let c = 0;
       const why = [];
+      // A key just let go is pressed again by the limb that held it: right after a four-key hold the four
+      // taps go to the same hands and elbows (5867 Burn, beat 28: left hand 2, left elbow 3, right hand 5,
+      // right elbow 6), not to two forearms lying across.
+      for (const k of p.keys)
+        for (const y of LIMBS)
+          if (y !== p.limb && state.limbs[y].ends?.[k] !== undefined) {
+            const gone = t - state.limbs[y].ends[k];
+            if (gone > -EPS && gone < 0.6) c += W.swap;
+          }
       // Straight off a 保护套 onto the next key round the ring, the hand slides over (no rush to get there).
       const slide =
         (p.limb === 'L' || p.limb === 'R') && limb.guard && t - limb.used < 0.15 && RING_NEXT(from, key);
@@ -347,7 +357,17 @@
         if (p.keys.some((k) => k === 1 || k === 4)) c += W.forearmHigh;
         // A hold that appears on its own goes to the free hand first: that is what a player does on sight,
         // even knowing the chart (TAPE ERROR - 41 ending: hands hold 2 / 4 first, elbows take 3 / 5 later).
-        const hand = state.limbs[p.limb[0]];
+        const hand = state.limbs[p.limb[0]],
+          rowOf = (k) => (k === 1 || k === 4 ? 0 : k === 2 || k === 5 ? 1 : 2);
+        // The elbow coming down above a key its own hand still holds (elbow 2 over a hand on 3): the same
+        // lifted shoulder as a hand turning below a resting elbow, whichever came first.
+        const handKeys = [
+          ...Object.keys(hand.ends || {})
+            .map(Number)
+            .filter((k) => hand.ends[k] > t + EPS),
+          ...(at[p.limb[0]]?.keys || []),
+        ];
+        if (p.keys.length === 1 && handKeys.some((k) => rowOf(k) > rowOf(p.keys[0]))) c += W.handBelow;
         if (hold && !at[p.limb[0]] && hand.busy <= t + EPS && group.notes.length === 1) c += W.handFirst;
         // A forearm on the far bottom key (right elbow on 3, left elbow on 6) reaches over like a hand does.
         if (p.keys.length === 1 && sideOf(p.keys[0]) !== p.limb[0]) c += W.cross;
@@ -713,9 +733,23 @@
         .map((n) => [n.t - 0.05, Math.max(n.end, n.t) + 0.05]),
       during = (n) => busy.some(([a, b]) => n.t <= b && Math.max(n.end, n.t) >= a);
     const extra = new Map(
-        own.notes.filter((n) => !n.hand || n.limb.length > 1 || during(n)).map((n) => [n.inputIndex, n]),
-      ),
-      rest = [],
+      own.notes.filter((n) => !n.hand || n.limb.length > 1 || during(n)).map((n) => [n.inputIndex, n]),
+    );
+    // A hand holding one of our notes is not free for V26 either, which never sees that hold: notes that
+    // start while one of ours is held stay ours too (5867 Burn, beat 4: the right hand holds 5, so the 6
+    // goes to the left hand, not to the right one), and so do notes up to 0.3 s after that hold, where the
+    // limb that just let go is the natural one again (beat 61: the left hand that held 1 takes 1). Repeat until
+    // nothing more joins.
+    for (let grew = true; grew;) {
+      grew = false;
+      const holds = [...extra.values()].filter((n) => n.end > n.t + EPS).map((n) => [n.t, n.end + 0.3]);
+      for (const n of own.notes)
+        if (!extra.has(n.inputIndex) && holds.some(([a, b]) => n.t > a + EPS && n.t < b - EPS)) {
+          extra.set(n.inputIndex, n);
+          grew = true;
+        }
+    }
+    const rest = [],
       back = [];
     const guards = new Set(own.notes.filter((n) => n.guard).map((n) => n.inputIndex)),
       firstOf = new Map(),

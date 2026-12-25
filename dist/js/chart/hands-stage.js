@@ -32,7 +32,7 @@
     CENTER = [0, 1.12, 0],
     AXIS_U = [1, 0, 0],
     AXIS_V = [0, Math.cos(TILT), Math.sin(TILT)],
-    NORMAL = [0, -Math.sin(TILT), -Math.cos(TILT)]; // towards the player
+    NORMAL = [0, Math.sin(TILT), -Math.cos(TILT)]; // towards the player (perpendicular to AXIS_U and AXIS_V)
   /* Two schemes (设置 → 预览画面 → 机械臂配色): bright, mid, dark per arm. */
   const SCHEMES = {
     'cyan-orange': {
@@ -165,7 +165,7 @@
     return i;
   }
   /* A limb that goes down and stays (forearm, head, body): 0 (away) … 1 (on the panel), and its lanes. */
-  function downAt(list, t) {
+  function downAt(list, t, blocked = null) {
     const i = at(list, t),
       e = list[i],
       n = list[i + 1];
@@ -188,7 +188,9 @@
       return out;
     }
     // A quick repeat on the same lanes: it stays down in between (no lifting for a few hundredths).
-    if (e && n && same(e, n) && n.t - e.end < 2 * EASE) return { on: 1, lanes: e.lanes };
+    // (Not if the hand presses in between where that forearm would not let it: then it lifts.)
+    if (e && n && same(e, n) && n.t - e.end < 2 * EASE && !blocked?.(e.lanes, e.end, n.t))
+      return { on: 1, lanes: e.lanes };
     // Going down for the next press and coming up from the last one can overlap: the larger wins, so the
     // value never jumps from one frame to the next.
     const rise = n && n.t - t < EASE ? ease(1 - (n.t - t) / EASE) : 0,
@@ -340,12 +342,25 @@
     }
     /* Where a head, belly or knee goes: its lanes, or between two sets while it moves over. */
     const placeOf = (x) => (x.mix ? lerp(middle(x.mix.from), middle(x.mix.to), x.mix.w) : middle(x.lanes));
+    /* Does the hand press, between a and b, a lane its forearm on `lanes` would not let it reach? */
+    const blockedBy = Object.fromEntries(
+      ['L', 'R'].map((side) => [
+        side,
+        (lanes, a, b) => {
+          const ok =
+            lanes.length === 1 ? ARM_PAIRS[side].filter(([, e]) => e === lanes[0]).map(([h]) => h) : [];
+          return tr[side].some(
+            (h) => h.t > a - 1e-6 && h.t < b + 1e-6 && h.lanes.some((l) => !ok.includes(l)),
+          );
+        },
+      ]),
+    );
     /* Limb states at time t. */
     function limbsAt(t) {
       const out = {};
       for (const side of ['L', 'R']) {
         const hand = handAt(tr[side], t, homeOf[side]),
-          arm = usesElbow[side] ? downAt(tr[side + 'E'], t) : { on: 0 },
+          arm = usesElbow[side] ? downAt(tr[side + 'E'], t, blockedBy[side]) : { on: 0 },
           down = arm.on > 0 ? forearmAt(side, arm, hand) : null;
         out[side] = { hand, arm, down };
       }
