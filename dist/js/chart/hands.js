@@ -32,6 +32,19 @@
   };
   const dist = (a, b) => Math.hypot(POS[a][0] - POS[b][0], POS[a][1] - POS[b][1]);
   const sideOf = (k) => (k <= 3 ? 'L' : 'R');
+  // Presses closer than this count as fast: two in a row one limb can force, a third needs a split.
+  // Presses of one limb less than FAST apart are fast: two of them a limb can force (硬抗), a third in a row
+  // needs a split (TAPE ERROR - 41 at 1:42: 4 4 5, 87 ms apart; 5867 Burn's tail, 75 ms). Judged by time, not
+  // by note value (a 1/16 is 150 ms at 100 BPM and 75 ms at 200). A stream with the hands alternating every
+  // 57 ms (9669, 261 BPM) is 115 ms per hand: not fast.
+  const FAST = 0.1,
+    // Inside a fast run of chords both hands are busy every few hundredths, so the limit is stricter: no
+    // third press within 0.25 s (5867 Burn's tail: a hand on 4 at 0, 75, 225 ms is too much).
+    tooFast = (limb, t, group) => {
+      const [a, b] = limb.recent || [];
+      if (a === undefined || b === undefined) return false;
+      return group.fastChords ? t - b < 0.25 - EPS : t - a < FAST && a - b < FAST;
+    };
   const RING = [1, 4, 5, 6, 3, 2],
     RING_NEXT = (a, b) => {
       const i = RING.indexOf(a),
@@ -51,7 +64,6 @@
       [4, 1],
       [1, 2],
       [2, 3],
-      [3, 6],
       [6, 3],
       [3, 2],
     ],
@@ -59,11 +71,12 @@
       [1, 4],
       [4, 5],
       [5, 6],
-      [6, 3],
       [3, 6],
       [6, 5],
     ],
   };
+  // (Never the left elbow on 6 or the right one on 3: with 3 and 6 for the elbows the left one always takes 3
+  // and the right one 6 — the other way round the arm looks broken (14384 combo 1130). Likewise 1 / 4.)
   // With the elbow still on a key the forearm can turn so the hand presses either neighbour of that key on
   // the ring 1-4-5-6-3-2 (it cannot reach over one: 2 and 4 have 1 between them): left elbow on 3 → hand on
   // 2 or 6, on 2 → 1 or 3; right elbow on 5 → 4 or 6, on 6 → 5 or 3 (6079 at 2:10: elbows hold 3 and 5,
@@ -76,8 +89,10 @@
   const REACH = {
     L: [[1], [2], [3], [4], [5], [6]],
     R: [[4], [5], [6], [1], [2], [3]],
-    LE: uniq([...ARM_PAIRS.LE.map(([, e]) => [e]), ...pairsOf('LE')]),
-    RE: uniq([...ARM_PAIRS.RE.map(([, e]) => [e]), ...pairsOf('RE')]),
+    // (A forearm may still reach over to the far bottom key on its own, left elbow on 6 or right elbow on
+    // 3, while its hand stays free; only its hand cannot turn back from there.)
+    LE: uniq([...ARM_PAIRS.LE.map(([, e]) => [e]), [6], ...pairsOf('LE')]),
+    RE: uniq([...ARM_PAIRS.RE.map(([, e]) => [e]), [3], ...pairsOf('RE')]),
     B: [[3], [6]],
     H: [[1], [4]],
     K: [[3], [6]],
@@ -103,13 +118,16 @@
     blockAhead: 2,
     kneeBelly: 8,
     swap: 3, // per key just let go by another limb (within 0.6 s)
+    lieDown: 2, // a forearm laid along the key its hand holds
     handBelow: 5, // a hand pressing below its resting elbow: the whole shoulder has to lift (elbow 2, hand 3)
     handFirst: 2.5, // a forearm taking a hold that appears alone while the hand on that side is free // belly and knee on the panel at once // per later note (up to 6) the hand of a holding forearm could not press
-    jack: 2.5, // same hand, same key, faster than 0.11 s
+    jack: 0.8, // same hand, same key, faster than FAST (the second of two: still fine)
+    tooFast: 12,
+    pairFast: 4, // a forearm across two keys for a tap inside a fast run of chords // a third press in a row less than FAST apart by one limb
     conflict: 1000,
   };
   const EPS = 1e-6,
-    MOMENT = 0.03, // seconds: starts closer than this are pressed together
+    MOMENT = 0.04, // seconds: starts closer than this are pressed together (inside the Perfect window)
     GUARD = 0.2, // seconds: one 物量 step
     GUARD_TEXT = '保护套（1 物量短条，按单点）';
 
@@ -329,16 +347,25 @@
         }
         const rush = 0.15 / Math.max(0.02, t - limb.used);
         if (rush > 1) c += W.rush * (rush - 1);
-        if (d < EPS && t - limb.used < 0.11) {
+        // Two fast presses one hand can still force (硬抗); a third in a row has to be split between the hands
+        // (or handed to an elbow) — TAPE ERROR - 41 at 1:42: 4 4 5 is right, left, right.
+        if (tooFast(limb, t, group)) {
+          c += W.tooFast;
+          why.push('连续高速，需要拆手');
+        } else if (d < EPS && t - limb.used < FAST) {
           c += W.jack;
           why.push('同手快速连打');
         }
         // With its elbow resting on a key, the hand reaches that key's neighbours by turning the forearm: not
         // a reach across (6079 at 2:10: left elbow on 3, left hand on 6).
         const elbowArm = p.limb + 'E',
-          rest = Object.keys(state.limbs[elbowArm]?.ends || {})
+          ex = state.limbs[elbowArm],
+          // (In a fast run, an elbow that tapped a moment ago is still there: 5867's tail, left elbow on 1,
+          // left hand on 4.)
+          rest = Object.keys(ex?.ends || {})
             .map(Number)
-            .filter((y) => state.limbs[elbowArm].ends[y] > t + EPS),
+            .filter((y) => ex.ends[y] > t + EPS || (group.fast && t - ex.used < 2.5 * FAST))
+            .concat(at[elbowArm]?.keys || []),
           turn = rest.length === 1 && ARM_PAIRS[elbowArm].some(([h, e]) => h === key && e === rest[0]);
         const row = (k) => (k === 1 || k === 4 ? 0 : k === 2 || k === 5 ? 1 : 2);
         if (turn) {
@@ -355,6 +382,10 @@
       } else if (p.limb === 'LE' || p.limb === 'RE') {
         c += hold ? W.forearmHold : W.forearm;
         if (p.keys.some((k) => k === 1 || k === 4)) c += W.forearmHigh;
+        if (tooFast(limb, t, group)) c += W.tooFast;
+        // In a fast run of chords the forearm strikes one key and the hand the other; lying across two keys
+        // and lifting again at once is not how it is played.
+        if (group.fastChords && p.keys.length === 2 && !hold) c += W.pairFast;
         // A hold that appears on its own goes to the free hand first: that is what a player does on sight,
         // even knowing the chart (TAPE ERROR - 41 ending: hands hold 2 / 4 first, elbows take 3 / 5 later).
         const hand = state.limbs[p.limb[0]],
@@ -386,6 +417,14 @@
           for (const n of later.notes) if (sideOf(n.key) === side && !reach.includes(n.key)) blocked++;
         }
         c += W.blockAhead * Math.min(6, blocked);
+        // 6.17.7: the hand already holds a key of this forearm's pair (right hand on 3, elbow down on 6 —
+        // 14384 combo 1130, the left hand on 1 too): the forearm just lies down along it, the arm stays put.
+        if (
+          p.keys.length === 1 &&
+          handKeys.some((k) => ARM_PAIRS[p.limb].some(([h, e]) => h === k && e === p.keys[0])) &&
+          Object.values(hand.ends || {}).some((e) => e > t + EPS)
+        )
+          c -= W.lieDown;
         why.push(p.keys.length === 2 ? '肘压两键' : '肘部按键');
       } else {
         // Head (5 keys and more), knee (one, on 3 or 6) and body (6 keys): only where arms are not enough.
@@ -426,6 +465,7 @@
           keys: [p.extend, ...p.keys],
           ends: { ...x.ends, [p.keys[0]]: end },
           used: group.t,
+          recent: [group.t, ...(x.recent || [])].slice(0, 2),
           busy: Math.max(x.busy, end),
           free: Math.max(x.free, end + lag),
         };
@@ -435,6 +475,7 @@
         keys: p.keys,
         ends: Object.fromEntries(p.keys.map((k) => [k, group.byKey[k].te])),
         used: group.t,
+        recent: [group.t, ...(state.limbs[p.limb].recent || [])].slice(0, 2),
         busy: end > group.t + EPS ? end : group.t,
         free: end > group.t + EPS ? end + lag : group.t,
         guard: p.keys.every((k) => group.byKey[k].guard),
@@ -463,6 +504,21 @@
           h && Math.abs(h.t - g.t) < 0.1 + EPS && armChord([...new Set(h.notes.map((n) => n.key))], mine);
       g.seesaw = !!mine && (near(groups[i - 1]) || near(groups[i + 1]));
     });
+    // Fast runs: presses less than FAST apart, three or more in a row. Judged by time, not by note value
+    // (a 1/16 at 100 BPM is 150 ms and needs no split; at 200 BPM it is 75 ms). A run of double chords
+    // (5867 Burn's tail, 45 12 45 14 … every 75 ms) may use the elbows: the elbows take one key of each pair
+    // and the hands share the rest.
+    for (let i = 0; i < groups.length;) {
+      let j = i;
+      while (j + 1 < groups.length && groups[j + 1].t - groups[j].t < FAST) j++;
+      const run = groups.slice(i, j + 1),
+        chords = run.filter((g) => new Set(g.notes.map((n) => n.key)).size >= 2).length;
+      for (const g of run) {
+        g.fast = run.length >= 3;
+        g.fastChords = run.length >= 3 && chords >= 3 && chords * 2 >= run.length;
+      }
+      i = j + 1;
+    }
     const beam = Math.max(4, Math.min(256, options.beam || 24));
     let states = [startState()];
     const problems = [];
@@ -497,11 +553,13 @@
           LE:
             need > 2 ||
             (g.peak > 2 && keys.some((k) => g.byKey[k].hold)) ||
-            (g.seesaw && armChord(keys, 'LE')),
+            (g.seesaw && armChord(keys, 'LE')) ||
+            (g.fastChords && keys.length >= 2),
           RE:
             need > 2 ||
             (g.peak > 2 && keys.some((k) => g.byKey[k].hold)) ||
-            (g.seesaw && armChord(keys, 'RE')),
+            (g.seesaw && armChord(keys, 'RE')) ||
+            (g.fastChords && keys.length >= 2),
           // The head from five keys down (TAPE ERROR - 41's ending), a knee when the arms are full (four
           // or more, as in 5867 Burn), the body (肚子) only for six (6079).
           H: need > 4,
@@ -562,6 +620,7 @@
             t: n.t,
             end: n.te,
             guard: n.guard,
+            fastChords: !!g.fastChords,
             limb: p.limb,
             hand: p.limb === 'L' || p.limb === 'LE' ? 'L' : p.limb === 'R' || p.limb === 'RE' ? 'R' : '',
             hard:
@@ -733,7 +792,10 @@
         .map((n) => [n.t - 0.05, Math.max(n.end, n.t) + 0.05]),
       during = (n) => busy.some(([a, b]) => n.t <= b && Math.max(n.end, n.t) >= a);
     const extra = new Map(
-      own.notes.filter((n) => !n.hand || n.limb.length > 1 || during(n)).map((n) => [n.inputIndex, n]),
+      // (Fast runs of double chords are ours too: V26 splits by note value, and has no elbows.)
+      own.notes
+        .filter((n) => !n.hand || n.limb.length > 1 || during(n) || n.fastChords)
+        .map((n) => [n.inputIndex, n]),
     );
     // A hand holding one of our notes is not free for V26 either, which never sees that hold: notes that
     // start while one of ours is held stay ours too (5867 Burn, beat 4: the right hand holds 5, so the 6

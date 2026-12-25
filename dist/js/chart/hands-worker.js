@@ -1,6 +1,6 @@
 /* 6.17.0: 手序分析 outside the UI thread. Our DCHands with 大枫树·枫律 V26 (梅普露) for the hands. */
 'use strict';
-importScripts('../core/core.js?v=6.17.6', 'fenglv-hands.js?v=6.17.6', 'hands.js?v=6.17.6');
+importScripts('../core/core.js?v=6.17.7', 'fenglv-hands.js?v=6.17.7', 'hands.js?v=6.17.7');
 onmessage = (e) => {
   const { id, chart } = e.data;
   try {

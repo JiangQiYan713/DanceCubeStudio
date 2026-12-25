@@ -1,7 +1,7 @@
 {
   "name": "dancecube-studio",
   "private": true,
-  "version": "6.17.6",
+  "version": "6.17.7",
   "description": "DanceCube Studio development tools. The website itself in dist/ needs no build step.",
   "scripts": {
     "start": "node tools/serve.cjs",

@@ -312,7 +312,10 @@ function askShopGroup(meta = {}) {
 async function loadShopPackage(blob, name, meta) {
   const group = await askShopGroup(meta);
   if (group === null) return -1;
+  const before = new Set(session.songs.map((s) => s.id));
   const added = await handleImports([new File([blob], name, { type: 'application/zip' })], groupFor(group));
+  // 6.17.7: remembered so that the library can open this song's difficulty sheet afterwards.
+  loadShopPackage.last = session.songs.find((s) => !before.has(s.id))?.id || null;
   if (added && group) toast(`已载入并放进“${group}”`);
   return added || 0;
 }

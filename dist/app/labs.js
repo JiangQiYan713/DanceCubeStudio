@@ -57,7 +57,14 @@ DCAccount.init({
   canEdit: () => ready && mutationAllowed(),
   download,
   saveImage: (blob, name) => download(blob, name, blob.type, { gallery: true }),
-  onLoaded: () => showPhonePage('library'),
+  // 6.17.7: after a store package is loaded, the song library opens with that song's difficulty sheet (it
+  // used to go back to the home page).
+  onLoaded: () => {
+    showPhonePage('library');
+    DCPages.show('library');
+    const id = loadShopPackage.last;
+    if (id) DCPages.pick?.(id);
+  },
   loadPackage: (blob, name, meta) => loadShopPackage(blob, name, meta),
 });
 /* REC Lab imports a new difficulty atomically; never edits the source charts. */

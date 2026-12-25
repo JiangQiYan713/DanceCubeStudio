@@ -528,6 +528,20 @@ const DCPages = (() => {
       return tab;
     },
     open: openSong,
+    /** Choose a song in the library (its difficulty sheet opens), e.g. right after a store download. */
+    pick(id) {
+      if (current !== 'library') show('library');
+      if (session.songs.some((s) => s.id === id)) {
+        if (tab !== 'all' && !listed().some((s) => s.id === id)) {
+          tab = 'all';
+          renderLibraryPage();
+        }
+        pick(id);
+        document
+          .querySelector(`[data-lib-song="${String(id).replace(/["\\]/g, '\\$&')}"]`)
+          ?.scrollIntoView?.({ block: 'nearest' });
+      }
+    },
   };
 })();
 window.DCPages = DCPages;

@@ -54,7 +54,6 @@
       [3, 0],
       [0, 1],
       [1, 2],
-      [2, 5],
       [5, 2],
       [2, 1],
     ],
@@ -62,7 +61,6 @@
       [0, 3],
       [3, 4],
       [4, 5],
-      [5, 2],
       [2, 5],
       [5, 4],
     ],
@@ -262,6 +260,21 @@
       return norm(sub(d, mul(NORMAL, dot(d, NORMAL))));
     };
     const homeOf = { L: 1, R: 4 };
+    /*
+     * Making way (让位): where both hands take turns on one lane within half a second (a jack split between
+     * them), each strikes its own side of the status zone — the left hand a little left, the right hand a
+     * little right — as players do so the hands do not knock together.
+     */
+    const YIELD = 0.035;
+    for (const [side, other, sign] of [
+      ['L', 'R', -1],
+      ['R', 'L', 1],
+    ])
+      for (const e of tr[side])
+        e.shift = tr[other].some((o) => Math.abs(o.t - e.t) < 0.5 && o.lanes.some((l) => e.lanes.includes(l)))
+          ? sign * YIELD
+          : 0;
+    const spot = (e) => add(middle(e.lanes), mul(AXIS_U, e.shift || 0));
 
     /* Where a hand is at time t: pressing, or lifted between two presses on a short arc. */
     function handAt(list, t, home) {
@@ -278,9 +291,9 @@
             ? Math.min(e.end, tap ? e.t + Math.max(0.02, 0.35 * (n.t - e.t)) : Math.max(e.t, n.t - 0.03))
             : e.end
           : -Infinity;
-      if (e && t <= release) return { pos: add(middle(e.lanes), mul(NORMAL, 0.015)), press: e.lanes };
-      const from = e ? middle(e.lanes) : LANES[home],
-        to = n ? middle(n.lanes) : from,
+      if (e && t <= release) return { pos: add(spot(e), mul(NORMAL, 0.015)), press: e.lanes };
+      const from = e ? spot(e) : LANES[home],
+        to = n ? spot(n) : from,
         free = release,
         span = n ? Math.max(0.01, Math.min(TRAVEL, n.t - free)) : 0,
         k = n && n.t - t < span ? ease(1 - (n.t - t) / span) : 0,
@@ -612,8 +625,10 @@
       const from = Math.max(0, first - 0.5),
         to = last + 0.5,
         by = { arms: 0, torso: 0, legs: 0 },
-        perSecond = [];
+        perSecond = [],
+        cum = []; // spent so far, every 0.1 s (for the stamina bar)
       let prev = partsOf(from),
+        spentSoFar = 0,
         prevE = null,
         slice = Date.now();
       for (let t = from + step; t <= to; t += step) {
@@ -639,7 +654,9 @@
             by[group] += work;
             const sec = Math.floor(t - from);
             perSecond[sec] = (perSecond[sec] || 0) + work;
+            spentSoFar += work;
           });
+        cum[Math.floor((t - from) / 0.1 + 1e-6)] = spentSoFar;
         prev = cur;
         prevE = energy;
       }
@@ -651,7 +668,39 @@
         const sum = perSecond.slice(i, i + 5).reduce((a, b) => a + (b || 0), 0);
         if (sum > peak) ((peak = sum), (peakAt = from + i));
       }
+      for (let i = 1; i < cum.length; i++) if (cum[i] === undefined) cum[i] = cum[i - 1];
+      spent = { from, cum, total };
+      if (!playing) draw();
       return { total, by, power: total / seconds, peak5: peak / 5, peakAt, seconds };
+    }
+    let spent = null; // { from, cum, total } once worked out
+    /* Stamina bar, top left: simulated energy spent up to now against what the whole chart takes. */
+    function staminaBar(t, w) {
+      if (!spent || !spent.total) return;
+      const i = Math.max(0, Math.min(spent.cum.length - 1, Math.floor((t - spent.from) / 0.1))),
+        now = t < spent.from ? 0 : spent.cum[i] || 0,
+        k = Math.min(1, now / spent.total),
+        x = 12,
+        y = 12,
+        bw = Math.min(200, w * 0.32),
+        bh = 8;
+      g.save();
+      g.fillStyle = 'rgba(10,12,20,.55)';
+      g.fillRect(x - 6, y - 6, bw + 12, bh + 26);
+      g.fillStyle = 'rgba(255,255,255,.12)';
+      g.fillRect(x, y, bw, bh);
+      const fill = g.createLinearGradient(x, 0, x + bw, 0);
+      fill.addColorStop(0, '#5fe3a1');
+      fill.addColorStop(0.6, '#f2c94c');
+      fill.addColorStop(1, '#ff6b6b');
+      g.fillStyle = fill;
+      g.fillRect(x, y, bw * k, bh);
+      g.fillStyle = '#dfe6ff';
+      g.font = '600 11px system-ui, sans-serif';
+      g.textAlign = 'left';
+      g.textBaseline = 'top';
+      g.fillText(`体力 ${Math.round(now)} / ${Math.round(spent.total)} moJ`, x, y + bh + 4);
+      g.restore();
     }
 
     let yaw = 0,
@@ -1008,6 +1057,7 @@
       }
       items.sort((a, b) => b[0] - a[0]);
       for (const [, paint] of items) paint();
+      staminaBar(t, w);
       onTime(t);
       if (playing) frame = requestAnimationFrame(draw);
     }

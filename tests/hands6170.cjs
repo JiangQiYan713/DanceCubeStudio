@@ -229,6 +229,53 @@ console.log('hands6170 ok');
       .join(' '),
     '2L 5R 3L 6R',
   );
+  // 6.17.7: split by time, not note value. Two fast presses a hand forces (23896 combos 407–411: 1+4, then
+  // 3+6 twice 79 ms apart: hands only); a fast run of chords uses the elbows (5867 Burn's tail at 200 BPM,
+  // 75 ms apart: 45 14 45 14 45 → right elbow 5, left elbow 1, the hands alternate on 4); a stream with the
+  // hands alternating every 57 ms (261 BPM) needs no elbow.
+  const pair = (a, b, beat) => [tap(a - 1, beat), tap(b - 1, beat)],
+    force = H.analyze({ bpm: 189, notes: [...pair(1, 4, 158), ...pair(3, 6, 158.75), ...pair(3, 6, 159)] });
+  assert.equal(force.notes.map((n) => n.lane + 1 + n.limb).join(' '), '1L 4R 3L 6R 3L 6R');
+  const tail = H.analyze({
+    bpm: 200,
+    notes: [
+      [4, 5],
+      [1, 4],
+      [4, 5],
+      [1, 4],
+      [4, 5],
+      [1, 2],
+      [4, 5],
+      [1, 2],
+    ].flatMap(([a, b], i) => pair(a, b, 453 + i * 0.25)),
+  });
+  assert.equal(
+    tail.notes
+      .slice(0, 10)
+      .map((n) => n.lane + 1 + n.limb)
+      .join(' '),
+    '4R 5RE 1LE 4L 4R 5RE 1LE 4L 4R 5RE',
+  );
+  assert.equal(tail.stats.conflictGroups, 0);
+  // 14384 combo 1130: left hand holds 1, right hand holds 3, then 2+6 holds: left elbow 2, right elbow 6 (never
+  // the right elbow on 3 with its hand on 6 — the arm would look broken).
+  const lie = H.analyze({
+    bpm: 250,
+    notes: [
+      hold(0, 524, 533),
+      hold(2, 526, 533),
+      hold(1, 528, 529),
+      hold(5, 528, 529),
+      hold(1, 530, 531),
+      hold(5, 530, 531),
+    ],
+  });
+  assert.equal(lie.notes.map((n) => n.lane + 1 + n.limb).join(' '), '1L 3R 2LE 6RE 2LE 6RE');
+  const stream = H.analyze({
+    bpm: 261,
+    notes: Array.from({ length: 64 }, (_, i) => tap([0, 5, 1, 4, 2, 3, 1, 4][i % 8], 100 + i * 0.25)),
+  });
+  assert.equal(stream.stats.LE + stream.stats.RE, 0);
   // 6.17.6: a four-key hold built up one key at a time, then four taps on the same keys (5867 Burn's opening):
   // right hand 5, left hand on the 6 tap (the right hand is holding), right elbow 6, left elbow 3 (never the
   // elbow above the hand), left hand 2; the taps go to the same four limbs.
@@ -324,11 +371,29 @@ console.log('hands6170 ok');
         const d = arms[side].wrist.map((x, i) => x - lanes[l.hand.press[0]][i]),
           n = d[0] * N[0] + d[1] * N[1] + d[2] * N[2];
         assert.ok(
-          Math.hypot(...d.map((x, i) => x - n * N[i])) < 0.03,
+          Math.hypot(...d.map((x, i) => x - n * N[i])) < 0.05, // (3.5 cm aside where the hands share a lane)
           'hand off its lane at ' + t + ' ' + side,
         );
       }
     }
+  // 6.17.7: a lane both hands take turns on: each strikes its own side of it (让位).
+  const jackView = S.create(
+    { getContext: () => ctx2d, clientWidth: 640, clientHeight: 360 },
+    {
+      report: H.analyze({
+        bpm: 170,
+        notes: [tap(3, 0), tap(3, 0.25), tap(4, 0.5), tap(0, 2), tap(3, 4), tap(3, 4.25), tap(4, 4.5)],
+      }),
+    },
+  );
+  const xs = { L: [], R: [] };
+  for (let t = 0; t < 2; t += 1 / 120) {
+    const { limbs } = jackView.pose(t);
+    for (const side of ['L', 'R'])
+      if (limbs[side].hand.press?.[0] === 3) xs[side].push(limbs[side].hand.pos[0]);
+  }
+  assert.ok(xs.L.length && xs.R.length, 'both hands on lane 4');
+  assert.ok(Math.max(...xs.L) < Math.min(...xs.R) - 0.05, 'left hand left of the right one');
   // Simulated effort: legs count when a knee goes up, and the busier chart costs more.
   const calm = S.create(
     { getContext: () => ctx2d, clientWidth: 640, clientHeight: 360 },
