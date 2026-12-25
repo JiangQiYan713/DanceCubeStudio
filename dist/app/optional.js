@@ -14,7 +14,9 @@ const DCOptional = (() => {
       autochart: {
         name: '自动写谱组件',
         path: 'optional/autochart/charting.js',
-        ready: () => !!window.DCCharting,
+        // 6.17.14: and the 手序编排 (lanes after the 手序分析's templates)
+        paths: ['optional/autochart/hands-writer.js', 'optional/autochart/charting.js'],
+        ready: () => !!window.DCCharting && !!window.DCHandsWriter,
         about: '自动写谱的算法（本机运行，不联网生成）。',
       },
       rec: {

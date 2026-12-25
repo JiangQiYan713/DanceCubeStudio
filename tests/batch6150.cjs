@@ -29,8 +29,15 @@ w.HTMLMediaElement.prototype.pause = function () {
     const manifest = JSON.parse(
       require('node:fs').readFileSync(require('node:path').join(__dirname, '../dist/files.json'), 'utf8'),
     );
-    const entry = manifest.files.find((f) => f.path === 'optional/autochart/charting.js');
-    assert(entry?.optional, 'marked optional in files.json (the Android update leaves it out)');
+    // Two files since 6.17.14: the engine and the 手序编排.
+    const entries = ['optional/autochart/hands-writer.js', 'optional/autochart/charting.js'].map((p) =>
+        manifest.files.find((f) => f.path === p),
+      ),
+      entry = { size: entries.reduce((a, f) => a + f.size, 0) };
+    assert(
+      entries.every((f) => f?.optional),
+      'marked optional in files.json (the Android update leaves it out)',
+    );
     let ready = w.DCOptional.ensure('autochart');
     await until(() => $('modal').open && $('optionalYes'), 'asked first');
     assert.match($('modalBody').textContent, /不随网站更新下载/);
@@ -45,6 +52,7 @@ w.HTMLMediaElement.prototype.pause = function () {
     const got = await ready;
     assert.equal(got, true, 'downloaded, checked and run: ' + $('taskLog')?.textContent);
     assert.equal(typeof w.DCCharting.generatePlan, 'function');
+    assert.equal(typeof w.DCHandsWriter.assign, 'function');
     const [part] = await w.DCOptional.list();
     assert.equal(part.stored, true);
     assert.equal(part.size, entry.size);

@@ -12,7 +12,8 @@ const load = (withV26) => {
   ctx.globalThis = ctx;
   vm.runInContext(fs.readFileSync(distFile('core'), 'utf8'), ctx);
   if (withV26) vm.runInContext(fs.readFileSync(distFile('fenglv-hands'), 'utf8'), ctx);
-  vm.runInContext(fs.readFileSync(distFile('hands'), 'utf8'), ctx);
+  for (const f of ['hands-config', 'hands-patterns', 'hands'])
+    vm.runInContext(fs.readFileSync(distFile(f), 'utf8'), ctx);
   return ctx;
 };
 const ctx = load(true),

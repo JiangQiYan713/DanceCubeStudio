@@ -15,7 +15,7 @@ async function analyzeCurrent() {
   if (!audioBuffer) throw Error('请先导入可播放的音频');
   const ch = chart(),
     record = assetRecord(ch.audioName, ch),
-    id = record && ch.audioName + ':' + DCMedia.meta(record).crc + ':' + ch.bpm;
+    id = record && ch.audioName + ':' + DCMedia.meta(record)?.crc + ':' + ch.bpm;
   const cached = id && (await DCAnalysisCache.get(id).catch(() => null));
   if (cached?.version === 4 && chart() === ch) {
     analysisCacheId = id;
@@ -93,7 +93,8 @@ async function runAnalysis(force = false) {
   if (force) cancelAnalysis();
   const ch = chart(),
     record = assetRecord(ch.audioName, ch),
-    key = ch.audioName + ':' + DCMedia.meta(record).crc + ':' + ch.bpm;
+    // (6.17.14: the music may be decoded while its file is no longer in memory — 谱面按需读取)
+    key = ch.audioName + ':' + (DCMedia.meta(record)?.crc ?? 'decoded-' + audioBuffer.length) + ':' + ch.bpm;
   analysisCacheId = key;
   const capturedName = ch.audioName,
     capturedRevision = libraryRevision;
@@ -109,7 +110,7 @@ async function runAnalysis(force = false) {
     for (let i = 0; i < length; i++)
       mono[i] += (data[Math.min(data.length - 1, Math.floor(i * ratio))] || 0) / buffer.numberOfChannels;
   }
-  worker = new Worker('js/chart/analysis-worker.js?v=6.17.13');
+  worker = new Worker('js/chart/analysis-worker.js?v=6.17.14');
   const currentWorker = worker;
   analysisPromise = new Promise((resolve, reject) => {
     rejectAnalysis = reject;

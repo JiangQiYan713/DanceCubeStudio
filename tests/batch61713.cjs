@@ -9,7 +9,8 @@ const dist = path.join(__dirname, '../dist');
 const ctx = { console, Math, Map, Set, Object, Array, Number, String, JSON };
 vm.createContext(ctx);
 ctx.globalThis = ctx;
-for (const f of ['core', 'fenglv-hands', 'hands']) vm.runInContext(fs.readFileSync(distFile(f), 'utf8'), ctx);
+for (const f of ['core', 'fenglv-hands', 'hands-config', 'hands-patterns', 'hands'])
+  vm.runInContext(fs.readFileSync(distFile(f), 'utf8'), ctx);
 const H = ctx.DCHands,
   // Chart passages as [lane, beat, end] with a few beats before; the limbs of [a, b].
   play = (bpm, rows, a, b, o) =>

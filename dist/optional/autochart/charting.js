@@ -9,6 +9,8 @@
  *   4. pickRhythm() the best slots of a bar, favouring a steady pulse and rhythms already heard
  *   5. shape()      accents become chords, sustained sounds become holds
  *   6. assign()     beam search over two hands: travel, jacks, alternation, melody and motifs
+ *      (6.17.14: or, with options.writer === 'hands', DCHandsWriter in hands-writer.js — the lanes after
+ *      the 手序分析's templates, reviewed bar by bar in app/generator.js)
  * The numbers in "Learned" are statistics of 400 featured community charts by 83 charters; no chart or
  * part of one is included. See docs/AUTO-CHARTING.md for the reasoning and the measured results.
  */
@@ -765,7 +767,11 @@
     if (!groups.length) throw Error('没有找到落在节拍网格上的鼓点，请先校准 BPM / Offset 或调整频率区间');
     const notes = [],
       patterns = {};
-    for (const { group, lanes, holds } of assign(chart, groups, profiles, policy, level, random)) {
+    const writer = options.writer === 'hands' && root.DCHandsWriter,
+      steps = writer
+        ? writer.assign(chart, groups, { seed: options.seed, attempts: options.attempts, level })
+        : assign(chart, groups, profiles, policy, level, random);
+    for (const { group, lanes, holds } of steps) {
       const configuration = group.bar.style,
         all = lanes.slice(),
         beat = +group.slot.beat.toFixed(7);
@@ -780,7 +786,15 @@
           all.push(lane);
       all.forEach((lane, i) => {
         const end = holds[i] ?? null;
-        notes.push({ id: C.uid(), lane, beat, end: end === null ? null : +end.toFixed(7), configuration });
+        notes.push({
+          id: C.uid(),
+          lane,
+          beat,
+          end: end === null ? null : +end.toFixed(7),
+          configuration,
+          // (the bar, for the 手序 review; app/generator.js takes it off again)
+          ...(writer ? { bar: group.bar.index } : {}),
+        });
         patterns[configuration] = (patterns[configuration] || 0) + 1;
       });
     }
@@ -801,6 +815,7 @@
       effects,
       patterns,
       referenceLevel: policy.reference ?? level,
+      writer: writer ? 'hands' : 'charting-3',
       targetCount: notes.length,
       policy: {
         maxHands: policy.maxHands,
