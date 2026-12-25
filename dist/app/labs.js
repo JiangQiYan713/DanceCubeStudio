@@ -93,9 +93,21 @@ function recReviewHooks() {
     },
   };
 }
-$('recReviewBtn').onclick = () => DCRecLab.review(recReviewHooks());
+// 6.17.13: REC 实验室 is an optional component, asked for and downloaded the first time (app/optional.js).
+// (Already loaded: at once, in the same click.)
+const withRec = (go) =>
+  window.DCRecLab
+    ? go()
+    : DCOptional.ensure('rec').then(
+        (ok) => ok && go(),
+        (err) => toast(err.message),
+      );
+$('recReviewBtn').onclick = () => withRec(() => DCRecLab.review(recReviewHooks()));
 $('recLabBtn').onclick = () => {
   if (!ready || !mutationAllowed()) return;
+  withRec(openRecLab);
+};
+function openRecLab() {
   pause();
   DCRecLab.open({
     esc,
@@ -186,7 +198,7 @@ $('recLabBtn').onclick = () => {
       return ch.id;
     },
   }).catch((err) => toast('REC 实验室未能打开：' + err.message));
-};
+}
 
 /* 6.17.0 玩法分析 (实验室): DCHands with 大枫树·枫律 V26 by 梅普露, in a worker, and the 3D 演出. */
 async function chartAudioUrl(item, ch) {
@@ -283,6 +295,8 @@ async function playAnalysis(songId, chartId) {
     audio: () => chartAudioUrl(item, target()),
     colors: settings().armColors,
     outline: settings().handsOutline !== false,
+    // 6.17.13: the 3D 演出 plays the editor's 节拍音 (正解音) at every note, as set in 设置.
+    answer: () => ({ prefs: C.clone(settings().beatSound), record: beatPlayer.record }),
     panel: () => handsPanel(target()),
     thanks: () => docsModal('THANKS.md', '致谢'),
     jump: async (id) => {

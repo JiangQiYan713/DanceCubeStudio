@@ -604,8 +604,34 @@ html.lib-sheet-open .lib-grid {
   color: var(--muted);
   font-size: 12px;
 }
+/* 6.17.13: long file names and the record lines wrap on phones instead of running out of the window. */
+.convert-tool {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.convert-tool .field,
+.convert-tool select,
+.convert-tool input[type='file'] {
+  min-width: 0;
+  max-width: 100%;
+}
+.convert-tool select {
+  text-overflow: ellipsis;
+}
 .convert-tool h4 {
   margin: 14px 0 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.convert-tool h4 small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.convert-tool h4 small select {
+  width: auto;
 }
 .convert-core p {
   margin: 0 0 6px;
@@ -622,6 +648,7 @@ html.lib-sheet-open .lib-grid {
 }
 .convert-list li {
   display: grid;
+  min-width: 0;
   gap: 3px;
   padding: 8px 10px;
   border-radius: 10px;
@@ -633,6 +660,7 @@ html.lib-sheet-open .lib-grid {
 }
 .convert-list span {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .delete-list li {

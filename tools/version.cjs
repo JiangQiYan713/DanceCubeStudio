@@ -32,7 +32,11 @@ const scripts = (folder) =>
     'package.json': (text) => text.replace(/("version": ")[^"]+/, `$1${version}`),
     'dist/index.html': (text) => tags(text).replace(/(<span class="version"[^>]*>)[^<]*/g, `$1${version}`),
   };
-const modules = fs.readdirSync(file('dist/js')).map((name) => scripts('dist/js/' + name));
+const modules = [
+  ...fs.readdirSync(file('dist/js')).map((name) => scripts('dist/js/' + name)),
+  // 6.17.13: optional components carry ?v= too (REC's worker and its imports).
+  ...fs.readdirSync(file('dist/optional')).map((name) => scripts('dist/optional/' + name)),
+];
 for (const name of [...scripts('dist'), ...scripts('dist/app'), ...modules.flat()]) changes[name] = tags;
 
 let stale = 0;

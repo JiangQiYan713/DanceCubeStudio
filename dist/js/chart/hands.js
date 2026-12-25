@@ -76,10 +76,23 @@
   function markSlides(groups) {
     for (const g of groups) {
       delete g.scatter;
+      delete g.follow;
       delete g.rhythm;
       for (const n of g.notes)
-        for (const k of ['arc', 'arcFrom', 'arcT', 'arcUntil', 'arcHand', 'arcLen', 'arcSecond']) delete n[k];
+        for (const k of [
+          'arc',
+          'arcFrom',
+          'arcT',
+          'arcUntil',
+          'arcHand',
+          'arcLen',
+          'arcSecond',
+          'arcPrevKey',
+          'arcPrevT',
+        ])
+          delete n[k];
     }
+    const done = []; // finished slides, in order of their end
     const lastOn = {};
     for (const g of groups) for (const n of g.notes) (lastOn[n.key] ||= []).push(n.t);
     let chains = [];
@@ -90,6 +103,8 @@
       for (const c of chains) {
         const last = c.notes.at(-1);
         if (g.t - last.t > SLIDE_GAP + EPS || last.te > last.t + 0.25) continue;
+        // (not when the next chord presses the same key again — the hand stays: 18727 combo 2235, 2 then 2+3)
+        if (g.notes.some((n) => n.key === last.key)) continue;
         const m = g.notes.find((n) => {
           const d = ringDir(last.key, n.key);
           return !used.has(n) && d && (!c.dir || d === c.dir) && ROW[n.key] >= ROW[last.key];
@@ -107,8 +122,16 @@
     function finish(c) {
       // (Not out of a back-and-forth: in 1 4 1 4 5 the last 1 starts no slide — 苹果铃声 combo 1916, 交互.)
       const [h, second] = c.notes;
-      if ((lastOn[second.key] || []).some((t) => t < h.t - EPS && t > h.t - SLIDE_GAP - EPS)) c.notes.shift();
+      // (nor out of a jack: in 1 1 2 3 the second 1 is the other hand's tap, 交互 — 18727 combo 2226)
+      const near = (key, gap) => (lastOn[key] || []).some((t) => t < h.t - EPS && t > h.t - gap - EPS);
+      if (near(second.key, SLIDE_GAP) || near(h.key, FAST)) c.notes.shift();
       if (c.notes.length < 3) return;
+      // (the slide that ended just before this one starts, for taking turns: 456 456 456 …)
+      const before = done
+        .filter((x) => x.at(-1).t < c.notes[0].t - EPS && x.at(-1).t > c.notes[0].t - 0.35)
+        .at(-1);
+      if (before) ((c.notes[0].arcPrevKey = before.at(-1).key), (c.notes[0].arcPrevT = before.at(-1).t));
+      done.push(c.notes);
       c.notes.forEach((n, k) => {
         n.arc = true;
         // Counter-clockwise (1→2→3, 4→1→2…) is the left hand's way round, clockwise (4→5→6) the right's.
@@ -134,15 +157,91 @@
     for (let i = 0; i < groups.length;) {
       let j = i;
       const single = (g) => g.notes.length === 1 && !g.notes[0].arc;
+      // 6.17.13: and single notes up to 0.155 s apart, six or more, or four with some under FAST — 交互, the
+      // hands taking turns (5867 Burn combo 476: with both elbows down, left 3, right 5, left 1, right 3 …;
+      // 18727 combo 2226: left 1, right 1, left 2, right 3).
       while (
         j + 1 < groups.length &&
         single(groups[j]) &&
         single(groups[j + 1]) &&
-        groups[j + 1].t - groups[j].t < FAST + EPS
+        groups[j + 1].t - groups[j].t < 0.155 + EPS
       )
         j++;
-      if (j - i >= 5) for (let k = i; k <= j; k++) groups[k].scatter = true;
+      const quick = groups.slice(i, j).some((g, k) => groups[i + k + 1].t - g.t < FAST + EPS);
+      if (j - i >= 5 || (j - i >= 2 && quick)) {
+        const run = groups.slice(i, j + 1),
+          guards = run.filter((g) => g.notes[0].guard).length,
+          // (only with the 保护套 on one side and the taps on the other: 18727 combo 1064, 2 guards with 5 6)
+          sides = (guard) =>
+            new Set(run.filter((g) => !!g.notes[0].guard === guard).map((g) => sideOf(g.notes[0].key))),
+          apart =
+            sides(true).size === 1 && sides(false).size === 1 && [...sides(true)][0] !== [...sides(false)][0];
+        // (保护套 and taps mixed: one hand follows the 保护套, the other takes the taps — less to keep in mind)
+        for (const g of run)
+          ((g.scatter = true), (g.follow = apart && guards >= 2 && run.length - guards >= 2));
+      }
       i = j + 1;
+    }
+    /*
+     * 6.17.13 双押方向: a double on one side (both keys of 1 2 3, or of 4 5 6) is taken the same way round —
+     * which hand on the upper key — as the last double on that side; the chart leads that way (18727
+     * combo 2232–2239: 4+5 left 4 / right 5, then 2+3 left 2 / right 3, then 5+6 left 5 / right 6 — left 6 /
+     * right 5 would send the left hand from 6 all the way to the 1 that follows).
+     */
+    const lastOnSide = {};
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i],
+        keys = g.notes.map((n) => n.key);
+      delete g.orient;
+      if (keys.length !== 2 || sideOf(keys[0]) !== sideOf(keys[1]) || ROW[keys[0]] === ROW[keys[1]]) continue;
+      // (compared with the last double on the same side: 4+5, then 5+6 — 2+3 in between is the other side's)
+      const last = lastOnSide[sideOf(keys[0])];
+      if (last !== undefined && g.t - groups[last].t < 1.5) g.orient = last;
+      lastOnSide[sideOf(keys[0])] = i;
+    }
+    /*
+     * 6.17.13 锁手: holds and taps taking turns, each hold lasting until the next one starts (18727 combo 1907–
+     * 1960: 3 hold, 1, 2 hold, 1, 3 hold, 1 …). The hand that tapped in between takes the next hold, so the
+     * holds go left, right, left, right and each hand plays hold, tap, hold, tap — the way through that
+     * players find (one hand on every hold drops it). A slide of holds counts as one (4 5 6, combo 1902).
+     */
+    const holdAlone = (g) => g.notes.length === 1 && g.notes[0].hold;
+    let chain = 0;
+    for (let i = 0, last = -1; i < groups.length; i++) {
+      const g = groups[i];
+      delete g.lockPrev;
+      if (!holdAlone(g)) {
+        if (g.notes.length > 1) ((chain = 0), (last = -1));
+        continue;
+      }
+      const n = g.notes[0],
+        p = groups[last],
+        between = last >= 0 ? groups.slice(last + 1, i) : [];
+      if (
+        p &&
+        g.t - p.t < 0.65 + EPS &&
+        between.length <= 1 &&
+        between.every((x) => x.notes.length === 1) &&
+        p.notes[0].te > g.t - 0.05
+      ) {
+        if (!(n.arcFrom === p.notes[0].key && Math.abs(n.arcT - p.t) < EPS)) g.lockPrev = last;
+        chain++;
+      } else chain = 0;
+      g.lockRun = chain;
+      last = i;
+    }
+    // (four holds or more in such a run)
+    for (let i = groups.length - 1, best = 0; i >= 0; i--) {
+      const g = groups[i];
+      if (g.lockRun === undefined) continue;
+      best = g.lockRun === 0 ? 0 : Math.max(best, g.lockRun);
+      if (g.lockRun >= 3 || best >= 3) g.lockOk = true;
+      if (g.lockRun === 0) best = 0;
+    }
+    for (const g of groups) {
+      if (g.lockPrev !== undefined && !groups[g.lockPrev].lockOk && !g.lockOk) delete g.lockPrev;
+      delete g.lockRun;
+      delete g.lockOk;
     }
     // 规律: single notes in blocks on one key each, all blocks n long (n ≥ 2), four blocks or more, not fast
     // (0.15–0.6 s apart, evenly): left n, right n, left n … is the easiest to keep in time, even with a hand
@@ -254,10 +353,13 @@
     elbowReach: 6, // an elbow on the far bottom key (right elbow 3, left elbow 6), on top of W.cross
     slide: 0.2, // going on round a slide with the same hand (no lift)
     slideBreak: 3,
+    slideCd: 3, // 6.17.13: a slide straight after one's own slide
     slideFar: 1.5, // a slide started on the far side while the other hand is not over there
     slideHand: 2.5, // a slide by the hand whose way round it is not (per note) // another hand taking the next note of a slide
-    scatter: 4, // the same hand twice in a row in 散点
-    rhythm: 4, // a 规律 block not one hand's, or two blocks in a row by one hand
+    scatter: 6, // the same hand twice in a row in 散点
+    rhythm: 4,
+    lock: 4,
+    orient: 3, // 6.17.13: a double on one side taken the other way round from the last // 锁手: two holds in a row by one hand // a 规律 block not one hand's, or two blocks in a row by one hand
     oneArm: 3, // a double in a fast run of doubles not played by one arm's hand + elbow
     anchor: 6, // a run of doubles with one fixed key: the fixed key stays with the hand on its side
     topTwist: 3, // elbow 1 + hand 4 or elbow 4 + hand 1: 1 + 2 / 4 + 5 come first
@@ -519,8 +621,21 @@
               // (Not after a tap: in a fast jack the other hand taking the key is the point — 18727 combo 351.)
               // (Single notes only: in chords the same limbs keep their keys — 苹果铃声 1:43.)
               tapped = group.notes.length === 1 && state.limbs[y].ends[k] - state.limbs[y].used < 0.1 + EPS;
-            if (gone > -EPS && gone < 0.6 && !tapped) c += W.swap;
+            // (Nor right after 交互, where the hands pass over each other's keys by turns — 18727 combo 2245:
+            // left 2, right 3, then 3+6 is left 3 / right 6.)
+            const turns =
+              group.index > 0 &&
+              group.list[group.index - 1].scatter &&
+              state.limbs[y].used >= group.list[group.index - 1].t - EPS;
+            if (gone > -EPS && gone < 0.6 && !tapped && !turns) c += W.swap;
           }
+      // 6.17.13 反手滑: the hand a slide's way round belongs to is over on the other side (holding a key
+      // there, or just having pressed one): then the other hand slides instead, free (18727 combo 1680: the
+      // right hand has just pressed 3, the left hand slides 1 4 5 6 and holds 6, the right holds 1).
+      const away = (l) => {
+        const x = state.limbs[l];
+        return x.keys.some((k) => sideOf(k) !== l) && (x.busy > t - EPS || t - x.used < 0.5);
+      };
       // 6.17.12 滑键: the hand that pressed the previous note of a slide goes on round to this one.
       const arcNote =
           p.keys.length === 1 && group.notes.find((n) => n.key === key && n.arcFrom !== undefined),
@@ -541,7 +656,7 @@
       }
       if ((p.limb === 'L' || p.limb === 'R') && onArc) {
         // (Each way round has its hand: 18727 combo 48, 4 1 2 3 6, is the left hand's; 4 5 6 the right's.)
-        c += W.slide + (arcNote.arcHand !== p.limb ? W.slideHand : 0);
+        c += W.slide + (arcNote.arcHand !== p.limb && !away(arcNote.arcHand) ? W.slideHand : 0);
         why.push('滑键');
         cost += c;
         notes.push({ p, why, cost: c });
@@ -550,8 +665,19 @@
       // The first note of a slide: the hand whose way round it is.
       const head = group.notes.find((n) => n.key === key && n.arc && n.arcFrom === undefined);
       if ((p.limb === 'L' || p.limb === 'R') && p.keys.length === 1 && head) {
-        if (head.arcHand !== p.limb) c += W.slideHand;
-        else if (sideOf(key) !== p.limb && head.arcLen < 5) {
+        // Slides one after the other take turns (456 456 456 …: right, left, right) — one hand sliding on
+        // and on tires; the other shares it.
+        if (
+          head.arcPrevT !== undefined &&
+          Math.abs(limb.used - head.arcPrevT) < EPS &&
+          limb.keys.includes(head.arcPrevKey)
+        ) {
+          c += W.slideCd;
+          why.push('连续滑键换手');
+        }
+        if (head.arcHand !== p.limb) {
+          if (!away(head.arcHand)) c += W.slideHand;
+        } else if (sideOf(key) !== p.limb && head.arcLen < 5) {
           // Starting a short slide on the far side (the right hand sliding 1 4 5) suits when the other hand
           // is over on this hand's side — holding a key there, or just having pressed one (6.17.12). (A whole
           // round is the slide hand's from the start: 18727 combo 48, the left hand from 4 round to 6.)
@@ -559,6 +685,18 @@
             there = other.keys.some((k) => sideOf(k) === p.limb);
           if (!(there && (other.busy > t + EPS || t - other.used < 0.3))) c += W.slideFar;
         }
+      }
+      // 锁手: the next hold by the hand that did not hold the last one.
+      if ((p.limb === 'L' || p.limb === 'R') && p.keys.length === 1 && group.lockPrev !== undefined) {
+        const prev = group.list[group.lockPrev],
+          holder = ['L', 'R'].find(
+            (l) =>
+              Math.abs(state.limbs[l].used - prev.t) < EPS && state.limbs[l].keys.includes(prev.notes[0].key),
+          );
+        if (holder === p.limb) {
+          c += W.lock;
+          why.push('锁手同手');
+        } else if (holder) why.push('锁手换手');
       }
       // 规律 blocks: a block is one hand's, the next block the other hand's.
       if ((p.limb === 'L' || p.limb === 'R') && group.rhythm && group.index > 0) {
@@ -570,7 +708,24 @@
         } else if (group.rhythm === 'start' && prev.rhythm) why.push('按规律换手');
       }
       // 散点 played as 交互: the hands strictly take turns.
-      if ((p.limb === 'L' || p.limb === 'R') && group.scatter && t - limb.used < FAST + EPS) {
+      const before = group.index > 0 ? group.list[group.index - 1] : null;
+      if (
+        (p.limb === 'L' || p.limb === 'R') &&
+        group.follow &&
+        before?.scatter &&
+        limb.used > -Infinity &&
+        t - limb.used < 0.5 &&
+        !!limb.guard !== !!group.notes[0].guard
+      ) {
+        c += W.scatter;
+        why.push('保护套与单点换手');
+      } else if (
+        (p.limb === 'L' || p.limb === 'R') &&
+        group.scatter &&
+        !group.follow &&
+        before?.scatter &&
+        Math.abs(limb.used - before.t) < EPS
+      ) {
         c += W.scatter;
         why.push('散点同手连打');
       }
@@ -649,6 +804,9 @@
       } else if (p.extend) {
         c += W.forearm + 1;
         why.push('肘部加压相邻键');
+        // (6.17.13: not a tap of 交互, which the hands take by turns — 5867 Burn combo 476, with the left elbow
+        // down on 2 the left hand takes 3)
+        if (group.scatter && !hold) c += W.scatter;
       } else if (p.limb === 'LE' || p.limb === 'RE') {
         c += hold ? W.forearmHold : W.forearm;
         if (p.keys.some((k) => k === 1 || k === 4)) c += W.forearmHigh;
@@ -683,9 +841,17 @@
         // 6.17.10: and the upper arm is too short for it — the body has to lean over, which costs effort,
         // mobility and balance (left elbow 1/2 with right elbow 3: no; the left elbow takes 3, the right 6).
         if (p.keys.length === 1 && sideOf(p.keys[0]) !== p.limb[0]) c += W.cross + W.elbowReach;
+        // 6.17.13: lying across two keys while its own hand is free: players take one with the elbow and the
+        // other with the hand (5867 Burn combo 476: 2+5+6 is left elbow 2, right elbow 6, right hand 5).
+        if (p.keys.length === 2 && !at[p.limb[0]] && state.limbs[p.limb[0]].busy <= t + EPS) c += 1;
         // (lying across both sides — 3 + 6, 1 + 4 — its elbow end is over there too: half of it, 6.17.12)
         if (p.keys.length === 2 && sideOf(p.keys[0]) !== sideOf(p.keys[1])) c += W.elbowReach * 0.5;
-        if (d > EPS && limb.used > -Infinity) c += W.forearmMove * d + (0.3 / gap) * 2;
+        // (6.17.13: at most 1.5 for the hurry when it has just let go of a hold and slides along to the next
+        // key — 5867 Burn beat 136, the right elbow from the 6 hold to 5; quick elbow taps keep the full price)
+        const slid =
+          d < 1.01 && Object.values(limb.ends || {}).some((e) => e > limb.used + 0.2 && t - e < 0.25);
+        if (d > EPS && limb.used > -Infinity)
+          c += W.forearmMove * d + (slid ? Math.min(1.5, (0.3 / gap) * 2) : (0.3 / gap) * 2);
         // Look ahead while it holds: notes on this arm's side that its hand could not press from there (a
         // forearm across two keys lifts the hand; on one key the hand reaches only its neighbours) — 6079,
         // beat 274: a right forearm on 3 would leave the right hand unable to play 4 and 5.
@@ -728,13 +894,33 @@
       cost += c;
       notes.push({ p, why, cost: c });
     }
+    let oriented = false; // (crossed hands along the way the doubles lead are fine)
+    // 6.17.13 双押方向: the same hand on the upper key as in the last double on one side.
+    if (group.orient !== undefined && picks.length === 2 && picks.every((p) => p.keys.length === 1)) {
+      let back = state;
+      for (let k = group.index - 1; k > group.orient && back; k--) back = back.back;
+      const before = back?.pick,
+        upper = (ps) => {
+          const [a, b] = ps.map((p) => p.keys[0]);
+          return ps[ROW[a] < ROW[b] ? 0 : 1].limb;
+        };
+      if (
+        before?.length === 2 &&
+        before.every((p) => (p.limb === 'L' || p.limb === 'R') && p.keys.length === 1) &&
+        picks.every((p) => p.limb === 'L' || p.limb === 'R') &&
+        upper(before) !== upper(picks)
+      ) {
+        cost += W.orient;
+        for (const n of notes) n.why.push('双押方向反了');
+      } else if (before?.length === 2) oriented = true;
+    }
     // Hands crossed: the left hand right of the right hand.
     const lk = at.L ? at.L.keys[0] : (held.L ?? null),
       rk = at.R ? at.R.keys[0] : (held.R ?? null);
     // (Not where a hand ends a slide on the far side: the left hand sliding 4 1 2 3 6 holds 6 and the right
     // hand takes 1 — 18727 combo 48.)
     const sliding = group.notes.some((n) => n.arcFrom !== undefined);
-    if (lk !== null && rk !== null && POS[lk][0] > POS[rk][0] + EPS && !sliding) {
+    if (lk !== null && rk !== null && POS[lk][0] > POS[rk][0] + EPS && !sliding && !oriented) {
       cost += W.crossed;
       for (const n of notes) if (n.p.limb === 'L' || n.p.limb === 'R') n.why.push('双手交叉');
     }
@@ -996,6 +1182,7 @@
             arc: !!n.arc,
             scatter: !!g.scatter,
             rhythm: !!g.rhythm,
+            led: g.orient !== undefined || g.lockPrev !== undefined,
             limb: p.limb,
             hand: p.limb === 'L' || p.limb === 'LE' ? 'L' : p.limb === 'R' || p.limb === 'RE' ? 'R' : '',
             hard:
@@ -1218,6 +1405,7 @@
             n.arc ||
             n.scatter ||
             n.rhythm ||
+            n.led ||
             quickGuard(n),
         )
         .map((n) => [n.inputIndex, n]),

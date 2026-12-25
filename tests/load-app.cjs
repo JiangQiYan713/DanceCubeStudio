@@ -49,7 +49,16 @@ module.exports = function loadApp(window, root, extra = '') {
   // 6.15.0: the charting engine is an optional component fetched when first used. Tests have it unless
   // they test the download (DC_TEST_OPTIONAL).
   if (!window.DC_TEST_OPTIONAL && !process.env.DC_TEST_OPTIONAL)
-    window.eval(read('optional/autochart/charting.js'));
+    for (const f of [
+      'optional/autochart/charting.js',
+      // 6.17.13: REC 实验室 too
+      'optional/rec/rec-robust.js',
+      'optional/rec/rec-continuity.js',
+      'optional/rec/rec-video-meta.js',
+      'optional/rec/rec-overlay.js',
+      'optional/rec/rec-lab.js',
+    ])
+      window.eval(read(f));
   window.eval(app.map(read).join('\n') + extra);
   // 6.10.0: the editor opens in 浏览模式. Tests write notes, so they start in 编辑模式 unless they ask
   // for the real start.

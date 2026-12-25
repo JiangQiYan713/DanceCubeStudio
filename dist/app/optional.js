@@ -1,7 +1,9 @@
 /* 6.15.0 可选组件: code that only some users need is not part of the site the Android app downloads with
    an update (dist/optional/, marked optional in files.json). It is fetched when first used, after asking,
    checked against the size and SHA-256 in files.json, kept in its own IndexedDB database, and dropped when
-   the site version changes unless the user keeps it. Today: 自动写谱 (the charting engine). */
+   the site version changes unless the user keeps it. Today: 自动写谱 (the charting engine) and, since
+   6.17.13, REC 实验室 (several files: `paths` run in order; `worker` files are only kept, for
+   DCOptional.code, which REC uses to start its worker from a blob). */
 'use strict';
 const DCOptional = (() => {
   const DB = 'dancecube-optional',
@@ -15,7 +17,24 @@ const DCOptional = (() => {
         ready: () => !!window.DCCharting,
         about: '自动写谱的算法（本机运行，不联网生成）。',
       },
+      rec: {
+        name: 'REC 实验室组件',
+        path: 'optional/rec/rec-lab.js',
+        paths: [
+          'optional/rec/rec-robust.js',
+          'optional/rec/rec-continuity.js',
+          'optional/rec/rec-video-meta.js',
+          'optional/rec/rec-overlay.js',
+          'optional/rec/rec-lab.js',
+        ],
+        worker: ['optional/rec/rec-worker.js'],
+        ready: () => !!window.DCRecLab,
+        about: 'REC 实验室从游玩录像识别谱面的代码（本机运行，录像不上传）。',
+      },
     };
+  const filesOf = (p) => [...(p.paths || [p.path]), ...(p.worker || [])],
+    // Code of the files run or kept this session, by path (DCOptional.code).
+    loaded = new Map();
   let opened = null;
   function db() {
     if (opened) return opened;
@@ -53,15 +72,25 @@ const DCOptional = (() => {
     } catch {}
   }
   let manifest = null;
-  async function entry(part) {
+  async function entry(part, path = PARTS[part].path) {
     if (!manifest) {
       const answer = await fetch('files.json', { cache: 'no-store' });
       if (!answer.ok) throw Error('读不到文件清单 files.json');
       manifest = await answer.json();
     }
-    const found = manifest.files?.find((f) => f.path === PARTS[part].path);
+    const found = manifest.files?.find((f) => f.path === path);
     if (!found) throw Error('这个版本没有' + PARTS[part].name);
     return found;
+  }
+  /** All files of a part with their size and SHA-256; `sha256` of the whole is the list of them. */
+  async function entries(part) {
+    const files = [];
+    for (const path of filesOf(PARTS[part])) files.push(await entry(part, path));
+    return {
+      files,
+      size: files.reduce((a, f) => a + f.size, 0),
+      sha256: files.map((f) => f.sha256).join(','),
+    };
   }
   async function sha256(data) {
     const subtle = globalThis.crypto?.subtle,
@@ -150,6 +179,13 @@ const DCOptional = (() => {
       throw Error('组件无法运行：' + (err?.message || err));
     }
   }
+  /** Runs a part's files (code: path → text) in order and keeps the worker files' text. */
+  function start(p, code) {
+    for (const path of filesOf(p)) loaded.set(path, code[path]);
+    for (const path of p.paths || [p.path]) run_(code[path], path);
+  }
+  /** One file's text: from a part run this session (REC starts its worker from it). */
+  const code = (path) => loaded.get(path) ?? null;
   function ask(part, size) {
     return new Promise((resolve) => {
       const p = PARTS[part];
@@ -174,42 +210,56 @@ const DCOptional = (() => {
   async function ensure(part) {
     const p = PARTS[part];
     if (p.ready()) return true;
-    const want = await entry(part),
+    const want = await entries(part),
       kept = await run('readonly', (s) => s.get(part)).catch(() => null);
     if (kept?.sha256 === want.sha256) {
-      run_(kept.code, p.path);
+      start(p, typeof kept.code === 'string' ? { [p.path]: kept.code } : kept.code);
       if (p.ready()) return true;
     }
     if (!(await ask(part, want.size))) return false;
     const result = await DCTask.run('下载' + p.name, async (t) => {
-      let last = '';
-      for (const url of sources(p.path)) {
-        t.check();
-        t.step('读取 ' + (url.startsWith('http') ? new URL(url).hostname : '本站'));
-        try {
-          const answer = await fetch(url, { cache: 'no-store', signal: t.signal });
-          if (!answer.ok) throw Error('HTTP ' + answer.status);
-          const data = new Uint8Array(await answer.arrayBuffer());
-          if (data.length !== want.size || (await sha256(data)) !== want.sha256) throw Error('校验不一致');
-          const code = new TextDecoder().decode(data);
-          t.commit();
-          await run('readwrite', (s) =>
-            s.put({ code, sha256: want.sha256, size: data.length, version: version(), at: Date.now() }, part),
+      const code = {};
+      for (const file of want.files) {
+        let last = '';
+        for (const url of sources(file.path)) {
+          t.check();
+          t.step(
+            '读取 ' +
+              file.path.split('/').pop() +
+              ' · ' +
+              (url.startsWith('http') ? new URL(url).hostname : '本站'),
           );
-          return code;
-        } catch (err) {
-          if (err.name === 'AbortError') throw err;
-          last = err.message;
-          t.log('  ' + last);
+          try {
+            const answer = await fetch(url, { cache: 'no-store', signal: t.signal });
+            if (!answer.ok) throw Error('HTTP ' + answer.status);
+            const data = new Uint8Array(await answer.arrayBuffer());
+            if (data.length !== file.size || (await sha256(data)) !== file.sha256) throw Error('校验不一致');
+            code[file.path] = new TextDecoder().decode(data);
+            break;
+          } catch (err) {
+            if (err.name === 'AbortError') throw err;
+            last = err.message;
+            t.log('  ' + last);
+          }
         }
+        if (code[file.path] === undefined) throw Error('所有来源都无法下载' + p.name + '（' + last + '）');
       }
-      throw Error('所有来源都无法下载' + p.name + '（' + last + '）');
+      t.commit();
+      // (one file alone is kept as text, as before 6.17.13)
+      const stored = want.files.length === 1 ? code[p.path] : code;
+      await run('readwrite', (s) =>
+        s.put(
+          { code: stored, sha256: want.sha256, size: want.size, version: version(), at: Date.now() },
+          part,
+        ),
+      );
+      return code;
     });
     if (!result.ok) {
       if (result.error) toast(result.error.message || String(result.error));
       return false;
     }
-    run_(result.value, p.path);
+    start(p, result.value);
     return p.ready();
   }
   async function list() {
@@ -231,6 +281,6 @@ const DCOptional = (() => {
       if (kept && kept.version !== v && !keep()) await remove(id);
     }
   }
-  return { ensure, list, remove, tidy, keep, setKeep, PARTS, sha256 };
+  return { ensure, list, remove, tidy, keep, setKeep, PARTS, sha256, code };
 })();
 window.DCOptional = DCOptional;

@@ -211,7 +211,17 @@
 
   function create(
     canvas,
-    { report, sound = null, colors = 'blue-gold', outline = true, panel = null, onTime = () => {} },
+    {
+      report,
+      sound = null,
+      colors = 'blue-gold',
+      outline = true,
+      panel = null,
+      onTime = () => {},
+      // 6.17.13 正解音: the editor's beat sound (设置 → 节拍音) at every note while the song plays —
+      // { prefs: settings.beatSound, record: the uploaded sound or null }; off when prefs.enabled is false.
+      answer = null,
+    },
   ) {
     const COLORS = { ...(SCHEMES[colors] || SCHEMES['blue-gold']), body: BODY },
       /* 6.17.12 光标描边: note id → the colour of the limb that plays it (left hand, elbow and knee on 3: the
@@ -393,9 +403,13 @@
         span = n ? Math.max(0.01, Math.min(TRAVEL, n.t - free)) : 0,
         k = n && n.t - t < span ? ease(1 - (n.t - t) / span) : 0,
         // (Higher between strikes next to its elbow: the forearm turns up, lifting the elbow's contact too.)
+        // 6.17.13: and lower the less time there is: a hand tapping every 130 ms (17099 combo 1792, 2 / 3
+        // 保护套 交互) barely leaves the key — lifting 6 cm each time would cost a sprinter's power.
+        room = n && e ? Math.max(0.3, Math.min(1, (n.t - e.t) / 0.3)) : 1,
         lift =
-          (e?.paired || n?.paired ? 0.1 : e?.bounce && n ? 0.03 : 0.06) +
-          (e?.bounce && n ? 0.04 : 0.1) * Math.sin(Math.PI * k) * Math.min(1, len(sub(to, from)) / 0.4);
+          room *
+          ((e?.paired || n?.paired ? 0.1 : e?.bounce && n ? 0.03 : 0.06) +
+            (e?.bounce && n ? 0.04 : 0.1) * Math.sin(Math.PI * k) * Math.min(1, len(sub(to, from)) / 0.4));
       return {
         pos: add(lerp(from, to, k), mul(NORMAL, k > 0.97 ? 0.015 + (1 - k) * 1.5 : lift)),
         press: null,
@@ -808,6 +822,70 @@
       return { total, by, power: total / seconds, peak5: peak / 5, peakAt, seconds };
     }
     let spent = null; // { from, cum, total } once worked out
+    /*
+     * 6.17.13 功率曲线, top right: simulated power (moW, the work of each 0.1 s ÷ 0.1 s, smoothed over 0.5 s)
+     * from 8 s before now to 2 s after, the current moment a line; the scale is the chart's busy end (98%).
+     */
+    let powerCurve = null;
+    function powerOf() {
+      if (powerCurve || !spent) return powerCurve;
+      const raw = spent.cum.map((c, i) => (c - (spent.cum[i - 1] || 0)) / 0.1),
+        smooth = raw.map((_, i) => {
+          let sum = 0,
+            n = 0;
+          for (let j = i - 2; j <= i + 2; j++) if (j >= 0 && j < raw.length) ((sum += raw[j]), n++);
+          return sum / n;
+        });
+      // (the scale: the 98th percentile — a single spike would flatten the rest)
+      const sorted = [...smooth].sort((a, b) => a - b);
+      powerCurve = { values: smooth, top: Math.max(1, sorted[Math.floor(sorted.length * 0.98)] || 0) };
+      return powerCurve;
+    }
+    function powerChart(t, w) {
+      const p = powerOf();
+      if (!p) return;
+      const bw = Math.min(220, w * 0.34),
+        bh = 54,
+        x = w - bw - 12,
+        y = 12,
+        BEFORE = 8,
+        AFTER = 2,
+        at = (s) => p.values[Math.floor((s - spent.from) / 0.1)] || 0,
+        nowP = t < spent.from ? 0 : at(t);
+      g.save();
+      g.fillStyle = 'rgba(10,12,20,.55)';
+      g.fillRect(x - 6, y - 6, bw + 12, bh + 24);
+      g.beginPath();
+      for (let i = 0; i <= 80; i++) {
+        const s = t - BEFORE + ((BEFORE + AFTER) * i) / 80,
+          px = x + (bw * i) / 80,
+          py = y + bh - bh * Math.min(1, at(s) / p.top);
+        i ? g.lineTo(px, py) : g.moveTo(px, py);
+      }
+      const line = g.createLinearGradient(0, y + bh, 0, y);
+      line.addColorStop(0, '#5fe3a1');
+      line.addColorStop(0.6, '#f2c94c');
+      line.addColorStop(1, '#ff6b6b');
+      g.strokeStyle = line;
+      g.lineWidth = 1.6;
+      g.stroke();
+      const nx = x + (bw * BEFORE) / (BEFORE + AFTER);
+      g.strokeStyle = 'rgba(255,255,255,.55)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(nx, y);
+      g.lineTo(nx, y + bh);
+      g.stroke();
+      g.fillStyle = '#dfe6ff';
+      g.font = '600 11px system-ui, sans-serif';
+      g.textAlign = 'left';
+      g.textBaseline = 'top';
+      g.fillText(`功率 ${Math.round(nowP)} moW`, x, y + bh + 4);
+      g.textAlign = 'right';
+      g.fillStyle = 'rgba(223,230,255,.6)';
+      g.fillText(`刻度 ${Math.round(p.top)}`, x + bw, y + bh + 4);
+      g.restore();
+    }
     /* Stamina bar, top left: simulated energy spent up to now against what the whole chart takes. */
     function staminaBar(t, w) {
       if (!spent || !spent.total) return;
@@ -1192,6 +1270,7 @@
       items.sort((a, b) => b[0] - a[0]);
       for (const [, paint] of items) paint();
       staminaBar(t, w);
+      powerChart(t, w);
       onTime(t);
       if (playing) frame = requestAnimationFrame(draw);
     }
@@ -1214,8 +1293,33 @@
         } catch {
           source = null;
         }
+        startAnswers(at);
       } else started = clockNow();
       frame = requestAnimationFrame(draw);
+    }
+    /* 正解音 on the song's own clock: every distinct note time (fake notes included, as in the editor). */
+    let answers = null;
+    const answerTimes = [...new Set(report.notes.map((n) => Math.round(n.t * 1000) / 1000))]
+      .sort((a, b) => a - b)
+      .map((time) => ({ time }));
+    async function startAnswers(at) {
+      const p = answer?.prefs,
+        Player = root.DCBeatSound?.Player;
+      if (!sound || !p?.enabled || !Player || !answerTimes.length) return;
+      try {
+        answers ||= new Player({ audio: () => sound.ctx, output: () => sound.ctx.destination });
+        answers.setRecord(answer.record || null);
+        const buffer = await answers.prepare(p).catch(() => answers.prepare({ type: 'wood' })),
+          from = clock;
+        if (!playing || dead || startClock !== from) return; // paused or jumped meanwhile
+        answers.start(null, p, {
+          epoch: at + Math.max(0, -from) / speed,
+          position: Math.max(0, from),
+          rate: speed,
+          buffer,
+          times: answerTimes,
+        });
+      } catch {}
     }
     function pause() {
       if (!playing) return;
@@ -1233,6 +1337,7 @@
       else draw();
     }
     function stopSound() {
+      answers?.stop();
       try {
         source?.stop();
         source?.disconnect();

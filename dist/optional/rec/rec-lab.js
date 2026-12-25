@@ -187,9 +187,32 @@
       URL.revokeObjectURL(this.url);
     }
   }
+  /*
+   * 6.17.13: REC is an optional component (dist/app/optional.js). Downloaded, its worker runs from a blob
+   * made of the kept text of rec-worker.js, after the site's own core.js and rec-core.js and the downloaded
+   * rec-robust.js and rec-continuity.js; served from this site (tests, a plain http address) it is the file.
+   */
+  function workerOf() {
+    const text = (path) => root.DCOptional?.code?.('optional/rec/' + path),
+      worker = text('rec-worker.js');
+    if (!worker || !root.Blob || !root.URL?.createObjectURL)
+      return new Worker('optional/rec/rec-worker.js?v=6.17.13');
+    const site = (path) => JSON.stringify(new URL(path, root.location.href).href),
+      code = [
+        `importScripts(${site('js/core/core.js?v=6.17.13')}, ${site('js/rec/rec-core.js?v=6.17.13')});`,
+        text('rec-robust.js'),
+        text('rec-continuity.js'),
+        'self.DC_REC_BUNDLED = true;',
+        worker,
+      ].join('\n'),
+      url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })),
+      w = new Worker(url);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return w;
+  }
   class Vision {
     constructor() {
-      this.worker = new Worker('js/rec/rec-worker.js?v=6.17.12');
+      this.worker = workerOf();
       this.pending = new Map();
       this.seq = 0;
       this.worker.onmessage = (e) => {
@@ -853,7 +876,7 @@
           mono[i] += (data[Math.floor((i * buffer.sampleRate) / sr)] || 0) / buffer.numberOfChannels;
       }
       const timing = await new Promise((resolve, reject) => {
-        const w = new Worker('js/chart/analysis-worker.js?v=6.17.12'),
+        const w = new Worker('js/chart/analysis-worker.js?v=6.17.13'),
           abort = () => {
             w.terminate();
             reject(new DOMException('已取消', 'AbortError'));
