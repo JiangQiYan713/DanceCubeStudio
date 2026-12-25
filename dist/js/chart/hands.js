@@ -38,11 +38,13 @@
   // by note value (a 1/16 is 150 ms at 100 BPM and 75 ms at 200). A stream with the hands alternating every
   // 57 ms (9669, 261 BPM) is 115 ms per hand: not fast.
   const FAST = 0.1,
+    BLUR = 0.045,
     // Inside a fast run of chords both hands are busy every few hundredths, so the limit is stricter: no
     // third press within 0.25 s (5867 Burn's tail: a hand on 4 at 0, 75, 225 ms is too much).
     tooFast = (limb, t, group) => {
       const [a, b] = limb.recent || [];
       if (a === undefined || b === undefined) return false;
+      if (group.blur) return false; // hard-held: each hand keeps its own key (5809 combo 67)
       return group.fastChords ? t - b < 0.25 - EPS : t - a < FAST && a - b < FAST;
     };
   const RING = [1, 4, 5, 6, 3, 2],
@@ -122,8 +124,9 @@
     handBelow: 5, // a hand pressing below its resting elbow: the whole shoulder has to lift (elbow 2, hand 3)
     handFirst: 2.5, // a forearm taking a hold that appears alone while the hand on that side is free // belly and knee on the panel at once // per later note (up to 6) the hand of a holding forearm could not press
     jack: 0.8, // same hand, same key, faster than FAST (the second of two: still fine)
-    tooFast: 12,
-    pairFast: 4, // a forearm across two keys for a tap inside a fast run of chords // a third press in a row less than FAST apart by one limb
+    tooFast: 12, // a third press in a row less than FAST apart by one limb
+    pairFast: 4, // a forearm across two keys for a tap inside a fast run of chords
+    blurElbow: 10, // an elbow inside a run of single notes closer than the Perfect window (hands hard-hold it)
     conflict: 1000,
   };
   const EPS = 1e-6,
@@ -190,6 +193,21 @@
       });
     });
     notes.sort((a, b) => a.t - b.t || a.key - b.key);
+    // 6.17.7: single notes less than BLUR apart, three or more in a row (5809 求佛DJ combo 67 and 1319: 3 / 6
+    // every 39 ms), come faster than the Perfect window (±40 ms) tells them apart: a player hard-holds them —
+    // each hand keeps its own key and taps it again, no elbows. They stay one press each (not merged into
+    // chords below).
+    {
+      const starts = [...new Set(notes.map((n) => n.t))],
+        alone = (t) => notes.filter((n) => Math.abs(n.t - t) < EPS).length === 1;
+      for (let i = 0; i < starts.length;) {
+        let j = i;
+        while (j + 1 < starts.length && starts[j + 1] - starts[j] < BLUR && alone(starts[j + 1])) j++;
+        if (j - i >= 2 && alone(starts[i]))
+          for (const n of notes) if (n.t >= starts[i] - EPS && n.t <= starts[j] + EPS) n.blur = true;
+        i = j + 1;
+      }
+    }
     const groups = [];
     for (const n of notes) {
       const g = groups.at(-1);
@@ -203,11 +221,12 @@
             // A 保护套 is judged at its head: notes after it, even by a few hundredths, are the next press
             // (TAPE ERROR - 41, combo 101: guards 2 / 5, then 3 / 6 a 1/16 beat later: left hand 2 → 3,
             // right hand 5 → 6, not a four-key chord).
-            !g.notes.some((m) => m.guard) &&
-            !n.guard))
+            !g.notes.some((m) => m.guard || m.blur) &&
+            !n.guard &&
+            !n.blur))
       )
         g.notes.push(n);
-      else groups.push({ t: n.t, notes: [n] });
+      else groups.push({ t: n.t, notes: [n], blur: !!n.blur });
     }
     // The most keys down at once from each start until its longest hold ends: forearms and body are
     // only worth it where the hands alone are not enough. Starts less than 30 ms apart count as one
@@ -383,6 +402,7 @@
         c += hold ? W.forearmHold : W.forearm;
         if (p.keys.some((k) => k === 1 || k === 4)) c += W.forearmHigh;
         if (tooFast(limb, t, group)) c += W.tooFast;
+        if (group.blur) c += W.blurElbow;
         // In a fast run of chords the forearm strikes one key and the hand the other; lying across two keys
         // and lifting again at once is not how it is played.
         if (group.fastChords && p.keys.length === 2 && !hold) c += W.pairFast;

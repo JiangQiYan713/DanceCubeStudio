@@ -271,6 +271,14 @@ console.log('hands6170 ok');
     ],
   });
   assert.equal(lie.notes.map((n) => n.lane + 1 + n.limb).join(' '), '1L 3R 2LE 6RE 2LE 6RE');
+  // 6.17.8: 3 / 6 every 39 ms (5809 combo 67, 190 BPM 1/32 with a little swing): faster than the Perfect
+  // window, hard-held by the hands — left hand 3, right hand 6 — with no elbow and no chords merged.
+  const blur = H.analyze({
+    bpm: 190,
+    notes: Array.from({ length: 14 }, (_, i) => tap(i % 2 ? 5 : 2, 26 + i * 0.125)),
+  });
+  assert.equal(new Set(blur.notes.map((n) => n.lane + 1 + n.limb)).size, 2);
+  assert.ok(blur.notes.every((n) => n.limb === (n.lane === 2 ? 'L' : 'R')));
   const stream = H.analyze({
     bpm: 261,
     notes: Array.from({ length: 64 }, (_, i) => tap([0, 5, 1, 4, 2, 3, 1, 4][i % 8], 100 + i * 0.25)),

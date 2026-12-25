@@ -1,16 +1,16 @@
 {
  "format": "dc-files-1",
- "version": "6.17.7",
+ "version": "6.17.8",
  "files": [
   {
    "path": "DEVELOPMENT.md",
-   "size": 60700,
-   "sha256": "9c1158223ab297fedb0ea49e079e7b2243824bc2cc5457bb6d373126c30dfeda"
+   "size": 60956,
+   "sha256": "821c0db7d1d86006758067d8a9aea22720f3d3ce6713b7ca8aaefdc62c268593"
   },
   {
    "path": "HANDS.md",
-   "size": 6827,
-   "sha256": "2a418ce1e5fb8a5a92693eb394d0eb88c7ff8eef2e1076337639338dcb0449b8"
+   "size": 7063,
+   "sha256": "5e332b6850d2a9e2515896e1f1953826b38557f1952f7a3cb0306032d574aaf3"
   },
   {
    "path": "LEGAL.md",
@@ -35,7 +35,7 @@
   {
    "path": "app/analysis.js",
    "size": 13964,
-   "sha256": "38dfa8081e8423e23dc52dc37b446c265a3d55c871e6f2047bb7ea650d650fdb"
+   "sha256": "a94442ce2989a716ca9648b9ab34a8c57c51a326445b061bd04645ec188608e5"
   },
   {
    "path": "app/backups.js",
@@ -60,7 +60,7 @@
   {
    "path": "app/convert.js",
    "size": 19819,
-   "sha256": "7fd7854edc26a63d7ae0606a307bb9a7511fd1a0779490de2db8b58ea7b3067a"
+   "sha256": "6e475c9be821e0ab778fd4356f91a85d4e31fa5c317a3a41f71d12167e58cb43"
   },
   {
    "path": "app/covers.js",
@@ -120,7 +120,7 @@
   {
    "path": "app/library.js",
    "size": 41948,
-   "sha256": "68f80db89fb81e2d2318c1a0cf3302361a36921b8d01fff9c9dc0f7f600b6cb2"
+   "sha256": "ad1e36e19563d5f1f59723618b02fc49481aee5b2a0a6507f4c3b7ab90f9ad56"
   },
   {
    "path": "app/media.js",
@@ -175,7 +175,7 @@
   {
    "path": "app/tempo.js",
    "size": 23731,
-   "sha256": "3c86e1dd78aa09a2e4b3f1f7c500d10adfb74181d41af654dcb120cd41d9a943"
+   "sha256": "e17b30de48d7134de95baf0108e166ed85ea4d764c82034c3d281938fb0f1dd7"
   },
   {
    "path": "app/transfer.js",
@@ -1590,7 +1590,7 @@
   {
    "path": "index.html",
    "size": 53108,
-   "sha256": "58275bb3646df46464dccfd2d42260e2a2c1bc3c25c4d3439d91c99f2ae9f955"
+   "sha256": "3cbb76e1052a2caf4675a5207a52f44b736fd4e63d588b9f165fb5aa320717dd"
   },
   {
    "path": "js/account/account-avatar.js",
@@ -1655,7 +1655,7 @@
   {
    "path": "js/account/account-scan.js",
    "size": 7143,
-   "sha256": "0caa7aa6364930d7c84d7dd22340236bc2a0f77c2c4d391772c23e511507bc50"
+   "sha256": "40929bc8a2f33081f192907bafe082fa864fd76e40ced0fd05d7f0a1ab627e90"
   },
   {
    "path": "js/account/account-snapshots.js",
@@ -1690,12 +1690,12 @@
   {
    "path": "js/chart/align-worker.js",
    "size": 598,
-   "sha256": "68afd1595d1792dcc4a5def4a7550d2e50473327477c5e77e6b2bc9323ec6e68"
+   "sha256": "b92d7fd7743d317a2622c47590ca928ebb70500cdbae380a5f59e292dad0225b"
   },
   {
    "path": "js/chart/analysis-worker.js",
    "size": 9038,
-   "sha256": "8c5348b388d6d7da72cf25c9ffcd51af636734a2101a640bb43436afc8f49570"
+   "sha256": "e9325a1271d666052029f58e8cdcbbc4b1c21fcd63365bcf14941012776043c3"
   },
   {
    "path": "js/chart/fenglv-hands.js",
@@ -1710,17 +1710,17 @@
   {
    "path": "js/chart/hands-view.js",
    "size": 10429,
-   "sha256": "a3e0eece14b6538827cb200f9d94ce20bf230cf46c8dc9e798b27ac2e6cfc1c5"
+   "sha256": "57f0c9ba1194eae89eada47708ddb10fe866e54755c13092424b99c31111c519"
   },
   {
    "path": "js/chart/hands-worker.js",
    "size": 880,
-   "sha256": "e7fb5d8e8d7ab3d6db7085687770fe5187b9abf849e5b5349138e5349004de6b"
+   "sha256": "2f81810d268ab1fece6575e87903ee9b46512f827da503a424115db78bcbf8e9"
   },
   {
    "path": "js/chart/hands.js",
-   "size": 41723,
-   "sha256": "939ff31d26e71d952a2d48396fb425352a963fba03dcd62171c692589aebc188"
+   "size": 42885,
+   "sha256": "49cd899d1c3bea095ec6eef3b237992ac2d3f556985e5b11c398c9970988f8df"
   },
   {
    "path": "js/chart/realign.js",
@@ -1880,7 +1880,7 @@
   {
    "path": "js/rec/rec-lab.js",
    "size": 53627,
-   "sha256": "ca93d3431a42c2b3a2304d96c5fc437b397bdde5af362f1e18770156f1a7d5ef"
+   "sha256": "15aea9df7283f05612b4ab62f6626ddb146dee934ada081829cf1878f547e067"
   },
   {
    "path": "js/rec/rec-overlay.js",
@@ -1900,7 +1900,7 @@
   {
    "path": "js/rec/rec-worker.js",
    "size": 2239,
-   "sha256": "e6db48698fec7b2cc3d1f197a42b3d056b9cb8f5fff3fff180e5efb46470797e"
+   "sha256": "b41fefcc2c75bcb07040a7fdadecb2b52ac2eae057592e596db97a5f07efdcb0"
   },
   {
    "path": "js/settings/chart-consent.js",
