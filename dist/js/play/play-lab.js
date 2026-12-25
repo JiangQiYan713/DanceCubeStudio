@@ -2512,6 +2512,8 @@
   }
   root.DCPlayLab = {
     open,
+    /** The saved 试玩 setup over the defaults (玩法分析 reads the 键位状态提示区 from it). */
+    prefs: () => ({ ...defaults(), ...C.clone(recall() || {}) }),
     startKeyTest,
     testNote,
     viewOf,

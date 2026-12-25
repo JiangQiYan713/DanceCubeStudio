@@ -54,6 +54,31 @@ for (const engine of ['v26', 'own']) {
   // TAPE ERROR - 41's ending: 4 and 2 held, then 3 5, then 1 → hands 2 / 4, elbows 3 / 5, head 1.
   r = run([hold(3, 0, 10), hold(1, 1, 10), hold(2, 6, 10), hold(4, 6, 10), hold(0, 9, 10)], o);
   assert.equal(limbs(r), '0:4R 1:2L 6:3LE 6:5RE 9:1H', engine);
+  // 保护套: a hold shorter than 0.2 s (1 物量) is touched like a tap and does not keep the hand. 14384,
+  // beats 393–398: both hands touch 2 and 5, then 3, 1, 2, 1 and 4 + 5 come in.
+  r = run(
+    [
+      hold(1, 0, 0.25),
+      hold(4, 0, 0.25),
+      hold(2, 0.5, 3.5),
+      hold(0, 1, 2.5),
+      hold(1, 2, 5),
+      hold(0, 3, 5),
+      hold(3, 4, 19),
+      hold(4, 4.5, 19),
+    ],
+    o,
+  );
+  assert.equal(r.stats.conflictGroups, 0, limbs(r));
+  assert.equal(
+    r.notes
+      .filter((n) => n.guard)
+      .map((n) => n.key)
+      .join(),
+    '2,5',
+  );
+  assert.match(r.notes.find((n) => n.guard).reason, /保护套/);
+  assert.equal(run([hold(1, 0, 0.5)], o).notes[0].guard, false, 'a 0.2 s hold counts 2: not a 保护套');
   // Hand and forearm are one arm: with the right elbow down, the right hand stays right.
   r = run([tap(0, 0), tap(1, 0), tap(3, 0), tap(4, 0)], o);
   for (const n of r.notes)
@@ -132,6 +157,35 @@ console.log('hands6170 ok');
   assert.equal(tr.RE.length, 1);
   assert.equal(tr.L.length + tr.R.length, 2);
   assert.ok(tr.LE[0].end > 3, 'a held key keeps the forearm down');
+  // 6.17.2: report notes carry `lane` (0–5); bones keep their length; the head reaches its lane by bending
+  // the body (the neck never stretches).
+  assert.equal(report.notes[0].lane, report.notes[0].key - 1);
+  const ctx2d = new Proxy(
+      {},
+      { get: (o, k) => (/^create.*Gradient$/.test(k) ? () => ({ addColorStop() {} }) : () => {}) },
+    ),
+    te41 = H.analyze({
+      bpm: 150,
+      notes: [hold(3, 0, 10), hold(1, 1, 10), hold(2, 6, 10), hold(4, 6, 10), hold(0, 9, 10)],
+    }),
+    S = sctx.DCHandsStage,
+    view = S.create({ getContext: () => ctx2d, clientWidth: 640, clientHeight: 360 }, { report: te41 }),
+    L = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  for (let t = 0; t < 4.2; t += 0.05) {
+    const { limbs, body, lanes } = view.pose(t);
+    assert.ok(Math.abs(L(body.head, body.neck) - S.NECK - S.HEAD_R) < 1e-9);
+    for (const side of ['L', 'R'])
+      if (limbs[side].arm.on === 1)
+        assert.ok(Math.abs(L(body.S[side], limbs[side].down.elbow) - S.UPPER) < 0.005, t);
+    if (limbs.head.pressing)
+      assert.ok(Math.abs(L(body.head, lanes[0]) - S.HEAD_R) < 0.01, 'head on lane 0 at ' + t);
+  }
+  assert.ok(view.pose(3.9).limbs.head.pressing);
+  // Phone dialogs are pop-ups (a margin all round); only the key test keeps the whole screen.
+  const phone = fs.readFileSync(path.join(dist, 'css/phone.css'), 'utf8'),
+    rule = phone.slice(phone.indexOf("html[data-device='phone'] dialog:not(.key-test) {")).split('}')[0];
+  assert.match(rule, /margin: auto/);
+  assert.doesNotMatch(rule, /height: 100dvh|border-radius: 0/);
   assert.ok(index.includes('js/chart/hands-stage.js'));
   assert.ok(
     index.includes('id="bpmListBtn"') && index.includes('id="timingBtn"') && !index.includes('id="bpmList"'),

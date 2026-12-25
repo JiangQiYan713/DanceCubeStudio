@@ -59,7 +59,9 @@
     jack: 2.5, // same hand, same key, faster than 0.11 s
     conflict: 1000,
   };
-  const EPS = 1e-6;
+  const EPS = 1e-6,
+    GUARD = 0.2, // seconds: one 物量 step
+    GUARD_TEXT = '保护套（1 物量短条，按单点）';
 
   /* ---- time ---- */
   function clockOf(chart) {
@@ -103,7 +105,10 @@
         return;
       }
       const t = time(beat),
-        te = end === null ? t : time(end);
+        te = end === null ? t : time(end),
+        // 保护套: a hold shorter than 0.2 s counts 1 (物量 = 1 + floor(seconds / 0.2)), so a touch within
+        // the judgement window scores all of it. Played as a tap: it does not keep a hand.
+        guard = end !== null && te > t && te - t < GUARD;
       notes.push({
         inputIndex,
         id: n.id ?? null,
@@ -111,8 +116,9 @@
         beat,
         end,
         t,
-        te,
-        hold: end !== null && te > t,
+        te: guard ? t : te,
+        hold: end !== null && te > t && !guard,
+        guard,
       });
     });
     notes.sort((a, b) => a.t - b.t || a.key - b.key);
@@ -392,6 +398,7 @@
             endBeat: n.end,
             t: n.t,
             end: n.te,
+            guard: n.guard,
             limb: p.limb,
             hand: p.limb === 'L' || p.limb === 'LE' ? 'L' : p.limb === 'R' || p.limb === 'RE' ? 'R' : '',
             hard:
@@ -400,7 +407,9 @@
               p.limb === 'H' ||
               ((p.limb === 'LE' || p.limb === 'RE') && !n.hold),
             conflict: !!s.conflict,
-            reason: [NAMES[p.limb], ...why].join(' · ') + (s.conflict ? ' · 当前方案无法同时按到' : ''),
+            reason:
+              [NAMES[p.limb], ...why, ...(n.guard ? [GUARD_TEXT] : [])].join(' · ') +
+              (s.conflict ? ' · 当前方案无法同时按到' : ''),
           });
         }
       for (const n of g.notes)
@@ -479,7 +488,19 @@
    * than two keys are down), and V26 then solves the two-hand part, unchanged, on what is left.
    * Without V26, or with options.engine = 'own', our own search gives the hands as well.
    */
+  /*
+   * The search works with V26's key numbers 1–6; what leaves this file also carries `lane` (0–5), the name
+   * the rest of DanceCube Studio uses for a track (chart notes, preview, 试玩).
+   */
+  function withLanes(report) {
+    for (const n of report.notes) n.lane = n.key - 1;
+    for (const p of report.problems) p.lane = p.key - 1;
+    return report;
+  }
   function analyze(chart, options = {}) {
+    return withLanes(combined(chart, options));
+  }
+  function combined(chart, options) {
     const own = search(chart, options),
       F = root.FenglvHands;
     if (options.engine === 'own' || !F) return own;
@@ -494,10 +515,11 @@
       ),
       rest = [],
       back = [];
+    const guards = new Set(own.notes.filter((n) => n.guard).map((n) => n.inputIndex));
     (chart.notes || []).forEach((n, i) => {
       if (extra.has(i) || own.skipped.some((s) => s.inputIndex === i)) return;
       back.push(i);
-      rest.push({ id: n.id, lane: n.lane, beat: n.beat, end: n.end });
+      rest.push({ id: n.id, lane: n.lane, beat: n.beat, end: guards.has(i) ? null : n.end });
     });
     const v = F.analyzeStudio(
       { ...chart, mode: undefined, notes: rest },
@@ -521,7 +543,12 @@
         hand: d.hand,
         hard: d.hard,
         conflict: d.conflict || !!mine?.chartError,
-        reason: NAMES[d.hand] + ' · ' + d.reason + (mine?.chartError ? ' · 这个键的长条还没结束' : ''),
+        reason:
+          NAMES[d.hand] +
+          ' · ' +
+          d.reason +
+          (mine?.guard ? ' · ' + GUARD_TEXT : '') +
+          (mine?.chartError ? ' · 这个键的长条还没结束' : ''),
         from: 'V26',
       });
     }

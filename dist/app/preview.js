@@ -71,21 +71,33 @@ function drawPreview() {
   drawSpectrum();
 }
 function drawClassicPreview(c, w, h, s) {
-  const visual = DCPreview.layout(w, h, skin, s),
-    { scale, cx, cy, points, starts } = visual;
+  classicFrame(c, w, h, s, {
+    position,
+    index: previewIndex,
+    nodes: scrollCache,
+    units: unitIndex,
+    chords: chordIds,
+    playing,
+  });
+}
+/*
+ * One frame of the classic preview: frame, notes, hit effects and combo, with the current skin. The editor
+ * passes its own caches; 玩法分析's 3D panel (handsPanel in app/labs.js) passes those of the analysed chart.
+ * Returns the layout, so a caller can draw more on top (the 键位状态提示区).
+ */
+function classicFrame(c, w, h, s, v) {
+  const visual = DCPreview.layout(w, h, skin, s);
   DCPreview.drawFrame(c, skin, visual);
-  const scrollNow = C.scrollIntegral(scrollCache, 0, position),
-    summary = previewIndex.summary(position),
-    recent = summary.recent;
-  let combo = unitIndex.at(position);
-  for (const item of previewIndex.query(position)) {
+  const scrollNow = C.scrollIntegral(v.nodes, 0, v.position),
+    recent = v.index.summary(v.position).recent;
+  for (const item of v.index.query(v.position)) {
     const hold = item.end !== null && !C.isFake(item.n);
-    if (position >= (hold ? item.end : item.time) - 1e-9) continue;
+    if (v.position >= (hold ? item.end : item.time) - 1e-9) continue;
     DCPreview.drawClassicNote(c, skin, visual, item, {
-      time: position,
+      time: v.position,
       scrollNow,
       speed: s.noteSpeed,
-      multi: chordIds.has(item.n.id),
+      multi: v.chords.has(item.n.id),
       prefs: s,
     });
   }
@@ -96,10 +108,14 @@ function drawClassicPreview(c, w, h, s) {
       visual,
       DCPreview.effectDescriptor(skin, visual, String(lane + 1)),
       recent[lane],
-      position,
-      { auto: s.auto, hitFx: s.hitFx, playing },
+      v.position,
+      { auto: s.auto, hitFx: s.hitFx, playing: v.playing },
     );
-  DCPreview.drawCombo(c, skin, visual, combo, { auto: s.auto, comboPosition: s.comboPosition });
+  DCPreview.drawCombo(c, skin, visual, v.units.at(v.position), {
+    auto: s.auto,
+    comboPosition: s.comboPosition,
+  });
+  return visual;
 }
 let spectrumBins = null;
 function drawSpectrum() {

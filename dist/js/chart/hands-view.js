@@ -10,7 +10,7 @@
     asked = 0;
   function run(chart) {
     if (typeof Worker === 'undefined') return Promise.reject(Error('当前浏览器不支持后台计算'));
-    worker ||= new Worker('js/chart/hands-worker.js?v=6.17.1');
+    worker ||= new Worker('js/chart/hands-worker.js?v=6.17.2');
     const id = ++asked,
       { bpm, timings, audioBeat, offset, mode } = chart,
       notes = chart.notes.map(({ id, lane, beat, end }) => ({ id, lane, beat, end: end ?? null }));
@@ -48,7 +48,7 @@
         .slice(0, 300)
         .map(
           (n) =>
-            `<tr class="${n.conflict ? 'hands-bad' : n.hard ? 'hands-hard' : ''}"><td><button type="button" class="link-button" data-hand-jump="${e(n.id ?? '')}">${beatText(n.beat)}</button></td><td>${n.key}</td><td>${LIMB[n.limb] || n.limb}</td><td>${e(n.reason)}</td></tr>`,
+            `<tr class="${n.conflict ? 'hands-bad' : n.hard ? 'hands-hard' : ''}"><td><button type="button" class="link-button" data-hand-jump="${e(n.id ?? '')}">${beatText(n.beat)}</button></td><td>${n.lane + 1}</td><td>${LIMB[n.limb] || n.limb}</td><td>${e(n.reason)}</td></tr>`,
         )
         .join(''),
       cells = [
@@ -72,7 +72,7 @@
       report.problems.length
         ? `<p class="notice">谱面本身的问题 ${report.problems.length} 处：${report.problems
             .slice(0, 8)
-            .map((p) => `第 ${beatText(p.beat)} 拍 ${p.key} 键 ${e(p.why)}`)
+            .map((p) => `第 ${beatText(p.beat)} 拍 ${p.lane + 1} 键 ${e(p.why)}`)
             .join('；')}</p>`
         : ''
     }<h4>需要注意的音符 <small>${list.length} 个${list.length > 300 ? '，只列出前 300 个' : ''}，占 ${pct(list.length, s.total)}</small></h4>${
@@ -96,6 +96,13 @@
       report,
       audio: audio ? new Audio(audio) : null,
       colors: h.colors,
+      panel: (() => {
+        try {
+          return h.panel?.() || null;
+        } catch {
+          return null; // no skin yet: the stage draws plain lanes
+        }
+      })(),
       onTime: (t) => {
         if (!view) return;
         seekBar.value = String(Math.round((t / view.duration) * 1000));
@@ -106,6 +113,7 @@
     view.draw();
     root.__handsDuration = view.duration; // for checks
     root.__handsSeek = (t) => view.seek(t);
+    root.__handsPose = (t) => view.pose(t);
     playBtn.onclick = () => (view.playing ? view.pause() : view.play());
     seekBar.oninput = () => view.seek((+seekBar.value / 1000) * view.duration);
     document.getElementById('handsSpeed').onchange = (e) => view.setSpeed(+e.target.value);

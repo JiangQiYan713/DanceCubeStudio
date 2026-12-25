@@ -36,7 +36,7 @@ dialog#modal[open]::backdrop {
     transform: translateY(14px) scale(0.98);
   }
 }
-/* On a phone a dialog fills the screen, so it comes up from the bottom. */
+/* On a phone a dialog comes up from the bottom. */
 html[data-device='phone'] dialog#modal {
   transform: translateY(48px);
 }

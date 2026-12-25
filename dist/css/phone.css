@@ -592,14 +592,16 @@ html[data-device='phone'] input[type='range'] {
 html[data-device='phone'] .sidebar button {
   min-height: 42px;
 }
-html[data-device='phone'] dialog {
-  width: 100vw;
-  max-width: 100vw;
-  max-height: 100dvh;
-  height: 100dvh;
-  margin: 0;
-  border: 0;
-  border-radius: 0;
+/* 6.17.2: dialogs are pop-ups on a phone too: a margin all round, rounded corners, as tall as their
+   content and scrolling inside past the screen. The key test keeps the whole screen (dialog.key-test). */
+html[data-device='phone'] dialog:not(.key-test) {
+  width: calc(100vw - 20px);
+  max-width: calc(100vw - 20px);
+  height: auto;
+  max-height: calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  margin: auto;
+  border: 1px solid var(--border);
+  border-radius: 16px;
 }
 html[data-device='phone'] .modal-heading {
   padding-right: var(--corner);
@@ -609,7 +611,7 @@ html[data-device='phone'] .modal-heading button {
   min-height: 48px;
 }
 html[data-device='phone'] dialog #modalBody {
-  flex: 1;
+  flex: 0 1 auto;
 }
 html[data-device='phone'] .task-panel {
   left: 10px;

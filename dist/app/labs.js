@@ -191,6 +191,67 @@ async function chartAudioUrl(item, ch) {
     : null;
 }
 /* songId / chartId: from the song window (library); without them the chart open in the editor. */
+/*
+ * The 3D panel of 玩法分析 (js/chart/hands-stage.js) shows our own 2D preview of the analysed chart: the
+ * current skin, notes, hit effects, combo and the 键位状态提示区 (lit while a limb holds the lane). Its
+ * caches are built here for that chart, so the editor's own preview is left alone.
+ */
+function handsPanel(ch) {
+  const s = { ...settings(), auto: true },
+    nodes = C.scrollNodes(ch),
+    items = ch.notes.map((n) => {
+      const time = C.beatToTime(ch, n.beat),
+        end = n.end === null ? null : C.beatToTime(ch, n.end);
+      return {
+        n,
+        time,
+        end,
+        scroll: C.scrollIntegral(nodes, 0, time),
+        endScroll: end === null ? null : C.scrollIntegral(nodes, 0, end),
+      };
+    }),
+    view = {
+      nodes,
+      index: new DCRhythm.PreviewIndex(items, nodes, DCPreview.motionRate(s.noteSpeed)),
+      units: chartUnitIndex(ch),
+      chords: ch.txtMerge === false ? new Set() : C.chordHighlights(ch.notes),
+      playing: true, // hit effects follow the clock even while paused, so a paused frame shows them too
+    },
+    status = DCPlayStatus.settings({ ...(DCPlayLab.prefs?.() || {}), statusShow: true }),
+    shapes = (w, h) => DCPlayStatus.shapes(DCPreview.layout(w, h, skin, s), status);
+  return {
+    /** Contact points: the geometric centre of each lane's 键位状态提示区, as an outer-key player hits it. */
+    lanes(w, h) {
+      return shapes(w, h).map(({ points }) => {
+        let a = 0,
+          x = 0,
+          y = 0;
+        points.forEach(([x0, y0], i) => {
+          const [x1, y1] = points[(i + 1) % points.length],
+            k = x0 * y1 - x1 * y0;
+          a += k;
+          x += (x0 + x1) * k;
+          y += (y0 + y1) * k;
+        });
+        return [x / (3 * a), y / (3 * a)];
+      });
+    },
+    /** The box around frame and 键位状态提示区: the visible part of the hologram. */
+    bounds(w, h) {
+      const all = shapes(w, h).flatMap((shape) => shape.points),
+        l = DCPreview.layout(w, h, skin, s),
+        frame = l.boundary.map(([x, y]) => [l.cx + x * l.scale, l.cy + y * l.scale]);
+      all.push(...frame);
+      const xs = all.map((p) => p[0]),
+        ys = all.map((p) => p[1]);
+      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    },
+    paint(c, w, h, time, held) {
+      const l = classicFrame(c, w, h, s, { ...view, position: time });
+      DCPlayStatus.draw(c, l, status, held);
+    },
+  };
+}
 async function playAnalysis(songId, chartId) {
   if (!ready) return;
   pause();
@@ -214,6 +275,7 @@ async function playAnalysis(songId, chartId) {
     chart: target,
     audio: () => chartAudioUrl(item, target()),
     colors: settings().armColors,
+    panel: () => handsPanel(target()),
     thanks: () => docsModal('THANKS.md', '致谢'),
     jump: async (id) => {
       $('modal').close();

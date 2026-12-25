@@ -2002,3 +2002,9 @@ html[data-device='phone'] .lib-sheet-actions button {
   font-size: 14px;
   gap: 4px;
 }
+@media (max-width: 640px) {
+  .hands-stage canvas {
+    aspect-ratio: 1 / 1;
+    max-height: 56vh;
+  }
+}
