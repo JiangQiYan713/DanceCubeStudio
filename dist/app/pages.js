@@ -265,11 +265,11 @@ const DCPages = (() => {
       `<div class="lib-sheet-head">${DCCovers.slot(item, 'lib-sheet-cover')}<div><h3>${esc(item.song.title || '未命名歌曲')}</h3><p>${esc(item.song.artist || '未填写艺术家')}${group ? ' · ' + esc(group.name) : ''}</p><button type="button" id="libPreview" class="lib-preview" data-state="${preview.state}" ${preview.state ? '' : 'hidden'}>${PREVIEW_TEXT[preview.state] || ''}</button></div><button type="button" class="lib-sheet-close" id="libSheetClose" aria-label="取消选择">×</button></div><p class="lib-sheet-label">选择难度</p><div class="lib-charts" role="radiogroup" aria-label="难度">${item.charts
         .map(
           (c) =>
-            `<div class="lib-chart"><button type="button" role="radio" data-lib-chart="${esc(c.id)}" aria-checked="${c.id === pickedChart}" class="${c.id === pickedChart ? 'active' : ''}" style="--tier:${tierColor(c)}"><b>${esc(String(c.level))}</b><span>${esc(c.name)}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${esc(C.LEVELS[c.tier]?.name || '')}${c.creator ? ' · ' + esc(c.creator) : ''}</small></span></button></div>`,
+            `<div class="lib-chart"><button type="button" role="radio" data-lib-chart="${esc(c.id)}" aria-checked="${c.id === pickedChart}" class="${c.id === pickedChart ? 'active' : ''}" style="--tier:${tierColor(c)}"><b>${esc(String(c.level))}</b><span>${esc(c.name)}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${esc(C.LEVELS[c.tier]?.name || '')}${c.creator ? ' · ' + esc(c.creator) : ''}</small>${traitText(c) ? `<small class="lib-chart-traits">${traitText(c)}</small>` : ''}</span></button></div>`,
         )
         .join(
           '',
-        )}</div><div class="lib-sheet-actions"><button type="button" class="primary" id="libOpenEditor" ${ready ? '' : 'disabled'}><span aria-hidden="true">✏️</span>编辑</button><button type="button" id="libOpenPlay" ${ready && !isShowChart(item) ? '' : 'disabled'}><span aria-hidden="true">🎮</span>试玩</button></div><p class="field-hint" id="libSheetHint">${ready ? `已选「${esc(chosen.name)}」${isShowChart(item) ? '（秀谱暂不支持试玩，可以编辑）' : ''}：可以编辑或试玩；再点一次这个难度取消选择。` : '点一个难度来编辑或试玩；不选难度时可以新增、删除难度，自动写谱或合并。'}</p><div class="lib-sheet-more"><div class="lib-sheet-row"><button type="button" id="libAddClassic" ${songWide}>＋ 经典难度</button><button type="button" id="libAddShow" ${songWide}>＋ 秀谱难度</button><button type="button" id="libDeleteChart" class="danger-text" ${songWide}><svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg> 删除难度…</button></div><div class="lib-sheet-row"><button type="button" id="libAutoChart" ${ready ? songWide : ''} title="按这首歌的音乐和节奏自动写一个新的经典难度（名称带 AUTO），原有难度不变"><svg class="icon" aria-hidden="true"><use href="#i-magic"></use></svg> 自动写谱 <small>实验室</small></button><button type="button" id="libMerge" ${merge}>⇄ 合并同一首歌的难度… <small>实验室</small></button></div></div>`;
+        )}</div><div class="lib-sheet-actions"><button type="button" class="primary" id="libOpenEditor" ${ready ? '' : 'disabled'}><span aria-hidden="true">✏️</span>编辑</button><button type="button" id="libAnalyze" ${ready && !isShowChart(item) ? '' : 'disabled'} title="手序与 3D 演出（实验室）"><span aria-hidden="true">🦾</span>玩法分析</button><button type="button" id="libOpenPlay" ${ready && !isShowChart(item) ? '' : 'disabled'}><span aria-hidden="true">🎮</span>试玩</button></div><p class="field-hint" id="libSheetHint">${ready ? `已选「${esc(chosen.name)}」${isShowChart(item) ? '（秀谱暂不支持试玩，可以编辑）' : ''}：可以编辑、玩法分析或试玩；再点一次这个难度取消选择。` : '点一个难度来编辑、玩法分析或试玩；不选难度时可以新增、删除难度，自动写谱或合并。'}</p><div class="lib-sheet-more"><div class="lib-sheet-row"><button type="button" id="libAddClassic" ${songWide}>＋ 经典难度</button><button type="button" id="libAddShow" ${songWide}>＋ 秀谱难度</button><button type="button" id="libDeleteChart" class="danger-text" ${songWide}><svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg> 删除难度…</button></div><div class="lib-sheet-row"><button type="button" id="libAutoChart" ${ready ? songWide : ''} title="按这首歌的音乐和节奏自动写一个新的经典难度（名称带 AUTO），原有难度不变"><svg class="icon" aria-hidden="true"><use href="#i-magic"></use></svg> 自动写谱 <small>实验室</small></button><button type="button" id="libMerge" ${merge}>⇄ 合并同一首歌的难度… <small>实验室</small></button></div></div>`;
     DCCovers.watch($('libSheet'));
     $('libSheetClose').onclick = unpick;
     $('libPreview').onclick = () => {
@@ -300,6 +300,11 @@ const DCPages = (() => {
     $('libAutoChart').onclick = () => openSong(item.id, firstChart(), 'edit', generatorModal);
     $('libOpenEditor').onclick = () => openSong(item.id, pickedChart, 'edit');
     $('libOpenPlay').onclick = () => openSong(item.id, pickedChart, 'play');
+    // 6.17.0 玩法分析: the chosen difficulty, without leaving the library.
+    $('libAnalyze').onclick = () => {
+      stopPreview();
+      playAnalysis(item.id, pickedChart);
+    };
   }
   const isShowChart = (item) => item.charts.find((c) => c.id === pickedChart)?.mode === 'show';
   /* 6.16.0 删除难度…: which one first, then the usual question (backup, and the song goes with its last one). */

@@ -101,7 +101,7 @@ async function measureTiming(origin = { kind: 'calibrate', chartId: chart().id }
   }
   beginTask('timing', '⌁ 本地 BPM / 变 BPM 与 Offset 校准');
   $('analysisBadge').textContent = '测量节拍';
-  worker = new Worker('js/chart/analysis-worker.js?v=6.17.0');
+  worker = new Worker('js/chart/analysis-worker.js?v=6.17.1');
   const currentWorker = worker;
   return new Promise((resolve, reject) => {
     rejectAnalysis = reject;
@@ -354,48 +354,41 @@ $('setFirstBeatBtn').onclick = () => {
 $('measureTimingBtn').onclick = timingSettings;
 $('timingDraftBtn').onclick = timingReview;
 
-$('timingBtn').onclick = () => {
-  if (!editableChart()) return;
+/* 6.17.0: BPMList (when beats fall) and 变速 Effect.scroll (how fast the notes fall) are two windows. */
+const timingGuard = () => {
+  if (!editableChart()) return false;
   if (task?.type === 'generation') {
-    toast('生成完成后可以编辑变速');
-    return;
+    toast('生成完成后可以编辑节奏与变速');
+    return false;
   }
-  timingModal();
+  return true;
 };
+$('bpmListBtn').onclick = () => timingGuard() && timingModal('bpm');
+$('timingBtn').onclick = () => timingGuard() && timingModal('effect');
+/* The BPMList is no longer listed in the side panel (6.17.0); its button shows how many nodes there are. */
 function renderBPMList() {
-  const ch = chart();
-  $('bpmList').innerHTML = [{ beat: 0, bpm: ch.bpm }, ...ch.timings]
-    .map(
-      (n) =>
-        `<div class="bpm-list-row"><button data-bpm-edit="${n.beat}" title="修改 BPM">${beatLabel(n.beat)}<b>${n.bpm}</b></button><button data-bpm-seek="${n.beat}">${fmt(Math.max(0, C.beatToTime(ch, n.beat)), true)}</button></div>`,
-    )
-    .join('');
-  $$('[data-bpm-edit]').forEach(
-    (b) =>
-      (b.onclick = () => {
-        if (!mutationAllowed()) return;
-        timingModal();
-        $('tempoBeat').value = '[' + C.beatParts(+b.dataset.bpmEdit).join(',') + ']';
-        $('tempoBpm').value = bpmAt(+b.dataset.bpmEdit);
-      }),
-  );
-  $$('[data-bpm-seek]').forEach((b) => (b.onclick = () => seek(C.beatToTime(ch, +b.dataset.bpmSeek), true)));
   $('timingDraftBtn').hidden = !session.timingDraft;
 }
-function timingModal() {
+function timingModal(kind = 'bpm') {
   const ch = chart(),
     current = Math.max(0, Math.round(C.timeToBeat(ch, position) * settings().snap) / settings().snap);
+  const bpmPart = `<div class="timing-section timing-bpm"><p class="modal-copy"><b>BPMList 决定每一拍落在音乐的什么时刻</b>，也就是判定时间。改 BPM 会移动之后所有拍子的时间，音符跟着拍子走。支持 MC 大拍数组输入，例如 [110,0,4]、[128,3,8]。</p><div class="node-scroll">${[{ beat: 0, bpm: ch.bpm }, ...ch.timings].map((n) => `<div class="timing-row"><button data-tempo-edit="${n.beat}">${beatLabel(n.beat)}</button><b>${n.bpm} BPM</b><button data-tempo-seek="${n.beat}" title="跳到这里">${fmt(Math.max(0, C.beatToTime(ch, n.beat)), true)}</button>${n.beat ? `<button data-tempo-remove="${n.beat}">×</button>` : '<small>初始</small>'}</div>`).join('')}</div><form id="tempoForm" class="inline-fields">${beatInput(current, 'tempoBeat', '生效拍')}<label class="field">BPM<input id="tempoBpm" type="number" min="0.01" max="2000" step="any" value="${bpmAt(current)}" required></label><button type="submit">添加 / 更新</button></form></div>`,
+    effectPart = `<div class="timing-section timing-effect"><p class="modal-copy"><b>变速（Effect.scroll）只改变音符下落的快慢</b>，不改变判定时间。实际流速 = 基础流速 × 倍率，不额外乘 BPM 比值；负倍率与停流（0）保留。</p><div class="node-scroll">${
+      ch.effects
+        .filter((e) => 'scroll' in e)
+        .map(
+          (e) =>
+            `<div class="timing-row"><button data-effect-edit="${C.beatValue(e.beat)}">${beatLabel(C.beatValue(e.beat))}</button><b>× ${e.scroll}</b><button data-effect-remove="${C.beatValue(e.beat)}">×</button></div>`,
+        )
+        .join('') || '<p class="field-hint">没有节点，全程倍率为 1。</p>'
+    }</div><form id="effectForm" class="inline-fields">${beatInput(current, 'effectBeat', '生效拍')}<label class="field">倍率<input id="effectScroll" type="number" step="any" value="1" required></label><button type="submit">添加 / 更新</button></form></div>`;
   openModal(
-    header('BPMList与变速设定') +
-      `<div class="modal-content"><p class="modal-copy">支持 MC 大拍数组输入，例如 [110,0,4]、[128,3,8]。BPMList 决定节拍时间；实际流速 = 基础流速 × Effect.scroll，不额外乘 BPM 比值。负倍率与停流保留。</p><div class="timing-section"><h4>BPMList</h4><div class="node-scroll">${[{ beat: 0, bpm: ch.bpm }, ...ch.timings].map((n) => `<div class="timing-row"><button data-tempo-edit="${n.beat}">${beatLabel(n.beat)}</button><b>${n.bpm} BPM</b>${n.beat ? `<button data-tempo-remove="${n.beat}">×</button>` : '<small>初始</small>'}</div>`).join('')}</div><form id="tempoForm" class="inline-fields">${beatInput(current, 'tempoBeat', '生效拍')}<label class="field">BPM<input id="tempoBpm" type="number" min="0.01" max="2000" step="any" value="${bpmAt(current)}" required></label><button type="submit">添加 / 更新</button></form><h4>Effect.scroll</h4><div class="node-scroll">${
-        ch.effects
-          .filter((e) => 'scroll' in e)
-          .map(
-            (e) =>
-              `<div class="timing-row"><button data-effect-edit="${C.beatValue(e.beat)}">${beatLabel(C.beatValue(e.beat))}</button><b>× ${e.scroll}</b><button data-effect-remove="${C.beatValue(e.beat)}">×</button></div>`,
-          )
-          .join('') || '<p class="field-hint">没有节点，倍率为 1。</p>'
-      }</div><form id="effectForm" class="inline-fields">${beatInput(current, 'effectBeat', '生效拍')}<label class="field">倍率<input id="effectScroll" type="number" step="any" value="1" required></label><button type="submit">添加 / 更新</button></form></div></div>`,
+    header(kind === 'bpm' ? '♩ BPMList · 节拍时间' : '≋ 变速设定 · 下落速度') +
+      `<div class="modal-content">${kind === 'bpm' ? bpmPart : effectPart}<p class="field-hint">${kind === 'bpm' ? '要改音符下落的快慢，请用“变速设定”。' : '要改拍子的时间（BPM），请用“BPMList”。'}<button type="button" class="link-button" id="timingOther">${kind === 'bpm' ? '打开变速设定' : '打开 BPMList'}</button></p></div>`,
+  );
+  $('timingOther').onclick = () => timingModal(kind === 'bpm' ? 'effect' : 'bpm');
+  $$('[data-tempo-seek]').forEach(
+    (b) => (b.onclick = () => seek(C.beatToTime(ch, +b.dataset.tempoSeek), true)),
   );
   $$('[data-tempo-edit]').forEach(
     (b) =>
@@ -420,7 +413,7 @@ function timingModal() {
         beforeChange();
         ch.timings = ch.timings.filter((n) => n.beat !== +b.dataset.tempoRemove);
         changed();
-        timingModal();
+        timingModal(kind);
       }),
   );
   $$('[data-effect-remove]').forEach(
@@ -439,45 +432,47 @@ function timingModal() {
           })
           .filter((e) => Object.keys(e).length > 1);
         changed();
-        timingModal();
+        timingModal(kind);
       }),
   );
-  $('tempoForm').onsubmit = (e) => {
-    e.preventDefault();
-    try {
-      const beat = inputBeat('tempoBeat'),
-        bpm = +$('tempoBpm').value;
-      if (beat < 0 || !(bpm > 0 && bpm <= 2000)) throw Error('请输入有效 BPM 与非负拍数');
-      pause();
-      beforeChange();
-      if (beat === 0) ch.bpm = bpm;
-      else {
-        ch.timings = ch.timings.filter((n) => Math.abs(n.beat - beat) > 1e-8);
-        ch.timings.push({ beat, bpm });
-        ch.timings.sort((a, b) => a.beat - b.beat);
+  if ($('tempoForm'))
+    $('tempoForm').onsubmit = (e) => {
+      e.preventDefault();
+      try {
+        const beat = inputBeat('tempoBeat'),
+          bpm = +$('tempoBpm').value;
+        if (beat < 0 || !(bpm > 0 && bpm <= 2000)) throw Error('请输入有效 BPM 与非负拍数');
+        pause();
+        beforeChange();
+        if (beat === 0) ch.bpm = bpm;
+        else {
+          ch.timings = ch.timings.filter((n) => Math.abs(n.beat - beat) > 1e-8);
+          ch.timings.push({ beat, bpm });
+          ch.timings.sort((a, b) => a.beat - b.beat);
+        }
+        changed();
+        timingModal(kind);
+      } catch (err) {
+        toast(err.message);
       }
-      changed();
-      timingModal();
-    } catch (err) {
-      toast(err.message);
-    }
-  };
-  $('effectForm').onsubmit = (e) => {
-    e.preventDefault();
-    try {
-      const beat = inputBeat('effectBeat'),
-        scroll = +$('effectScroll').value;
-      if (beat < 0 || !Number.isFinite(scroll)) throw Error('请输入有效拍数与流速倍率');
-      pause();
-      beforeChange();
-      const existing = ch.effects.find((n) => Math.abs(C.beatValue(n.beat) - beat) < 1e-8);
-      if (existing) existing.scroll = scroll;
-      else ch.effects.push({ beat: C.beatArray(beat), scroll });
-      ch.effects.sort((a, b) => C.beatValue(a.beat) - C.beatValue(b.beat));
-      changed();
-      timingModal();
-    } catch (err) {
-      toast(err.message);
-    }
-  };
+    };
+  if ($('effectForm'))
+    $('effectForm').onsubmit = (e) => {
+      e.preventDefault();
+      try {
+        const beat = inputBeat('effectBeat'),
+          scroll = +$('effectScroll').value;
+        if (beat < 0 || !Number.isFinite(scroll)) throw Error('请输入有效拍数与流速倍率');
+        pause();
+        beforeChange();
+        const existing = ch.effects.find((n) => Math.abs(C.beatValue(n.beat) - beat) < 1e-8);
+        if (existing) existing.scroll = scroll;
+        else ch.effects.push({ beat: C.beatArray(beat), scroll });
+        ch.effects.sort((a, b) => C.beatValue(a.beat) - C.beatValue(b.beat));
+        changed();
+        timingModal(kind);
+      } catch (err) {
+        toast(err.message);
+      }
+    };
 }

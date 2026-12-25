@@ -43,14 +43,17 @@ for (const engine of ['v26', 'own']) {
   assert.equal(r.stats.conflictGroups, 0, engine);
   assert.match(limbs(r), /^0:2LE 0:5RE 1:1L 1\.5:4R 2:3L 2\.5:6R/);
   assert.ok(F.analyzeStudio({ bpm: 150, notes }).stats.conflictGroups > 0);
-  // Six keys at once, held: both elbows and both hands, nothing left over.
+  // Six keys at once, held: elbows, hands beside them, body on 3 or 6 and head on 1 or 4.
   r = run(
     [0, 1, 2, 3, 4, 5].map((l) => hold(l, 0, 4)),
     o,
   );
   assert.equal(r.stats.conflictGroups, 0);
   assert.equal(r.stats.maxTogether, 6);
-  assert.equal(r.stats.LE + r.stats.RE, 4);
+  assert.equal(r.stats.B + r.stats.H, 2, limbs(r));
+  // TAPE ERROR - 41's ending: 4 and 2 held, then 3 5, then 1 → hands 2 / 4, elbows 3 / 5, head 1.
+  r = run([hold(3, 0, 10), hold(1, 1, 10), hold(2, 6, 10), hold(4, 6, 10), hold(0, 9, 10)], o);
+  assert.equal(limbs(r), '0:4R 1:2L 6:3LE 6:5RE 9:1H', engine);
   // Hand and forearm are one arm: with the right elbow down, the right hand stays right.
   r = run([tap(0, 0), tap(1, 0), tap(3, 0), tap(4, 0)], o);
   for (const n of r.notes)
@@ -62,8 +65,8 @@ for (const engine of ['v26', 'own']) {
   r = run([hold(0, 0, 4), tap(0, 2)], o);
   assert.equal(r.stats.conflictGroups, 1);
   assert.ok(r.problems.some((p) => p.why.includes('长条')));
-  // A forearm holding one key rolls onto its neighbour (hand on 3, elbow on 1 then 1+2).
-  r = run([hold(0, 0, 9), hold(2, 2, 9), tap(1, 4), tap(5, 4), tap(1, 6), tap(5, 6)], o);
+  // A forearm holding one key rolls onto its neighbour (elbow on 2, then 2+3), its hand lifted off.
+  r = run([hold(1, 0, 9), hold(3, 0, 9), tap(0, 1), tap(2, 2), hold(2, 3, 9), tap(4, 4)], o);
   assert.equal(r.stats.conflictGroups, 0, limbs(r));
 }
 // Plain two-hand charts: the hands are V26's own answer.
@@ -117,3 +120,20 @@ assert.deepEqual(
   [1, 2, 1, 3],
 );
 console.log('hands6170 ok');
+// 6.17.0 3D 演出: the limbs' events, one per limb and moment; the editor's BPMList and 变速 are two buttons.
+{
+  const sctx = { console, Math, Map, Set, Object, Array, Number, String, JSON };
+  vm.createContext(sctx);
+  sctx.globalThis = sctx;
+  vm.runInContext(fs.readFileSync(distFile('hands-stage'), 'utf8'), sctx);
+  const report = H.analyze({ bpm: 150, notes: [hold(1, 0, 8), hold(4, 0, 8), tap(0, 1), tap(3, 1.5)] });
+  const tr = sctx.DCHandsStage.tracks(report);
+  assert.equal(tr.LE.length, 1);
+  assert.equal(tr.RE.length, 1);
+  assert.equal(tr.L.length + tr.R.length, 2);
+  assert.ok(tr.LE[0].end > 3, 'a held key keeps the forearm down');
+  assert.ok(index.includes('js/chart/hands-stage.js'));
+  assert.ok(
+    index.includes('id="bpmListBtn"') && index.includes('id="timingBtn"') && !index.includes('id="bpmList"'),
+  );
+}

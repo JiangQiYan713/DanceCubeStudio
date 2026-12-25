@@ -6,7 +6,8 @@
  * with the author's permission and credited in THANKS.md); its ideas (groups of simultaneous starts,
  * holds that keep a hand, a beam of candidate paths, explanations per note) are taken over, the code
  * and the cost model are our own. What is new, see HANDS.md:
- *   - besides both hands, the forearms (elbows) and, for five or six keys at once, the body and head.
+ *   - besides both hands, the forearms (elbows) and, for four or more keys at once, the body and head
+ *     (dearer with four: a player uses them for five or six, or when the arms cannot reach).
  *     A forearm presses one key or two neighbouring keys of its own side (hand on 1, elbow on 2);
  *     it is slow, so the search uses it only when the hands cannot do it alone, or to hold a long
  *     note while the hands play on (elbows on 2 and 5, hands above them);
@@ -53,6 +54,7 @@
     forearm: 3.2, // a forearm on a tap
     forearmHold: 2.2, // a forearm on a hold
     forearmMove: 1.5, // a forearm that moves to another key
+    forearmHigh: 1, // a forearm on an upper key (1 / 4): the arm has to point down
     body: 7, // body or head
     jack: 2.5, // same hand, same key, faster than 0.11 s
     conflict: 1000,
@@ -147,16 +149,34 @@
   function assignments(keys, state, t, allow) {
     const out = [],
       free = LIMBS.filter((l) => state.limbs[l].busy <= t + EPS && allow[l]);
-    // Hand and forearm are one arm: while the forearm is down, its hand stays on its own side.
-    const down = (l, picks) =>
-      picks.find((p) => p.limb === l)?.keys ?? (state.limbs[l].busy > t + EPS ? state.limbs[l].keys : null);
+    /*
+     * Hand and forearm are one arm. While the forearm is down:
+     *   - its hand stays on its own side;
+     *   - on one key, the hand can only press a neighbour of that key (elbow 3, hand 2);
+     *   - on two keys, the forearm lies along them and the hand is past the panel's edge: no hand press.
+     * (So for 2 4 held, then 3 5, then 1: hands 2 / 4, elbows 3 / 5, and the head takes 1.)
+     */
+    const down = (l, picks) => {
+      const p = picks.find((x) => x.limb === l);
+      if (p) return p.extend != null ? [p.extend, ...p.keys] : p.keys;
+      const x = state.limbs[l];
+      if (x.busy <= t + EPS) return null;
+      const on = Object.keys(x.ends || {})
+        .map(Number)
+        .filter((k) => x.ends[k] > t + EPS);
+      return on.length ? on : x.keys;
+    };
     const armOk = (picks) => {
       for (const [hand, arm] of [
         ['L', 'LE'],
         ['R', 'RE'],
       ]) {
-        const h = down(hand, picks);
-        if (h && down(arm, picks) && h.some((k) => sideOf(k) !== hand)) return false;
+        const h = down(hand, picks),
+          a = down(arm, picks);
+        if (!h || !a) continue;
+        if (h.some((k) => sideOf(k) !== hand)) return false;
+        if (a.length > 1) return false;
+        if (h.some((k) => Math.abs(k - a[0]) !== 1)) return false;
       }
       return true;
     };
@@ -236,10 +256,12 @@
         why.push('肘部加压相邻键');
       } else if (p.limb === 'LE' || p.limb === 'RE') {
         c += hold ? W.forearmHold : W.forearm;
+        if (p.keys.some((k) => k === 1 || k === 4)) c += W.forearmHigh;
         if (d > EPS && limb.used > -Infinity) c += W.forearmMove * d + (0.3 / gap) * 2;
         why.push(p.keys.length === 2 ? '肘压两键' : '肘部按键');
       } else {
-        c += W.body;
+        // Body and head: five or six keys down is what they are for; with four, only when nothing else works.
+        c += W.body * (group.crowd > 4 ? 1 : 1.6);
         why.push(p.limb === 'B' ? '身体按键' : '头部按键');
       }
       cost += c;
@@ -315,15 +337,16 @@
             for (const [k, end] of Object.entries(s.limbs[l].ends || {}))
               if (end > g.t + EPS) heldKeys.add(+k);
           }
-        const need = keys.length + busy,
-          allow = {
-            L: true,
-            R: true,
-            LE: need > 2 || (g.peak > 2 && keys.some((k) => g.byKey[k].hold)),
-            RE: need > 2 || (g.peak > 2 && keys.some((k) => g.byKey[k].hold)),
-            B: need > 4,
-            H: need > 4,
-          };
+        const need = keys.length + busy;
+        g.crowd = need;
+        const allow = {
+          L: true,
+          R: true,
+          LE: need > 2 || (g.peak > 2 && keys.some((k) => g.byKey[k].hold)),
+          RE: need > 2 || (g.peak > 2 && keys.some((k) => g.byKey[k].hold)),
+          B: need > 3,
+          H: need > 3,
+        };
         // A key pressed again while its own hold has not ended: the chart asks for the impossible.
         const clash = keys.filter((k) => heldKeys.has(k));
         let options = assignments(keys, s, g.t, allow);
@@ -460,8 +483,14 @@
     const own = search(chart, options),
       F = root.FenglvHands;
     if (options.engine === 'own' || !F) return own;
+    // Notes of forearms, body and head stay ours, and so do hand notes held or pressed while one of them is
+    // down: there the hand's place depends on its forearm (see armOk), which V26 does not know.
+    const busy = own.notes
+        .filter((n) => n.limb !== 'L' && n.limb !== 'R')
+        .map((n) => [n.t - 0.05, Math.max(n.end, n.t) + 0.05]),
+      during = (n) => busy.some(([a, b]) => n.t <= b && Math.max(n.end, n.t) >= a);
     const extra = new Map(
-        own.notes.filter((n) => !n.hand || n.limb.length > 1).map((n) => [n.inputIndex, n]),
+        own.notes.filter((n) => !n.hand || n.limb.length > 1 || during(n)).map((n) => [n.inputIndex, n]),
       ),
       rest = [],
       back = [];

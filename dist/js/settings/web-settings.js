@@ -664,6 +664,17 @@
         ],
       ],
     ],
+    arms: [
+      [
+        'armColors',
+        '机械臂配色',
+        'select',
+        [
+          ['cyan-orange', '左青右橙（默认，对色觉差异更友好）'],
+          ['blue-red', '左蓝右红（多数音游的常见配色）'],
+        ],
+      ],
+    ],
     performance: [
       [
         'targetFps',
@@ -825,6 +836,7 @@
         ),
       preview: () =>
         group('音符与特效', grid(fields.notes)) +
+        group('玩法分析 · 3D 演出', grid(fields.arms)) +
         group(
           '性能',
           grid(fields.performance) +

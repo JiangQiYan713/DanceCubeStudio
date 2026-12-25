@@ -10,7 +10,7 @@
     asked = 0;
   function run(chart) {
     if (typeof Worker === 'undefined') return Promise.reject(Error('当前浏览器不支持后台计算'));
-    worker ||= new Worker('js/chart/hands-worker.js?v=6.17.0');
+    worker ||= new Worker('js/chart/hands-worker.js?v=6.17.1');
     const id = ++asked,
       { bpm, timings, audioBeat, offset, mode } = chart,
       notes = chart.notes.map(({ id, lane, beat, end }) => ({ id, lane, beat, end: end ?? null }));
@@ -30,6 +30,11 @@
       worker.postMessage({ id, chart: { bpm, timings, audioBeat, offset, mode, notes } });
     });
   }
+  const scheme = (h) =>
+    (root.DCHandsStage?.SCHEMES[h.colors] || root.DCHandsStage?.SCHEMES['cyan-orange'])?.names || [
+      '青色',
+      '橙色',
+    ];
   const beatText = (b) => (Math.round(b * 1000) / 1000).toString();
   function view(h, data) {
     const { report, v26, took } = data,
@@ -63,7 +68,7 @@
         : v26
           ? `<p class="field-hint">对照：大枫树·枫律 V26 原版只用双手，难点组 ${v26.hardGroups}、无法按到 ${v26.conflictGroups} 组；本窗口把超出双手的部分交给肘、身体和头之后，无法按到 ${s.conflictGroups} 组。</p>`
           : '';
-    return `<div class="modal-content hands-modal"><p class="notice">实验室功能，结果只作参考，不写入谱面。双手的手序来自<b>大枫树·枫律 V26</b>（原算法设计 · 梅普露），肘、身体与头部、假键和谱面错误由 DanceCube Studio 补充。<button type="button" class="link-button" id="handsThanks">致谢与改动说明</button></p><div class="hands-stats">${cells}</div>${compare}${
+    return `<div class="modal-content hands-modal"><div class="hands-stage"><canvas id="handsCanvas" aria-label="3D 演出：机械臂按手序演示"></canvas><div class="hands-controls"><button type="button" id="handsPlay" class="primary">▶ 播放</button><input id="handsSeek" type="range" min="0" max="1000" value="0" aria-label="进度"><output id="handsClock">0:00</output><select id="handsSpeed" aria-label="速度"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option></select></div><p class="field-hint">左手${scheme(h)[0]}、右手${scheme(h)[1]}（可在设置 → 预览画面里换配色）；虚线圈是肘、头或身体要按的音符。左右拖动画面可转视角。${h.hasAudio ? '' : '没有找到这首歌的音乐，只演示动作。'}</p></div><p class="notice">实验室功能，结果只作参考，不写入谱面。双手的手序来自<b>大枫树·枫律 V26</b>（原算法设计 · 梅普露），肘、身体与头部、假键和谱面错误由 DanceCube Studio 补充。<button type="button" class="link-button" id="handsThanks">致谢与改动说明</button></p><div class="hands-stats">${cells}</div>${compare}${
       report.problems.length
         ? `<p class="notice">谱面本身的问题 ${report.problems.length} 处：${report.problems
             .slice(0, 8)
@@ -76,22 +81,64 @@
         : '<p class="field-hint">没有难点，双手都能从容按到。</p>'
     }<p class="field-hint">键号与机台相同：1 左上、2 左、3 左下、4 右上、5 右、6 右下。肘可以按自己一侧的一个键或相邻两个键（例如手按 1、肘压 2），反应慢，只在双手不够时使用；五押、六押时身体按 3 或 6、头部按 1 或 4。分析用时 ${took} ms · ${e(report.engine)}</p><div class="modal-actions"><button data-close>关闭</button></div></div>`;
   }
+  /* The 3D 演出 above the figures (js/chart/hands-stage.js); stopped when the window closes. */
+  function stage(h, report, audio) {
+    const canvas = document.getElementById('handsCanvas');
+    if (!canvas || !root.DCHandsStage) return;
+    const clock = (t) => {
+      const s = Math.max(0, t);
+      return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+    };
+    const seekBar = document.getElementById('handsSeek'),
+      playBtn = document.getElementById('handsPlay');
+    let view = null;
+    view = root.DCHandsStage.create(canvas, {
+      report,
+      audio: audio ? new Audio(audio) : null,
+      colors: h.colors,
+      onTime: (t) => {
+        if (!view) return;
+        seekBar.value = String(Math.round((t / view.duration) * 1000));
+        document.getElementById('handsClock').textContent = clock(t);
+        playBtn.textContent = view.playing ? '❚❚ 暂停' : '▶ 播放';
+      },
+    });
+    view.draw();
+    root.__handsDuration = view.duration; // for checks
+    root.__handsSeek = (t) => view.seek(t);
+    playBtn.onclick = () => (view.playing ? view.pause() : view.play());
+    seekBar.oninput = () => view.seek((+seekBar.value / 1000) * view.duration);
+    document.getElementById('handsSpeed').onchange = (e) => view.setSpeed(+e.target.value);
+    const dialog = canvas.closest('dialog');
+    const stop = () => {
+      view.destroy();
+      if (audio) URL.revokeObjectURL(audio);
+      dialog?.removeEventListener('close', stop);
+    };
+    dialog?.addEventListener('close', stop);
+    // A jump to the editor also closes the window.
+    root.DCHandsView.stop = stop;
+  }
   async function open(h) {
     const chart = h.chart();
     h.open(
-      h.header('手序分析 · 实验室') +
+      h.header('玩法分析 · 实验室') +
         '<div class="modal-content"><progress></progress><p class="field-hint">正在分析手序…</p></div>',
     );
     try {
       const data = await run(chart);
       if (h.chart() !== chart) return;
-      h.open(h.header('手序分析 · 实验室') + view(h, data));
+      const audio = (await h.audio?.().catch(() => null)) || null;
+      if (h.chart() !== chart) return;
+      h.hasAudio = !!audio;
+      h.open(h.header('玩法分析 · 实验室') + view(h, data), true);
+      stage(h, data.report, audio);
       document.getElementById('handsThanks').onclick = h.thanks;
       for (const b of document.querySelectorAll('[data-hand-jump]'))
         b.onclick = () => b.dataset.handJump && h.jump(b.dataset.handJump);
     } catch (err) {
       h.open(
-        h.header('手序分析 · 实验室') +
+        h.header('玩法分析 · 实验室') +
           `<div class="modal-content"><p class="notice">${h.esc(err.message)}</p><div class="modal-actions"><button data-close>关闭</button></div></div>`,
       );
     }

@@ -41,6 +41,41 @@ const tape = () => w.DC.state.songs.find((s) => s.song.title === 'TAPE ERROR - 4
   assert.equal(c.timings.length, 12, 'BPM changes');
   assert.equal(c.effects.length, 15, 'SV');
   assert.equal(c.offset, 257);
+  // 6.17.0 song window: 含多押 / 含变速 under the difficulty; 玩法分析 only with a difficulty chosen.
+  $('settingsBtn') && $('modal').close();
+  w.DCPages.show('library');
+  await until(() => doc.querySelector('[data-lib-song="' + again.id + '"]'), 'library card');
+  doc.querySelector('[data-lib-song="' + again.id + '"]').click();
+  await until(() => $('libAnalyze'), 'song window');
+  const chip = doc.querySelector('[data-lib-chart]');
+  assert.match(chip.textContent, /含多押 · 含变速/);
+  assert.doesNotMatch(chip.textContent, /含假键/);
+  if (chip.getAttribute('aria-checked') !== 'true') chip.click();
+  await until(() => $('libAnalyze') && !$('libAnalyze').disabled, '玩法分析 with a difficulty');
+  const order = [...doc.querySelectorAll('.lib-sheet-actions button')].map((b) => b.id);
+  assert.deepEqual(order, ['libOpenEditor', 'libAnalyze', 'libOpenPlay'], 'between 编辑 and 试玩');
+  doc.querySelector('[data-lib-chart]').click();
+  await until(() => $('libAnalyze').disabled, 'grey without a difficulty');
+  doc.querySelector('[data-lib-chart]').click();
+  await until(() => !$('libOpenEditor').disabled, 'chosen again');
+  // The restored song's audio analysis runs in the task terminal first.
+  for (let i = 0; i < 120 && (w.DC.task || w.DCTask.busy); i++) await new Promise((r) => setTimeout(r, 500));
+  $('libOpenEditor').click();
+  // 6.17.0 editor: BPMList and 变速设定 are two windows; no BPM list in the side panel any more.
+  for (let i = 0; i < 60 && w.DCPages.current !== 'editor'; i++) await new Promise((r) => setTimeout(r, 250));
+  assert.equal(w.DCPages.current, 'editor');
+  assert.equal($('bpmList'), null);
+  assert.equal($('bpmCount').textContent, '13');
+  assert.equal($('effectCount').textContent, '15');
+  $('bpmListBtn').click();
+  await until(() => $('tempoForm'), 'BPMList window');
+  assert.equal($('effectForm'), null, 'only the BPMList');
+  assert.match($('modalBody').textContent, /判定时间/);
+  $('timingOther').click();
+  await until(() => $('effectForm'), '变速 window');
+  assert.equal($('tempoForm'), null);
+  assert.match($('modalBody').textContent, /下落的快慢/);
+  $('modal').close();
   // Present again: the button says so.
   $('settingsBtn').click();
   await until(() => $('restoreBuiltin'), 'settings again');

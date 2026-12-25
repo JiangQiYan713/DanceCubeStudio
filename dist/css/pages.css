@@ -531,7 +531,7 @@ html.lib-sheet-open .lib-grid {
 }
 .lib-sheet-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: 10px;
   margin-top: 12px;
 }
@@ -1959,4 +1959,46 @@ html[data-device='phone'] .page-actions button.lib-labelled span {
 }
 .home-tile.thanks-tile .icon {
   color: var(--accent);
+}
+
+/* 6.17.0 含多押 / 含假键 / 含变速 under a difficulty */
+.lib-chart-traits {
+  color: var(--accent);
+  font-size: 0.85em;
+}
+
+/* 6.17.0 玩法分析 · 3D 演出 */
+.hands-stage canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 52vh;
+  border-radius: 12px;
+  background: #11131c;
+  touch-action: pan-y;
+  cursor: grab;
+}
+.hands-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.hands-controls input[type='range'] {
+  flex: 1;
+  min-width: 0;
+}
+.hands-controls select,
+.hands-controls button {
+  flex: none;
+  width: auto;
+}
+.hands-controls output {
+  min-width: 3.2em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+html[data-device='phone'] .lib-sheet-actions button {
+  font-size: 14px;
+  gap: 4px;
 }

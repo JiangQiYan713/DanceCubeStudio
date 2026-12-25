@@ -52,7 +52,8 @@ function syncUI() {
   $('waveTitle').textContent = session.song.title;
   $('crumbSong').textContent = session.song.title;
   $('audioName').textContent = ch.audioName || '导入 / 替换音乐';
-  $('effectCount').textContent = `${ch.timings.length} / ${ch.effects.filter((e) => 'scroll' in e).length}`;
+  $('bpmCount').textContent = String(ch.timings.length + 1);
+  $('effectCount').textContent = String(ch.effects.filter((e) => 'scroll' in e).length);
   renderBPMList();
   $('noteCount').textContent = ch.notes.filter((n) => !C.isFake(n)).length.toLocaleString();
   $('holdCount').textContent = ch.notes.filter((n) => n.end !== null && !C.isFake(n)).length;

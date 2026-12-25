@@ -181,21 +181,48 @@ $('recLabBtn').onclick = () => {
   }).catch((err) => toast('REC 实验室未能打开：' + err.message));
 };
 
-/* 6.17.0 手序分析 (实验室): DCHands with 大枫树·枫律 V26 by 梅普露, in a worker. */
-$('handsBtn').onclick = () => {
+/* 6.17.0 玩法分析 (实验室): DCHands with 大枫树·枫律 V26 by 梅普露, in a worker, and the 3D 演出. */
+async function chartAudioUrl(item, ch) {
+  if (!item || !ch?.audioName) return null;
+  const file = DCLocalLibrary.resolve(item, ch, ch.audioName, session.songs, assets)[0],
+    record = file && (DCMedia.isStub(file.value) ? await DCMedia.read(file.key) : file.value);
+  return record?.data
+    ? URL.createObjectURL(new Blob([record.data], { type: record.mime || 'audio/mpeg' }))
+    : null;
+}
+/* songId / chartId: from the song window (library); without them the chart open in the editor. */
+async function playAnalysis(songId, chartId) {
   if (!ready) return;
-  if (isShow()) return toast('手序分析只支持经典六键谱面');
   pause();
+  let item = activeSong(),
+    target = () => chart();
+  if (songId) {
+    try {
+      item = await ensureCharts(songId);
+    } catch (err) {
+      return toast(err.message);
+    }
+    const found = item.charts.find((c) => c.id === chartId);
+    if (!found || found.stub) return toast('谱面还没有读入，请再试一次');
+    target = () => found;
+  }
+  if (target().mode === 'show') return toast('玩法分析只支持经典六键谱面');
   DCHandsView.open({
     esc,
     header,
     open: openModal,
-    chart: () => chart(),
+    chart: target,
+    audio: () => chartAudioUrl(item, target()),
+    colors: settings().armColors,
     thanks: () => docsModal('THANKS.md', '致谢'),
-    jump: (id) => {
+    jump: async (id) => {
+      $('modal').close();
+      if (songId && (!inEditor() || session.activeSongId !== songId || chart().id !== chartId)) {
+        await DCPages.open(songId, chartId, 'edit');
+        if (!inEditor()) return;
+      }
       const n = chart().notes.find((n) => n.id === id);
       if (!n) return;
-      $('modal').close();
       selection = new Set([id]);
       seek(C.beatToTime(chart(), n.beat), true);
       setTool('select');
@@ -203,7 +230,8 @@ $('handsBtn').onclick = () => {
       drawDirty = true;
     },
   });
-};
+}
+$('handsBtn').onclick = () => playAnalysis();
 $('playLabBtn').onclick = () => {
   if (!ready || !mutationAllowed()) return;
   pause();

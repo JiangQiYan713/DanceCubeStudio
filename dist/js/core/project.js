@@ -39,6 +39,7 @@
     wheelDirection: 'natural',
     comboPosition: 'center',
     showFps: true,
+    armColors: 'cyan-orange',
     targetFps: 0,
     preload: 'off',
     hitFx: 100,

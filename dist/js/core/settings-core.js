@@ -284,6 +284,8 @@
       ['comboPosition', ['center', 'left', 'right', 'top'], 'center'],
       ['preload', ['off', 'near', 'all'], 'off'],
       ['layout', ['dancecube', 'malody'], 'dancecube'],
+      // 6.17.0 玩法分析 · 3D 演出: left cyan / right orange (default, kinder to colour-blind eyes) or blue / red.
+      ['armColors', ['cyan-orange', 'blue-red'], 'cyan-orange'],
     ])
       out[key] = options.includes(input[key]) ? input[key] : fallback;
     // 6.14.0: computers use the tablet layout (phone first, tablet second); a saved 电脑 becomes 平板.

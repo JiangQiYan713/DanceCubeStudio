@@ -126,8 +126,27 @@ function chartStub(c) {
     out.fake = c.mode === 'show' ? (c.showStats?.fake || 0) > 0 : !!c.notes?.some(C.isFake);
     out.multi = c.level !== 0 && !!window.DCShow?.hasMultiPress(c);
     out.bytes = JSON.stringify(c).length; // for 存储明细, without reading the record
+    out.traits = chartTraits(c);
   } catch {}
   return out;
+}
+/**
+ * 6.17.0: what the song window writes under a difficulty. 多押: at some moment more than two keys are
+ * down (new presses and holds still going; fakes do not count). 假键: any fake note. 变速: any
+ * Effect.scroll other than 1. Stubs keep the answer; stubs written before 6.17.0 know only fakes.
+ */
+function chartTraits(c) {
+  if (!c) return {};
+  if (c.stub) return c.traits || { fake: !!c.fake };
+  return {
+    multi: !!window.DCShow?.hasMultiPress(c),
+    fake: c.mode === 'show' ? (c.showStats?.fake || 0) > 0 : (c.notes || []).some(C.isFake),
+    sv: (c.effects || []).some((e) => 'scroll' in e && Number(e.scroll) !== 1),
+  };
+}
+function traitText(c) {
+  const t = chartTraits(c);
+  return [t.multi && '含多押', t.fake && '含假键', t.sv && '含变速'].filter(Boolean).join(' · ');
 }
 /** Export checks: the answer for a loaded chart, or the one kept with its stub. */
 const chartHasFake = (c) =>
