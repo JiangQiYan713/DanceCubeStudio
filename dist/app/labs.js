@@ -253,8 +253,8 @@ function handsPanel(ch) {
         ys = all.map((p) => p[1]);
       return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     },
-    paint(c, w, h, time, held) {
-      const l = classicFrame(c, w, h, s, { ...view, position: time });
+    paint(c, w, h, time, held, marks = null) {
+      const l = classicFrame(c, w, h, s, { ...view, position: time, marks });
       DCPlayStatus.draw(c, l, status, held);
     },
   };
@@ -282,6 +282,7 @@ async function playAnalysis(songId, chartId) {
     chart: target,
     audio: () => chartAudioUrl(item, target()),
     colors: settings().armColors,
+    outline: settings().handsOutline !== false,
     panel: () => handsPanel(target()),
     thanks: () => docsModal('THANKS.md', '致谢'),
     jump: async (id) => {

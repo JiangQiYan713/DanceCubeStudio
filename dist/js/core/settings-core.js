@@ -168,6 +168,7 @@
     landscapeFlip: false,
     portraitLock: false,
     innerApproachRing: true,
+    handsOutline: true,
   };
   /* FNV-1a of the default wallpaper address used until 6.12, which no longer answers (6.13.0). */
   function retired(url) {
@@ -250,6 +251,8 @@
     out.landscape = out.screenMode === 'landscape';
     out.portraitLock = out.screenMode === 'portrait';
     out.innerApproachRing = input.innerApproachRing !== false;
+    // 6.17.12 3D 演出: the cursor of each note outlined in the colour of the limb that plays it (on by default).
+    out.handsOutline = input.handsOutline !== false;
     out.innerNoteOpacity =
       input.innerNoteModel === 'opaque-v1' ? clamp(finite(input.innerNoteOpacity, 100), 0, 100) : 100;
     out.innerNoteModel = 'opaque-v1';
@@ -284,8 +287,9 @@
       ['comboPosition', ['center', 'left', 'right', 'top'], 'center'],
       ['preload', ['off', 'near', 'all'], 'off'],
       ['layout', ['dancecube', 'malody'], 'dancecube'],
-      // 6.17.0 玩法分析 · 3D 演出: left cyan / right orange (default, kinder to colour-blind eyes) or blue / red.
-      ['armColors', ['cyan-orange', 'blue-red'], 'cyan-orange'],
+      // 6.17.0 玩法分析 · 3D 演出: left blue / right gold (6.17.12 default, was cyan / orange — too like the
+      // default cursor; a saved cyan-orange becomes it) or blue / red.
+      ['armColors', ['blue-gold', 'blue-red'], 'blue-gold'],
     ])
       out[key] = options.includes(input[key]) ? input[key] : fallback;
     // 6.14.0: computers use the tablet layout (phone first, tablet second); a saved 电脑 becomes 平板.

@@ -33,12 +33,14 @@
     AXIS_U = [1, 0, 0],
     AXIS_V = [0, Math.cos(TILT), Math.sin(TILT)],
     NORMAL = [0, Math.sin(TILT), -Math.cos(TILT)]; // towards the player (perpendicular to AXIS_U and AXIS_V)
-  /* Two schemes (设置 → 预览画面 → 机械臂配色): bright, mid, dark per arm. */
+  /* Two schemes (设置 → 3D 演出 → 机械臂配色): bright, mid, dark per arm. 6.17.12: the default is blue / gold —
+   * clear of the default cursor's cyan, orange, green and magenta and of the body's violet (it was cyan /
+   * orange, which looked like single and double taps). */
   const SCHEMES = {
-    'cyan-orange': {
-      L: ['#5fd4ff', '#1f7fae', '#0c3f5c'],
-      R: ['#ffad5c', '#c4681c', '#5e2f08'],
-      names: ['青色', '橙色'],
+    'blue-gold': {
+      L: ['#6d8cff', '#3150c8', '#14245e'],
+      R: ['#ffd84a', '#c79a12', '#5c4504'],
+      names: ['蓝色', '金色'],
     },
     'blue-red': {
       L: ['#6f9bff', '#2f5bd0', '#112a66'],
@@ -49,6 +51,7 @@
   const BODY = ['#c9a2ff', '#7d55c7'];
   /* The player, in metres: x right, y up, z into the machine. */
   /* Hand and elbow lanes of one arm (hands.js ARM_PAIRS, as lanes): hand → elbow. */
+  const RING_LANES = [0, 3, 4, 5, 2, 1]; // keys 1 4 5 6 3 2 round the hexagon
   const ARM_PAIRS = {
     L: [
       [3, 0],
@@ -78,6 +81,10 @@
     REACH = (UPPER + FORE) * 0.985,
     SHRUG = 0.07,
     HIP_MAX = 0.4,
+    LEAN_HIP = 0.04, // 6.17.12: hips the other way when one forearm presses low on its side
+    LEAN_CHEST = 0.12, // and the chest towards it
+    SQUAT = 0.09, // hips lower with both forearms down
+    SLIDE_MAX = 0.25, // 滑键: a hand slides to the next key round the ring if it is due within this
     HOLD_MIN = 0.07,
     TRAVEL = 0.22,
     EASE = 0.25, // seconds to put a forearm, the head or the body down
@@ -143,7 +150,7 @@
           ends,
         });
         last.end = n.t;
-      } else list.push({ t: n.t, end: until, lanes: [lane], ends: { [lane]: until } });
+      } else list.push({ t: n.t, end: until, lanes: [lane], ends: { [lane]: until }, arc: !!n.arc });
     }
     for (const l of Object.values(out)) l.sort((a, b) => a.t - b.t);
     return out;
@@ -202,8 +209,31 @@
     return out;
   }
 
-  function create(canvas, { report, sound = null, colors = 'cyan-orange', panel = null, onTime = () => {} }) {
-    const COLORS = { ...(SCHEMES[colors] || SCHEMES['cyan-orange']), body: BODY },
+  function create(
+    canvas,
+    { report, sound = null, colors = 'blue-gold', outline = true, panel = null, onTime = () => {} },
+  ) {
+    const COLORS = { ...(SCHEMES[colors] || SCHEMES['blue-gold']), body: BODY },
+      /* 6.17.12 光标描边: note id → the colour of the limb that plays it (left hand, elbow and knee on 3: the
+       * left arm's; right likewise; head and belly white). */
+      marks = outline
+        ? new Map(
+            report.notes
+              .filter((n) => n.id != null && n.limb)
+              .map((n) => {
+                const lane = n.lane ?? n.key - 1,
+                  side =
+                    n.limb === 'K'
+                      ? lane === 2
+                        ? 'L'
+                        : 'R'
+                      : n.limb === 'H' || n.limb === 'B'
+                        ? null
+                        : n.limb[0];
+                return [n.id, side ? (SCHEMES[colors] || SCHEMES['blue-gold'])[side][0] : '#ffffff'];
+              }),
+          )
+        : null,
       g = canvas.getContext('2d'),
       tr = tracks(report),
       usesBody = tr.B.length > 0,
@@ -292,6 +322,45 @@
         e.paired = true;
       }
     const spot = (e) => add(middle(e.lanes), mul(AXIS_U, e.shift || 0));
+    /*
+     * 6.17.12 滑键: a hand going on round the ring to the next key of a slide does not lift and strike again —
+     * it stays on the panel and glides over, the elbow's swing carrying it round (no lift, no fall: that is
+     * the effort a slide saves). And a hand going back and forth between two neighbouring keys in an even
+     * rhythm (a b a b) lifts only a little: players let the keys' spring send the hand back.
+     */
+    const ringNext = (a, b) => {
+      const i = RING_LANES.indexOf(a),
+        j = RING_LANES.indexOf(b);
+      return i >= 0 && j >= 0 && (Math.abs(i - j) === 1 || Math.abs(i - j) === 5);
+    };
+    for (const side of ['L', 'R']) {
+      const list = tr[side];
+      list.forEach((e, i) => {
+        const n = list[i + 1],
+          p = list[i - 1];
+        if (!n || e.lanes.length !== 1 || n.lanes.length !== 1) return;
+        if (e.arc && n.arc && n.t - e.t < SLIDE_MAX && ringNext(e.lanes[0], n.lanes[0])) e.slideTo = true;
+        const q = list[i + 2];
+        if (
+          p &&
+          p.lanes.length === 1 &&
+          p.lanes[0] === n.lanes[0] &&
+          ringNext(e.lanes[0], n.lanes[0]) &&
+          Math.abs(n.t - e.t - (e.t - p.t)) < 0.03 &&
+          n.t - e.t < 0.4
+        )
+          e.bounce = true;
+        if (
+          q &&
+          q.lanes.length === 1 &&
+          q.lanes[0] === e.lanes[0] &&
+          ringNext(e.lanes[0], n.lanes[0]) &&
+          Math.abs(q.t - n.t - (n.t - e.t)) < 0.03 &&
+          n.t - e.t < 0.4
+        )
+          e.bounce = true;
+      });
+    }
 
     /* Where a hand is at time t: pressing, or lifted between two presses on a short arc. */
     function handAt(list, t, home) {
@@ -308,6 +377,15 @@
             ? Math.min(e.end, tap ? e.t + Math.max(0.02, 0.35 * (n.t - e.t)) : Math.max(e.t, n.t - 0.03))
             : e.end
           : -Infinity;
+      if (e && e.slideTo && n) {
+        // On the panel all the way: pressing until it is off this key, then gliding to the next.
+        const k = ease(Math.max(0, Math.min(1, (t - e.t - 0.25 * (n.t - e.t)) / (0.75 * (n.t - e.t)))));
+        return {
+          pos: add(lerp(spot(e), spot(n), k), mul(NORMAL, 0.015)),
+          press: k < 0.5 ? e.lanes : null,
+          slide: true,
+        };
+      }
       if (e && t <= release) return { pos: add(spot(e), mul(NORMAL, 0.015)), press: e.lanes };
       const from = e ? spot(e) : LANES[home],
         to = n ? spot(n) : from,
@@ -316,8 +394,8 @@
         k = n && n.t - t < span ? ease(1 - (n.t - t) / span) : 0,
         // (Higher between strikes next to its elbow: the forearm turns up, lifting the elbow's contact too.)
         lift =
-          (e?.paired || n?.paired ? 0.1 : 0.06) +
-          0.1 * Math.sin(Math.PI * k) * Math.min(1, len(sub(to, from)) / 0.4);
+          (e?.paired || n?.paired ? 0.1 : e?.bounce && n ? 0.03 : 0.06) +
+          (e?.bounce && n ? 0.04 : 0.1) * Math.sin(Math.PI * k) * Math.min(1, len(sub(to, from)) / 0.4);
       return {
         pos: add(lerp(from, to, k), mul(NORMAL, k > 0.97 ? 0.015 + (1 - k) * 1.5 : lift)),
         press: null,
@@ -482,6 +560,34 @@
         hip = add(hip, clampLen(sub(goal, add(hip, mul(bend, SPINE))), 0.12));
         if (len(sub(hip, HIP)) > HIP_MAX) hip = add(HIP, clampLen(sub(hip, HIP), HIP_MAX));
       }
+      /*
+       * 6.17.12: one forearm alone on the lower keys of its side (left elbow on 2 / 3): the player leans —
+       * chest towards that side, hips the other way — so that shoulder sinks and the elbow presses without
+       * effort. Both forearms down at once (four keys): the player squats instead, knees bent, hips lower.
+       */
+      const low = (side) => {
+          const { arm, down } = limbs[side],
+            lanes = arm.mix ? arm.mix.to : arm.lanes;
+          return down && lanes
+            ? lanes.every((l) => (side === 'L' ? l === 1 || l === 2 : l === 4 || l === 5))
+              ? arm.on
+              : 0
+            : 0;
+        },
+        onL = limbs.L.down ? limbs.L.arm.on : 0,
+        onR = limbs.R.down ? limbs.R.arm.on : 0,
+        squat = Math.min(onL, onR);
+      for (const [side, sign, other] of [
+        ['L', -1, onR],
+        ['R', 1, onL],
+      ]) {
+        const k = low(side) * (1 - other);
+        if (k > 0) {
+          hip = add(hip, mul(AXIS_U, -sign * LEAN_HIP * k));
+          dir = norm(add(dir, mul(AXIS_U, sign * LEAN_CHEST * k)));
+        }
+      }
+      if (squat > 0) hip = add(hip, [0, -SQUAT * squat, 0]);
       // Head and knee on the panel win over the arms: bring them back if the arms pulled the body away.
       kneeReach();
       if (head.on > 0) reachTo(add(placeOf(head), mul(NORMAL, HEAD_R)), SPINE + NECK + HEAD_R, head.on);
@@ -504,6 +610,14 @@
         dir = preset.dir;
         shrug.L = preset.shrug.L;
         shrug.R = preset.shrug.R;
+      }
+      // (the shoulder of the leaning side lower still)
+      for (const [side, sign, other] of [
+        ['L', -1, onR],
+        ['R', 1, onL],
+      ]) {
+        const k = low(side) * (1 - other);
+        if (k > 0 && !preset) shrug[side] = add(shrug[side], [0, -0.03 * k, 0]);
       }
       const { neck, S } = parts();
       // Legs: feet stay on the floor; the knee bends forwards. A raised knee goes onto its lane.
@@ -890,7 +1004,7 @@
         tg.clearRect(0, 0, TEX, TEX);
         tg.setTransform(texRatio * ZOOM_TEX, 0, 0, texRatio * ZOOM_TEX, texRatio * shift, texRatio * shift);
         try {
-          panel.paint(tg, TEX, TEX, t, held);
+          panel.paint(tg, TEX, TEX, t, held, marks);
         } catch {}
         const [x0, y0] = corners[0],
           [x1, y1] = corners[2],

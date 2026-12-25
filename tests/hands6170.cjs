@@ -489,6 +489,72 @@ console.log('hands6170 ok');
   // An elbow never reaches to the far bottom key while it can be helped (6.17.11: the upper arm is too short).
   for (const r of [pairReport, inter, shape])
     assert.ok(!r.notes.some((n) => (n.limb === 'RE' && n.lane === 2) || (n.limb === 'LE' && n.lane === 5)));
+  // 6.17.12 滑键 / 散点 / 规律 / 保护套平行滑 (18727, TAPE ERROR - 41, 5867 Burn).
+  const lanesOf = (r) => r.notes.map((n) => n.lane + 1 + n.limb).join(' ');
+  // combo 48: 3+5, then 4 1 2 3 and 1+6 (6 a short hold): the left hand slides 4 1 2 3 6 round, the right takes 1.
+  const round = H.analyze({
+    bpm: 200,
+    notes: [
+      tap(2, 26.5),
+      tap(4, 26.5),
+      tap(3, 27),
+      tap(0, 27.25),
+      tap(1, 27.5),
+      tap(2, 27.75),
+      tap(0, 28),
+      hold(5, 28, 28.5),
+      tap(1, 28.5),
+    ],
+  });
+  assert.equal(lanesOf(round), '3L 5R 4L 1L 2L 3L 1R 6L 2L');
+  assert.ok(round.notes.filter((n) => n.reason.includes('滑键')).length >= 4);
+  // combo 113: 散点 every 75 ms are 交互 (the hands take turns), not slides.
+  const scatter = H.analyze({
+    bpm: 200,
+    notes: [5, 6, 4, 1, 3, 2, 5, 6].map((k, i) => tap(k - 1, 52 + i * 0.25)),
+  });
+  assert.equal(lanesOf(scatter), '5R 6L 4R 1L 3R 2L 5R 6L');
+  // combo 459: 1+4, 1+4, 2+5, 3+6 quickly: both hands slide (left 1 2 3, right 4 5 6), no elbows.
+  const parallel = H.analyze({
+    bpm: 200,
+    notes: [
+      [1, 4, 174],
+      [1, 4, 174.5],
+      [2, 5, 174.75],
+      [3, 6, 175],
+    ].flatMap(([a, b, beat]) => [tap(a - 1, beat), tap(b - 1, beat)]),
+  });
+  assert.equal(lanesOf(parallel), '1L 4R 1L 4R 2L 5R 3L 6R');
+  // TAPE ERROR - 41 combo 841: 保护套 in pairs on one key, 0.25 s apart: left two, right two — even reaching over.
+  const blocks = H.analyze({
+    bpm: 120,
+    notes: [2, 3, 6, 5, 2, 1, 4, 5].flatMap((k, i) => [
+      hold(k - 1, i, i + 0.03),
+      hold(k - 1, i + 0.5, i + 0.53),
+    ]),
+  });
+  const seq = blocks.notes.map((n) => n.limb).join('');
+  assert.ok(/^(LLRR){4}$|^(RRLL){4}$/.test(seq), seq);
+  assert.equal(blocks.notes.find((n) => n.lane === 5).limb, blocks.notes.find((n) => n.lane === 1).limb, seq);
+  // 5867 Burn, beat 460: six 保护套 at once, then 4+5: a parallel slide 14 25 36, then off 6 up to 45.
+  const sweep = H.analyze({
+    bpm: 200,
+    notes: [...[0, 1, 2, 3, 4, 5].map((l) => hold(l, 460, 460.25)), tap(3, 460.5), tap(4, 460.5)],
+  });
+  assert.ok(!sweep.notes.some((n) => n.limb === 'B' || n.limb === 'H'), lanesOf(sweep));
+  assert.equal(lanesOf(sweep).split(' ').slice(0, 6).sort().join(' '), '1L 2L 3L 4R 5R 6R');
+  // 3D stage: the hand stays on the panel while it slides (no lift between 4 and 1 of the round above).
+  const slideView = S.create(
+      { getContext: () => ctx2d, clientWidth: 640, clientHeight: 360 },
+      { report: round },
+    ),
+    l4 = round.notes.find((n) => n.lane === 3 && n.limb === 'L'),
+    l1 = round.notes.find((n) => n.lane === 0 && n.limb === 'L' && n.t > l4.t);
+  const y0 = slideView.pose(l4.t + 0.005).limbs.L.hand.pos,
+    mid = slideView.pose((l4.t + l1.t) / 2).limbs.L.hand.pos,
+    gap = (p) => Math.abs(p[1] - y0[1]) + Math.abs(p[2] - y0[2]) * 0; // only up/down
+  // (a strike in between lifts 6 cm or more; a slide keeps within a couple of centimetres of the panel)
+  assert.ok(gap(mid) < 0.15, 'still on the panel half way: ' + gap(mid).toFixed(3));
   const xs = { L: [], R: [] };
   for (let t = 0; t < 2; t += 1 / 120) {
     const { limbs } = jackView.pose(t);

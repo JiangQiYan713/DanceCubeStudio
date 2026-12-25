@@ -1,16 +1,16 @@
 {
  "format": "dc-files-1",
- "version": "6.17.11",
+ "version": "6.17.12",
  "files": [
   {
    "path": "DEVELOPMENT.md",
-   "size": 62981,
-   "sha256": "57c383ddd567d9a250257f6a029436d5b074f83aba1bba68dae828668aceb1c0"
+   "size": 64416,
+   "sha256": "801850fd05b60aacd428350a5a4dcebb36aacdb850e20549e677238d436f88b1"
   },
   {
    "path": "HANDS.md",
-   "size": 8844,
-   "sha256": "d0def7404e17aba80fad6dc32dffaff530a05c765a84bcf47bf4ce354880c6e4"
+   "size": 11455,
+   "sha256": "26dac7907378770fdc8b1bd95222daa236cfa3577243b012f5b7594b459a55ce"
   },
   {
    "path": "LEGAL.md",
@@ -19,8 +19,8 @@
   },
   {
    "path": "README.md",
-   "size": 62595,
-   "sha256": "ed1968370d509221931737466843654776ded126a3aaec294d1a4753fd40f275"
+   "size": 63090,
+   "sha256": "d0ad5def7e22551c646d1feda96c00924f108210ac1d0e52c3dbdbe501ddc328"
   },
   {
    "path": "THANKS.md",
@@ -35,7 +35,7 @@
   {
    "path": "app/analysis.js",
    "size": 13965,
-   "sha256": "8fd5e482c38837267dcdb65ab9e0283d22dd3cc16e6fbb7f66e29d20e53c8a6a"
+   "sha256": "5f4b0ca8330242ae6e675e5d3655b4454ab4bcd1a6948a85ea5e1d4982897f7b"
   },
   {
    "path": "app/backups.js",
@@ -60,7 +60,7 @@
   {
    "path": "app/convert.js",
    "size": 19820,
-   "sha256": "b26ebf2522fd0b4312fdde8ce16b9c8eaed9b7901d0b8ffa7188673760615583"
+   "sha256": "43b5ba4e587aeb484bd784ba0a9949ea4aeafd45754241bcaebbd1b2e20f834d"
   },
   {
    "path": "app/covers.js",
@@ -109,8 +109,8 @@
   },
   {
    "path": "app/labs.js",
-   "size": 14471,
-   "sha256": "1bee8ca59bcaacaa768baae0385d7687354d5ca39d979dcb09506b507980e1bf"
+   "size": 14540,
+   "sha256": "b48202e995862d0c48c82fddf2fce6a695450ba8ab5c52359889e0cbc28c9df6"
   },
   {
    "path": "app/library-sync.js",
@@ -120,7 +120,7 @@
   {
    "path": "app/library.js",
    "size": 41949,
-   "sha256": "3d4f7ea743763079029811d439e32e9d793b9d68f537b1e1a2719eaf32284fcf"
+   "sha256": "8d7f5a0fd894f8d8cbaf109b63ee40ff14c16871315afd302ca3b1a606846e39"
   },
   {
    "path": "app/media.js",
@@ -139,8 +139,8 @@
   },
   {
    "path": "app/preview.js",
-   "size": 8575,
-   "sha256": "54050ca0047cba4bb2ffe9a334649546ecdf1ba813cc0bc604bd1c2d102aadeb"
+   "size": 9163,
+   "sha256": "d804e62d9ab73706c48d558490d6c4fce1672ed0f28893af33b317d25138c3db"
   },
   {
    "path": "app/song-groups.js",
@@ -175,7 +175,7 @@
   {
    "path": "app/tempo.js",
    "size": 23732,
-   "sha256": "7b4ee4728e23a473bd18bb96d545f81a42ba4e74cb0339482349cd63b282587d"
+   "sha256": "9759db12b34600222a8ef5e6eec47aefe24875c74e0e530f4b325336afbd5782"
   },
   {
    "path": "app/transfer.js",
@@ -1590,7 +1590,7 @@
   {
    "path": "index.html",
    "size": 52477,
-   "sha256": "863037bec565f73831436728378dffa41e8f0c38009dbbc7dd1cb653c674d565"
+   "sha256": "71f076c4eefbb660401e33e2385ab43382854479e4850b03d701071e1d1cd2a5"
   },
   {
    "path": "js/account/account-avatar.js",
@@ -1655,7 +1655,7 @@
   {
    "path": "js/account/account-scan.js",
    "size": 7144,
-   "sha256": "3c399a375e2de6478aa4e106b9ad5676a7437eb0078d3cf90ff3f41fb4092541"
+   "sha256": "a177d85665b337207d88d6ce1e6a09e48a46671616c03c92eecfc0f9b061b87a"
   },
   {
    "path": "js/account/account-snapshots.js",
@@ -1690,12 +1690,12 @@
   {
    "path": "js/chart/align-worker.js",
    "size": 599,
-   "sha256": "3a1b56a08cd66900fbfba7e46587756d294a662b22a1df001bb5b7d9d1ca2bc9"
+   "sha256": "4715b37aa4c350c5d0ad434bd8c984eae9ec4f67ebf8cced328aaae9147bb575"
   },
   {
    "path": "js/chart/analysis-worker.js",
    "size": 9039,
-   "sha256": "73a17cc172ec173103b4d30f61a18e1b4f3f3f5179a20987a439820b84a7dda1"
+   "sha256": "c6c040b82d36b04079bb20e0736b28094a6cf7520a3c53a45fe40b471b0d4892"
   },
   {
    "path": "js/chart/fenglv-hands.js",
@@ -1704,23 +1704,23 @@
   },
   {
    "path": "js/chart/hands-stage.js",
-   "size": 50595,
-   "sha256": "26c420adddc5b1b7ce589e9982c42764781196a883c7ae02ab37d1845e9cd2fb"
+   "size": 55489,
+   "sha256": "c23a6eb3c66db6784a7dafc5279c79d406447137b2540f156bb290d16b800d26"
   },
   {
    "path": "js/chart/hands-view.js",
-   "size": 10430,
-   "sha256": "9e040cab7b86845ebe63b71df046216726347679fe87cda42c98ab7ab4e981ae"
+   "size": 10482,
+   "sha256": "ad40e6412bf68de487c6a38e3efe6f0969c62478fa49b787f8ea69875dcaf0e1"
   },
   {
    "path": "js/chart/hands-worker.js",
    "size": 883,
-   "sha256": "f0d4d4d2a694727fd303f43e96292772bda8e9459f3caffed4b6b9375414ce8d"
+   "sha256": "0bdd649fb902414c66b9faaa7c77d83d55cd3ddb1314105d09c9ca3cbd7ef81e"
   },
   {
    "path": "js/chart/hands.js",
-   "size": 52043,
-   "sha256": "f9f65bafbc34b55c92ffe1009b0547f5e1276b9c139891b7b516738e2d187a6c"
+   "size": 65433,
+   "sha256": "9f5face8ecaeb3a93d29468bc7b775025e44ad10b93bbeee290aa3ff2bb295b7"
   },
   {
    "path": "js/chart/realign.js",
@@ -1784,13 +1784,13 @@
   },
   {
    "path": "js/core/project.js",
-   "size": 8816,
-   "sha256": "fed9de07fcea8be2959f347532a59bb0aac9f6db3146c483276024ca58b6c346"
+   "size": 8838,
+   "sha256": "11a2641606b2adee3be81354eb8db7b420db15b3bbad5d55eecc981f2deee94e"
   },
   {
    "path": "js/core/settings-core.js",
-   "size": 15932,
-   "sha256": "992affdff7dbd161e8a10b449902ce7179c43463ed4688ef0fd17bf94eed4dae"
+   "size": 16190,
+   "sha256": "6f2eb598399fa574a231c3c2fa9b48244107a16fb30f83ad8b38b9708c20135f"
   },
   {
    "path": "js/core/timing.js",
@@ -1880,7 +1880,7 @@
   {
    "path": "js/rec/rec-lab.js",
    "size": 53629,
-   "sha256": "86e5f95ae06cf5fe2689ea78acc522439eeee9e33d575b00771094316097b7ad"
+   "sha256": "5f52ea086cdb0acc6974df16a85a7fb7d804bff2d10461959b537b0d7c61ef39"
   },
   {
    "path": "js/rec/rec-overlay.js",
@@ -1900,7 +1900,7 @@
   {
    "path": "js/rec/rec-worker.js",
    "size": 2243,
-   "sha256": "2fed88673293dfdb8d098cc895ec86daf09b42cfaec0be8a8e1a3fc84fb760ad"
+   "sha256": "43200ee4d9e1f25ba83730189311355ef7d9532b99e1d84845b213606ab07c8c"
   },
   {
    "path": "js/settings/chart-consent.js",
@@ -1934,8 +1934,8 @@
   },
   {
    "path": "js/settings/web-settings.js",
-   "size": 60512,
-   "sha256": "960523a0e79d039caeecfd494de2fe940f627fdaf761dde1b85f0d07dd515aab"
+   "size": 60727,
+   "sha256": "56f728fd0ebe8a80957100de1a5e0c6c1ea0afae13877022f416b88984c4d5a0"
   },
   {
    "path": "js/show/show-editor.js",

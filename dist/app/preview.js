@@ -93,13 +93,31 @@ function classicFrame(c, w, h, s, v) {
   for (const item of v.index.query(v.position)) {
     const hold = item.end !== null && !C.isFake(item.n);
     if (v.position >= (hold ? item.end : item.time) - 1e-9) continue;
-    DCPreview.drawClassicNote(c, skin, visual, item, {
+    const motion = DCPreview.drawClassicNote(c, skin, visual, item, {
       time: v.position,
       scrollNow,
       speed: s.noteSpeed,
       multi: v.chords.has(item.n.id),
       prefs: s,
     });
+    // 6.17.12 3D 演出: the cursor outlined in the colour of the limb that will play it.
+    const mark = v.marks?.get(item.n.id),
+      head = motion?.head;
+    if (mark && head?.visible && head.size > 0) {
+      c.save();
+      c.beginPath();
+      c.arc(
+        visual.cx + head.x * visual.scale,
+        visual.cy + head.y * visual.scale,
+        Math.max(3, 29 * visual.scale * head.size),
+        0,
+        Math.PI * 2,
+      );
+      c.strokeStyle = mark;
+      c.lineWidth = Math.max(2, 5 * visual.scale * head.size);
+      c.stroke();
+      c.restore();
+    }
   }
   for (let lane = 0; lane < 6; lane++)
     DCPreview.drawEffects(
