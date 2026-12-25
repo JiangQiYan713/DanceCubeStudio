@@ -41,8 +41,9 @@ for (const engine of ['v26', 'own']) {
   ];
   let r = run(notes, o);
   assert.equal(r.stats.conflictGroups, 0, engine);
-  // 6.17.4: the elbows stay on 2 and 5, the forearms turn so the hands reach both neighbours (1 / 3, 4 / 6).
-  assert.equal(limbs(r), '0:2LE 0:5RE 1:1L 1.5:4R 2:3L 2.5:6R 3:1L 3.5:4R 4:3L 4.5:6R');
+  // 6.17.5: elbows on 2 and 5; the hands take 1 / 4 by turning the forearm, but 3 / 6 would put the hand below
+  // the elbow (the shoulder lifts), so the forearm rolls onto them instead.
+  assert.equal(limbs(r), '0:2LE 0:5RE 1:1L 1.5:4R 2:3LE 2.5:6RE 3:1L 3.5:4R 4:3LE 4.5:6RE');
   assert.ok(F.analyzeStudio({ bpm: 150, notes }).stats.conflictGroups > 0);
   // Six keys at once, held: elbows, hands beside them, body on 3 or 6 and head on 1 or 4.
   r = run(
@@ -208,6 +209,26 @@ console.log('hands6170 ok');
       assert.ok(Math.abs(L(body.head, lanes[0]) - S.HEAD_R) < 0.01, 'head on lane 0 at ' + t);
   }
   assert.ok(view.pose(3.9).limbs.head.pressing);
+  // 6.17.5: a 保护套 is judged at its head. TAPE ERROR - 41 combo 101: guards on 2 / 5, then 3 (hold) and 6 a
+  // 1/16 beat later — not a four-key chord: left hand 2 → 3 (and keeps holding 3), right hand 5 → 6.
+  const slide = H.analyze({
+    bpm: 170,
+    notes: [
+      tap(0, 50),
+      tap(3, 51),
+      hold(1, 52.75, 52.8125),
+      hold(4, 52.75, 52.8125),
+      hold(2, 52.8125, 59.75),
+      hold(5, 52.8125, 52.875),
+    ],
+  });
+  assert.equal(
+    slide.notes
+      .slice(2)
+      .map((n) => n.lane + 1 + n.limb)
+      .join(' '),
+    '2L 5R 3L 6R',
+  );
   // 6.17.4: 6079 beats 208–221 — right hand 3, right elbow 6, then the forearm turns so the hand plays 5;
   // the belly takes 3 again, the head 4 last (3–6 is a hand–elbow pair both ways).
   const apple = H.analyze({

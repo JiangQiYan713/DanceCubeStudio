@@ -32,6 +32,12 @@
   };
   const dist = (a, b) => Math.hypot(POS[a][0] - POS[b][0], POS[a][1] - POS[b][1]);
   const sideOf = (k) => (k <= 3 ? 'L' : 'R');
+  const RING = [1, 4, 5, 6, 3, 2],
+    RING_NEXT = (a, b) => {
+      const i = RING.indexOf(a),
+        j = RING.indexOf(b);
+      return i >= 0 && j >= 0 && (Math.abs(i - j) === 1 || Math.abs(i - j) === 5);
+    };
   const LIMBS = ['L', 'R', 'LE', 'RE', 'B', 'H', 'K'];
   const NAMES = { L: '左手', R: '右手', LE: '左肘', RE: '右肘', B: '身体', H: '头', K: '膝盖' };
   /*
@@ -96,7 +102,8 @@
     slowRepeat: 5, // head or knee again within 0.6 s
     blockAhead: 2,
     kneeBelly: 8,
-    handBelow: 1.5, // a hand pressing below its resting elbow // belly and knee on the panel at once // per later note (up to 6) the hand of a holding forearm could not press
+    handBelow: 5, // a hand pressing below its resting elbow: the whole shoulder has to lift (elbow 2, hand 3)
+    handFirst: 2.5, // a forearm taking a hold that appears alone while the hand on that side is free // belly and knee on the panel at once // per later note (up to 6) the hand of a holding forearm could not press
     jack: 2.5, // same hand, same key, faster than 0.11 s
     conflict: 1000,
   };
@@ -171,7 +178,14 @@
       // (A second note on a key already in the group starts a new one: that is a repeat, not a chord.)
       if (
         g &&
-        (Math.abs(g.t - n.t) < EPS || (n.t - g.t <= MOMENT + EPS && !g.notes.some((m) => m.key === n.key)))
+        (Math.abs(g.t - n.t) < EPS ||
+          (n.t - g.t <= MOMENT + EPS &&
+            !g.notes.some((m) => m.key === n.key) &&
+            // A 保护套 is judged at its head: notes after it, even by a few hundredths, are the next press
+            // (TAPE ERROR - 41, combo 101: guards 2 / 5, then 3 / 6 a 1/16 beat later: left hand 2 → 3,
+            // right hand 5 → 6, not a four-key chord).
+            !g.notes.some((m) => m.guard) &&
+            !n.guard))
       )
         g.notes.push(n);
       else groups.push({ t: n.t, notes: [n] });
@@ -290,7 +304,13 @@
         hold = p.keys.some((k) => group.byKey[k].hold);
       let c = 0;
       const why = [];
-      if (p.limb === 'L' || p.limb === 'R') {
+      // Straight off a 保护套 onto the next key round the ring, the hand slides over (no rush to get there).
+      const slide =
+        (p.limb === 'L' || p.limb === 'R') && limb.guard && t - limb.used < 0.15 && RING_NEXT(from, key);
+      if (slide) {
+        c += W.travel * d + (sideOf(key) !== p.limb ? W.cross : 0);
+        why.push('保护套后滑到相邻键');
+      } else if (p.limb === 'L' || p.limb === 'R') {
         c += W.travel * d;
         const speed = d / gap;
         if (speed > W.comfort) {
@@ -325,6 +345,10 @@
       } else if (p.limb === 'LE' || p.limb === 'RE') {
         c += hold ? W.forearmHold : W.forearm;
         if (p.keys.some((k) => k === 1 || k === 4)) c += W.forearmHigh;
+        // A hold that appears on its own goes to the free hand first: that is what a player does on sight,
+        // even knowing the chart (TAPE ERROR - 41 ending: hands hold 2 / 4 first, elbows take 3 / 5 later).
+        const hand = state.limbs[p.limb[0]];
+        if (hold && !at[p.limb[0]] && hand.busy <= t + EPS && group.notes.length === 1) c += W.handFirst;
         // A forearm on the far bottom key (right elbow on 3, left elbow on 6) reaches over like a hand does.
         if (p.keys.length === 1 && sideOf(p.keys[0]) !== p.limb[0]) c += W.cross;
         if (d > EPS && limb.used > -Infinity) c += W.forearmMove * d + (0.3 / gap) * 2;
@@ -393,6 +417,7 @@
         used: group.t,
         busy: end > group.t + EPS ? end : group.t,
         free: end > group.t + EPS ? end + lag : group.t,
+        guard: p.keys.every((k) => group.byKey[k].guard),
       };
     }
     return { cost: state.cost + cost, limbs, back: state, pick: picks };

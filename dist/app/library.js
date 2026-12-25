@@ -124,7 +124,7 @@ async function alignFeatures(file, say) {
     const d = buffer.getChannelData(c);
     for (let i = 0; i < d.length; i++) mono[i] += d[i] / buffer.numberOfChannels;
   }
-  const worker = new Worker('js/chart/align-worker.js?v=6.17.4');
+  const worker = new Worker('js/chart/align-worker.js?v=6.17.5');
   try {
     const fx = await new Promise((resolve, reject) => {
       worker.onmessage = (e) => {
