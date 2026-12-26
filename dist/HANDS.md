@@ -26,6 +26,8 @@
 
 代码结构（6.17.14 起）：`js/chart/hands-config.js` 放键位、时间阈值和代价权重；`js/chart/hands-patterns.js` 每种配置一个识别函数；`js/chart/hands.js` 是搜索与输出。
 
+验证：仓库里的 `hands-cases/` 记录了玩家给出过正解的段落（歌曲、难度、combo、正解手序和原因），`node tools/hands-cases.cjs` 逐条比对，`--close` 列出代价接近、权重稍一变就换肢体的音符。
+
 ## 对照
 
 | 谱面 | V26 无法按到 | 本站无法按到 |
