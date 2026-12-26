@@ -1,7 +1,7 @@
 {
-  "version": "6.10.0",
-  "versionCode": 61000,
-  "file": "v6.10.0-android/DanceCube-Studio-Android-6.10.0.apk",
-  "size": 57927,
-  "sha256": "5f8e1423b57e1c873fab57833e961a7ed718ce355e5dd33ecf2455e6e5f7b689"
+  "version": "6.18.1",
+  "versionCode": 61801,
+  "file": "v6.18.1-android/DanceCube-Studio-Android-6.18.1.apk",
+  "size": 65943,
+  "sha256": "add5c15fd79ffcae992c466cfbdbb7ca589f4ad6816fd4e18079ce89cd12f7a0"
 }
