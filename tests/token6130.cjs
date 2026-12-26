@@ -19,7 +19,13 @@ w.fetch = async (input, options = {}) => {
   const url = new URL(input);
   calls.push({ path: url.pathname, body: String(options.body || '') });
   if (url.pathname.endsWith('/token')) {
-    if (answer === 'refuse')
+    if (answer === 'refuse-after-other') {
+      // 6.18.3: another tab renewed in the meantime and saved its new refresh token; this one is refused.
+      const saved = JSON.parse(w.localStorage.getItem('dc-studio-accounts-v2'));
+      for (const row of saved.list) row.refresh = 'o'.repeat(32);
+      w.localStorage.setItem('dc-studio-accounts-v2', JSON.stringify(saved));
+    }
+    if (answer === 'refuse' || answer === 'refuse-after-other')
       return new Response(JSON.stringify({ error: 'invalid_grant' }), {
         status: 400,
         headers: { 'Content-Type': 'application/json' },
@@ -140,13 +146,38 @@ const log = () => JSON.parse(w.localStorage.getItem('dc-studio-token-log') || '{
     assert(!JSON.stringify(log()).includes('nnnn'), 'no refresh token in the record');
     assert(toasts.includes('已刷新登录令牌'));
 
+    // 6.18.3 several tabs: refused because another tab renewed first — its new refresh token is kept and
+    // nothing is recorded as a failure.
+    const saved = () => JSON.parse(w.localStorage.getItem('dc-studio-accounts-v2')),
+      tokenCalls = () => calls.filter((c) => c.path.endsWith('/token')).length;
+    answer = 'refuse-after-other';
+    let n = tokenCalls();
+    doc.getElementById('tokenRenew').click();
+    await until(() => tokenCalls() > n, 'renewal sent');
+    await delay(80);
+    assert.equal(saved().list[0].refresh, 'o'.repeat(32), "the other tab's token is kept");
+    assert.equal(log()[key].length, 1, 'no failure recorded');
+    // … and when another tab has already renewed, nothing is sent: the saved login is used.
+    const ahead = saved();
+    for (const row of ahead.list) ((row.refresh = 'p'.repeat(32)), (row.expiresAt += 86400000));
+    w.localStorage.setItem('dc-studio-accounts-v2', JSON.stringify(ahead));
+    n = tokenCalls();
+    doc.getElementById('tokenRenew').click();
+    await until(
+      () => /另一个页面刚刚已刷新/.test(doc.getElementById('modalBody').textContent),
+      'renewed elsewhere',
+    );
+    assert.equal(tokenCalls(), n, 'no second renewal sent');
+    assert.match(doc.getElementById('modalBody').textContent, /只有最新的刷新令牌有效/);
+
     // A refusal is recorded as a failure, and the refresh token is dropped.
     answer = 'refuse';
     doc.getElementById('tokenRenew').click();
     await until(() => /失败 · 手动/.test(doc.getElementById('modalBody').textContent), 'refused renewal');
     assert.equal(log()[key][0].ok, false);
     assert.match(log()[key][0].error, /重新登录/);
-    assert.equal(log()[key].length, 2);
+    assert.match(log()[key][0].error, /别的设备、官方 App 或另一个页面/);
+    assert.equal(log()[key].length, 3);
     assert(doc.getElementById('tokenRenew').disabled, 'no refresh token left');
     console.log('PASS Token 刷新: renewal by hand, history with end dates and no token, refusal (6.13.0).');
     process.exit(0);

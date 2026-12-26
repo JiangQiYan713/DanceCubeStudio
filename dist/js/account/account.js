@@ -160,6 +160,42 @@
       localStorage.setItem(TOKEN_LOG, JSON.stringify(all));
     } catch {}
   }
+  /*
+   * 6.18.3: one renewal at a time across all the tabs (and windows) of this site. A refresh token works once —
+   * the answer brings a new one and the old one is void — and the official service keeps only the newest
+   * per account, so two tabs renewing with the same token make one of them fail; that one then must not
+   * drop the token the other has just saved. Renewals queue on a Web Lock (or, without one, a short-lived
+   * mark in localStorage), and each reads the saved login again before it sends anything.
+   */
+  const RENEW_LOCK = 'dc-studio-token-renew',
+    LOCK_STALE = 20000;
+  const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+  async function oneAtATime(job) {
+    const locks = root.navigator?.locks;
+    if (locks?.request) return locks.request(RENEW_LOCK, job);
+    const mine = Math.random().toString(36).slice(2),
+      held = () => {
+        try {
+          const v = JSON.parse(localStorage.getItem(RENEW_LOCK));
+          return v && Date.now() - v.at < LOCK_STALE ? v : null;
+        } catch {
+          return null;
+        }
+      };
+    for (let waited = 0; held() && held().id !== mine && waited < LOCK_STALE; waited += 250) await pause(250);
+    try {
+      localStorage.setItem(RENEW_LOCK, JSON.stringify({ id: mine, at: Date.now() }));
+    } catch {}
+    try {
+      return await job();
+    } finally {
+      try {
+        if (held()?.id === mine) localStorage.removeItem(RENEW_LOCK);
+      } catch {}
+    }
+  }
+  const REFUSED =
+    '官方服务没有接受刷新令牌：这个账号可能已在别的设备、官方 App 或另一个页面重新登录或刷新过（每个账号只有最新的刷新令牌有效），需要重新登录';
   let renewing = null;
   function keepLogin(force = false, how = 'auto') {
     const key = vault?.activeKey,
@@ -171,21 +207,51 @@
     }
     if (!force && vault.read() && renewal.expiresAt - Date.now() > RENEW_BEFORE)
       return Promise.resolve(false);
-    renewing ||= (async () => {
+    renewing ||= oneAtATime(async () => {
       const before = {
         expiresAt: renewal.expiresAt,
         refreshExpiresAt: vault.find(key)?.refreshExpiresAt || 0,
       };
+      // (what is saved now: another tab may have renewed while this one waited)
+      vault.reload();
+      const current = vault.renewal(key);
+      if (!current) {
+        if (how === 'manual')
+          noteRenewal(key, { how, ok: false, before, error: '没有可用的刷新令牌，需要重新登录' });
+        updateButton();
+        return false;
+      }
+      if (current.refresh !== renewal.refresh || current.expiresAt > renewal.expiresAt + 1000) {
+        if (how === 'manual')
+          noteRenewal(key, {
+            how,
+            ok: true,
+            before,
+            expiresAt: current.expiresAt,
+            refreshExpiresAt: vault.find(key)?.refreshExpiresAt || 0,
+            note: '另一个页面刚刚已刷新',
+          });
+        updateButton();
+        return true;
+      }
       try {
         const data = await send('/token', {
           method: 'POST',
           auth: false,
           pending: true,
-          body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: renewal.refresh }),
+          body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: current.refresh }),
         });
         if (!data?.access_token) {
+          // Refused. Drop the token only if it is still the one that was refused.
+          vault.reload();
+          const now = vault.renewal(key);
+          if (now && now.refresh !== current.refresh) {
+            updateButton();
+            return true;
+          }
           vault.dropRefresh(key);
-          noteRenewal(key, { how, ok: false, before, error: '官方服务没有接受刷新令牌，需要重新登录' });
+          noteRenewal(key, { how, ok: false, before, error: REFUSED });
+          updateButton();
           return false;
         }
         if (vault.activeKey !== key) return false;
@@ -210,10 +276,10 @@
       } catch (e) {
         noteRenewal(key, { how, ok: false, before, error: String(e?.message || e).slice(0, 200) });
         return false;
-      } finally {
-        renewing = null;
       }
-    })();
+    }).finally(() => {
+      renewing = null;
+    });
     return renewing;
   }
   /** 官方账号管理 → Token 刷新: the dates of the login, 立即刷新, and the history of renewals. */
@@ -235,14 +301,14 @@
       days = (d) => (d >= 1 ? +d.toFixed(2) + ' 天' : +(d * 24).toFixed(1) + ' 小时');
     hooks.openModal(
       hooks.header('Token 刷新') +
-        `<div class="modal-content token-panel"><dl class="token-dates"><dt>登录令牌有效至</dt><dd>${item.token ? e(time(item.expiresAt) + left(item.expiresAt)) : '已过期'}</dd><dt>刷新令牌有效至</dt><dd>${item.refresh ? e(time(item.refreshExpiresAt) + left(item.refreshExpiresAt)) : '没有（需要重新登录才能续期）'}</dd></dl><p class="field-hint">刷新会用刷新令牌向官方服务换一个新的登录令牌和一个新的刷新令牌，有效期从刷新时算起，以官方每次返回的为准：实测并不固定（出现过 7 天、15 天、30 天），每条记录下面列出官方返回的原值。手动刷新可能让有效期比原来更短；到期前两天内会自动刷新，平时不需要手动刷新。记录只保存在本机，不含令牌本身。</p><div class="modal-actions"><button type="button" id="tokenRenew" class="primary" ${item.refresh ? '' : 'disabled'}>立即刷新</button></div><h4>刷新记录 <small>${rows.length ? '最近 ' + rows.length + ' 次' : ''}</small></h4>${
+        `<div class="modal-content token-panel"><dl class="token-dates"><dt>登录令牌有效至</dt><dd>${item.token ? e(time(item.expiresAt) + left(item.expiresAt)) : '已过期'}</dd><dt>刷新令牌有效至</dt><dd>${item.refresh ? e(time(item.refreshExpiresAt) + left(item.refreshExpiresAt)) : '没有（需要重新登录才能续期）'}</dd></dl><p class="field-hint">刷新会用刷新令牌向官方服务换一个新的登录令牌和一个新的刷新令牌，有效期从刷新时算起，以官方每次返回的为准：实测并不固定（出现过 7 天、15 天、30 天），每条记录下面列出官方返回的原值。手动刷新可能让有效期比原来更短；到期前两天内会自动刷新，平时不需要手动刷新。每个账号只有最新的刷新令牌有效：在别的设备、官方 App 或另一个浏览器重新登录或刷新后，这里的刷新令牌会作废，需要重新登录。记录只保存在本机，不含令牌本身。</p><div class="modal-actions"><button type="button" id="tokenRenew" class="primary" ${item.refresh ? '' : 'disabled'}>立即刷新</button></div><h4>刷新记录 <small>${rows.length ? '最近 ' + rows.length + ' 次' : ''}</small></h4>${
           rows.length
             ? `<ol class="token-log">${rows
                 .map(
                   (r) =>
                     `<li class="${r.ok ? 'ok' : 'bad'}"><b>${r.ok ? '成功' : '失败'} · ${r.how === 'manual' ? '手动' : '自动'}</b><small>${e(time(r.at))}</small>${
                       r.ok
-                        ? `<span>登录令牌有效至 ${e(time(r.expiresAt))}${r.before?.expiresAt ? '（原 ' + e(time(r.before.expiresAt)) + '）' : ''}</span><span>刷新令牌有效至 ${e(time(r.refreshExpiresAt))}</span>${r.official ? `<span class="token-official">官方返回：登录令牌 ${r.official.expiresIn === null ? '未给出' : e(r.official.expiresIn + ' 秒（' + days(r.official.expiresIn / 86400) + '）')} · 刷新令牌 ${r.official.refreshMinutes === null ? '未给出' : e(r.official.refreshMinutes + ' 分钟（' + days(r.official.refreshMinutes / 1440) + '）')}</span>` : ''}`
+                        ? `<span>登录令牌有效至 ${e(time(r.expiresAt))}${r.before?.expiresAt ? '（原 ' + e(time(r.before.expiresAt)) + '）' : ''}</span><span>刷新令牌有效至 ${e(time(r.refreshExpiresAt))}</span>${r.note ? `<span>${e(r.note)}</span>` : ''}${r.official ? `<span class="token-official">官方返回：登录令牌 ${r.official.expiresIn === null ? '未给出' : e(r.official.expiresIn + ' 秒（' + days(r.official.expiresIn / 86400) + '）')} · 刷新令牌 ${r.official.refreshMinutes === null ? '未给出' : e(r.official.refreshMinutes + ' 分钟（' + days(r.official.refreshMinutes / 1440) + '）')}</span>` : ''}`
                         : `<span>${e(r.error || '')}</span>`
                     }</li>`,
                 )
