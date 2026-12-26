@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   'use strict';
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
   // Positions on the hexagon (unit radius).
   const POS = {
     1: [-0.5, 0.866],
@@ -111,7 +111,8 @@
     comfort: 6, // keys of distance per second that cost nothing extra
     rush: 1.4, // per (0.15 s / time since the limb was last used), above 1
     cross: 1.6, // a hand on the other side (2.6 for the far key 2 / 5)
-    crossed: 8, // hands crossed over each other
+    crossed: 8, // hands crossed over each other (6.18.0: up to twice that from the third press crossed on)
+    uncross: 5, // 6.18.0: crossed hands swapping back inside a dense run (under 0.3 s since the last note)
     forearm: 3.2, // a forearm on a tap
     forearmHold: 2.2, // a forearm on a hold
     forearmTap: 6, // 6.17.15: a resting forearm rolled onto a tap its free hand could take

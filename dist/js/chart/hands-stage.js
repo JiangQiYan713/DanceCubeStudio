@@ -103,12 +103,20 @@
   function dot(a, b) {
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   }
+  function cross(a, b) {
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  }
   function len(a) {
     return Math.hypot(a[0], a[1], a[2]);
   }
   function norm(a) {
     const l = len(a) || 1;
     return [a[0] / l, a[1] / l, a[2] / l];
+  }
+  /** '#rrggbb' with an alpha. */
+  function alpha(hex, a) {
+    const v = parseInt(hex.slice(1), 16);
+    return `rgba(${v >> 16},${(v >> 8) & 255},${v & 255},${a})`;
   }
   function lerp(a, b, k) {
     return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -410,8 +418,21 @@
           room *
           ((e?.paired || n?.paired ? 0.1 : e?.bounce && n ? 0.03 : 0.06) +
             (e?.bounce && n ? 0.04 : 0.1) * Math.sin(Math.PI * k) * Math.min(1, len(sub(to, from)) / 0.4));
+      // 6.18.0 惯性: after a quick big move with nothing for this hand next, the hand is not stopped dead — it
+      // runs on a few centimetres the way it was going (past the 6 after sliding 1 2 3 6) and comes back slowly.
+      let carry = [0, 0, 0];
+      const p = list[i - 1];
+      if (e && p && (!n || n.t - free > 0.35) && e.end - e.t <= 0.15 && e.t - p.t < 0.3) {
+        const way = sub(spot(e), spot(p)),
+          far = len(way);
+        if (far > 0.2) {
+          const x = t - free,
+            out = x < 0.15 ? ease(x / 0.15) : Math.exp(-(x - 0.15) / 0.25);
+          carry = mul(norm(way), 0.05 * Math.min(1, far / 0.4) * out * (1 - k));
+        }
+      }
       return {
-        pos: add(lerp(from, to, k), mul(NORMAL, k > 0.97 ? 0.015 + (1 - k) * 1.5 : lift)),
+        pos: add(add(lerp(from, to, k), carry), mul(NORMAL, k > 0.97 ? 0.015 + (1 - k) * 1.5 : lift)),
         press: null,
       };
     }
@@ -481,6 +502,99 @@
       ]),
     );
     /* Limb states at time t. */
+    /*
+     * 6.18.0 让位: arms that pass close by each other (锁手, hands changing sides) do not go through each other.
+     * A hand on its way (not pressing) lifts over the other arm's forearm; the other arm, if its hand is
+     * pressing, drops its elbow a little. Both are smooth in the distance, and both are work the effort counts.
+     */
+    const SHOULDER_AT = {
+        L: [-SHOULDER_W, HIP[1] + SPINE, HIP[2] + 0.05],
+        R: [SHOULDER_W, HIP[1] + SPINE, HIP[2] + 0.05],
+      },
+      CLEAR = 0.13;
+    function segmentDistance(p, a, b) {
+      const ab = sub(b, a),
+        k = Math.max(0, Math.min(1, dot(sub(p, a), ab) / Math.max(1e-9, dot(ab, ab))));
+      return len(sub(p, add(a, mul(ab, k))));
+    }
+    function makeWay(out) {
+      for (const [side, other] of [
+        ['L', 'R'],
+        ['R', 'L'],
+      ]) {
+        const me = out[side],
+          you = out[other];
+        me.sink = 0;
+        if (me.hand.press || me.hand.slide || me.down) continue;
+        // (the other forearm: lying down, or from its hand towards its shoulder)
+        const elbow = you.down
+            ? you.down.elbow
+            : add(you.hand.pos, mul(norm(sub(SHOULDER_AT[other], you.hand.pos)), FORE * 0.8)),
+          d = segmentDistance(me.hand.pos, you.hand.pos, elbow);
+        if (d >= CLEAR) continue;
+        const k = ease(1 - d / CLEAR);
+        me.hand = { ...me.hand, pos: add(me.hand.pos, mul(NORMAL, 0.09 * k)), over: k };
+      }
+    }
+    /* Closest distance between segments ab and cd. */
+    function segmentsDistance(a, b, c, d) {
+      const u = sub(b, a),
+        v = sub(d, c),
+        w = sub(a, c),
+        A = dot(u, u),
+        B = dot(u, v),
+        C = dot(v, v),
+        D = dot(u, w),
+        E = dot(v, w),
+        den = A * C - B * B;
+      let sN = den < 1e-12 ? 0 : (B * E - C * D) / den;
+      sN = Math.max(0, Math.min(1, sN));
+      let tN = C < 1e-12 ? 0 : (B * sN + E) / C;
+      if (tN < 0 || tN > 1) {
+        tN = Math.max(0, Math.min(1, tN));
+        sN = A < 1e-12 ? 0 : Math.max(0, Math.min(1, (B * tN - D) / A));
+      }
+      return len(sub(add(a, mul(u, sN)), add(c, mul(v, tN))));
+    }
+    /*
+     * Both arms, making way for each other: where the forearms come closer than CLEAR, the arm reaching
+     * further across the body raises its elbow and goes over, the other lowers its elbow (锁手: the right hand
+     * holding 3 while the left taps 1 and 2). Hands stay where they press; only the elbows move, smoothly in
+     * the distance and in how far each arm reaches across.
+     */
+    const forearmOf = (side, hand) => [
+      hand.pos,
+      add(hand.pos, mul(norm(sub(SHOULDER_AT[side], hand.pos)), FORE)),
+    ];
+    // How close the forearms come around t, smoothed over ±0.15 s (the arms get ready before they meet and
+    // part slowly: no snapping elbows), and which one goes over: the one reaching further across, or, if
+    // both reach as far (1 / 6 crossed), the left one. From the hands only, so it costs little.
+    const YIELD_SAMPLES = [-0.15, -0.075, 0, 0.075, 0.15];
+    function yieldAt(t) {
+      let k = 0,
+        lean = 0,
+        sum = 0;
+      for (const dt of YIELD_SAMPLES) {
+        const l = limbsAt(t + dt),
+          [a, b] = forearmOf('L', l.L.hand),
+          [c, d] = forearmOf('R', l.R.hand),
+          near = ease(Math.max(0, 1 - segmentsDistance(a, b, c, d) / CLEAR)) * (1 - Math.abs(dt) / 0.25);
+        k = Math.max(k, near);
+        // (> 0: the left hand reaches further across than the right one; a little towards the left going over)
+        lean += (l.L.hand.pos[0] + l.R.hand.pos[0] + 0.08) * near;
+        sum += near;
+      }
+      return { k, share: sum > 0 ? Math.max(-1, Math.min(1, lean / sum / 0.15)) : 0 };
+    }
+    function armsAt(limbs, body, t) {
+      const y = t == null ? { k: 0 } : yieldAt(t);
+      if (y.k < 1e-3) return { L: armPose('L', limbs, body, t), R: armPose('R', limbs, body, t) };
+      return {
+        L: armPose('L', limbs, body, t, y.k * y.share),
+        R: armPose('R', limbs, body, t, -y.k * y.share),
+        yielded: y.k,
+      };
+    }
     function limbsAt(t) {
       const out = {};
       for (const side of ['L', 'R']) {
@@ -489,6 +603,7 @@
           down = arm.on > 0 ? forearmAt(side, arm, hand) : null;
         out[side] = { hand, arm, down };
       }
+      makeWay(out);
       out.head = usesHead ? downAt(tr.H, t) : { on: 0 };
       out.body = usesBody ? downAt(tr.B, t) : { on: 0 };
       out.knee = usesKnee ? downAt(tr.K, t) : { on: 0 };
@@ -507,7 +622,13 @@
         const s = limbsAt(t + dt);
         sway = add(sway, mul(sub(lerp(s.L.hand.pos, s.R.hand.pos, 0.5), CENTER), 0.25));
       }
-      let hip = HIP.slice(),
+      // 6.18.0 托举: the legs move the hips after the hands — a little down when they work low, up when high,
+      // and sideways towards them — so the arms travel less (14 36 14 36: the thighs lift and lower the body).
+      let hip = add(HIP, [
+          Math.max(-0.05, Math.min(0.05, sway[0] * 0.18)),
+          Math.max(-0.03, Math.min(0.015, sway[1] * 0.2)),
+          0,
+        ]),
         dir = norm(add(SPINE_REST, [sway[0] * 0.35, 0, Math.max(0, sway[1]) * 0.2]));
       const reachTo = (point, length, k) => {
         // Bend from the hips so that hip + dir × length lands on point; shift the hips for what is left.
@@ -726,10 +847,29 @@
       }
       return sum;
     }
-    function armPose(side, limbs, body, t) {
+    /*
+     * The elbow's direction `pole`, turned around the shoulder–hand line: give > 0 lifts it (up to 55°, out
+     * to the side first, the way an elbow goes up), give < 0 lowers it (up to 40°). Turning, not adding, so
+     * the elbow stays on its circle; the turning sense never flips from one frame to the next.
+     */
+    function turnElbow(side, axis, pole, give) {
+      const u = norm(axis),
+        from = sub(pole, mul(u, dot(pole, u)));
+      if (len(from) < 1e-6) return pole;
+      const a = norm(from),
+        c0 = norm(cross(u, a)),
+        toward = give > 0 ? [side === 'L' ? -1 : 1, 0.6, 0] : [0, -1, -0.2],
+        c = dot(c0, toward) >= 0 ? c0 : mul(c0, -1),
+        by = Math.abs(give) * (give > 0 ? 0.96 : 0.7);
+      return add(mul(a, Math.cos(by)), mul(c, Math.sin(by)));
+    }
+    function armPose(side, limbs, body, t, give = 0) {
       const { hand, arm, down } = limbs[side],
         s = body.S[side],
-        ik = armIK(side, s, hand.pos, t == null ? null : swivel(side, s, t));
+        // (让位: give > 0 raises the elbow to go over the other arm, give < 0 lowers it)
+        turn = t == null ? null : swivel(side, s, t),
+        prefer = turn && give ? turnElbow(side, sub(hand.pos, s), turn, give) : turn,
+        ik = armIK(side, s, hand.pos, prefer);
       if (!down) return { elbow: ik.elbow, wrist: ik.hand };
       // Where the body could not bring the shoulder close enough, the elbow lifts a little off the panel
       // instead (and on the way down the arm keeps its length too).
@@ -750,17 +890,22 @@
      * had to do (moJ, 模拟焦耳). Holding still in a bent pose is not counted.
      */
     const MASS = { head: 4.9, trunk: 29.8, upper: 1.7, fore: 1.3, thigh: 6, shin: 3.7 },
-      G = 9.8;
+      G = 9.8,
+      CARRY = 0.5;
     function partsOf(t) {
       const limbs = limbsAt(t),
         body = bodyAt(t, limbs),
         out = [
           ['head', body.head, body.head, 'torso'],
           ['trunk', body.hip, body.neck, 'torso'],
-        ];
+        ],
+        arms = armsAt(limbs, body, t);
       for (const side of ['L', 'R']) {
-        const { elbow, wrist } = armPose(side, limbs, body, t);
-        out.push(['upper', body.S[side], elbow, 'arms'], ['fore', elbow, wrist, 'arms']);
+        const { elbow, wrist } = arms[side];
+        out.push(
+          ['upper', body.S[side], elbow, 'arms', body.S[side]],
+          ['fore', elbow, wrist, 'arms', body.S[side]],
+        );
       }
       for (const side of [-1, 1]) {
         const leg = body.legs[side];
@@ -785,21 +930,29 @@
           if (dead) return null;
           slice = Date.now();
         }
+        // 6.18.0 托举: an arm's work is counted from its shoulder — what the shoulder's own motion carries
+        // along (the legs lifting, lowering and shifting the body under the hands) is the legs' work, at half
+        // the price (big muscles: the arms tire less when the body moves them).
         const cur = partsOf(t),
-          energy = cur.map(([kind, a, b], i) => {
+          energy = cur.map(([kind, a, b, , s], i) => {
             const m = MASS[kind],
-              [, pa, pb] = prev[i],
-              va = mul(sub(a, pa), 1 / step),
-              vb = mul(sub(b, pb), 1 / step),
+              [, pa, pb, , ps] = prev[i],
+              vs = s ? mul(sub(s, ps), 1 / step) : [0, 0, 0],
+              va = sub(mul(sub(a, pa), 1 / step), vs),
+              vb = sub(mul(sub(b, pb), 1 / step), vs),
               v = lerp(va, vb, 0.5),
-              mid = lerp(a, b, 0.5),
-              rel = sub(va, vb);
-            return 0.5 * m * dot(v, v) + 0.5 * (m / 12) * dot(rel, rel) + m * G * mid[1];
+              mid = sub(lerp(a, b, 0.5), s ? [0, s[1], 0] : [0, 0, 0]),
+              rel = sub(va, vb),
+              own = 0.5 * m * dot(v, v) + 0.5 * (m / 12) * dot(rel, rel) + m * G * mid[1];
+            return s ? [own, (0.5 * m * dot(vs, vs) + m * G * s[1]) * CARRY] : [own, 0];
           });
         if (prevE)
           cur.forEach(([, , , group], i) => {
-            const work = Math.max(0, energy[i] - prevE[i]);
-            by[group] += work;
+            const own = Math.max(0, energy[i][0] - prevE[i][0]),
+              carried = Math.max(0, energy[i][1] - prevE[i][1]),
+              work = own + carried;
+            by[group] += own;
+            by.legs += carried;
             const sec = Math.floor(t - from);
             perSecond[sec] = (perSecond[sec] || 0) + work;
             spentSoFar += work;
@@ -884,6 +1037,137 @@
       g.textAlign = 'right';
       g.fillStyle = 'rgba(223,230,255,.6)';
       g.fillText(`刻度 ${Math.round(p.top)}`, x + bw, y + bh + 4);
+      g.restore();
+    }
+    /*
+     * 6.18.0 表情, under the stamina bar: how hard it is right now, from the power curve (its value against the
+     * chart's scale, averaged over 0.6 s so the face does not twitch). Relaxed — serious — tense — all out:
+     * the mouth and brows move smoothly with it; sweat from tense on; at the top, squeezed eyes, gritted teeth,
+     * red cheeks and a shake. (The camera sees the player's back, so the face is a badge.)
+     */
+    function effortLevel(t) {
+      const p = powerOf();
+      if (!p || t < spent.from) return 0;
+      let sum = 0,
+        n = 0;
+      for (let s = t - 0.3; s <= t + 0.3 + 1e-9; s += 0.1) {
+        sum += p.values[Math.floor((s - spent.from) / 0.1)] || 0;
+        n++;
+      }
+      // (power is heavy-tailed: the middle of a chart sits at a quarter of its top, so the scale is bent —
+      // ^0.65 — to give the middle a face too)
+      return Math.min(1.2, Math.pow(Math.max(0, sum / n / p.top), 0.65));
+    }
+    const MOODS = [
+      [0.35, '轻松'],
+      [0.6, '认真'],
+      [0.85, '紧绷'],
+      [Infinity, '拼命'],
+    ];
+    function face(t) {
+      if (!powerOf()) return;
+      const r = effortLevel(t),
+        mood = MOODS.find(([top]) => r < top)[1],
+        R0 = 20,
+        shake = r >= 0.85 ? Math.sin(t * 47) * 1.2 * Math.min(1, (r - 0.85) / 0.15) : 0,
+        cx = 12 + R0 + shake,
+        cy = 50 + R0;
+      g.save();
+      g.fillStyle = 'rgba(10,12,20,.55)';
+      g.fillRect(6, 44, R0 * 2 + 58, R0 * 2 + 12);
+      // Head: the body's violet, warmer as it gets harder.
+      const skin = g.createRadialGradient(cx - 5, cy - 6, 2, cx, cy, R0);
+      skin.addColorStop(0, '#e6d6ff');
+      skin.addColorStop(1, r < 0.6 ? '#9b7ad8' : r < 0.85 ? '#a97ac8' : '#b9709e');
+      g.fillStyle = skin;
+      g.beginPath();
+      g.arc(cx, cy, R0, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = COLORS.body[1];
+      g.lineWidth = 1.5;
+      g.stroke();
+      g.strokeStyle = '#1c1530';
+      g.fillStyle = '#1c1530';
+      g.lineCap = 'round';
+      g.lineWidth = 1.8;
+      const k = Math.min(1, r),
+        ey = cy - 3;
+      // Brows: raised and soft when relaxed, flat, then pulled down to the middle.
+      const tilt = -2 + 6 * k;
+      for (const s of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(cx + s * 9, ey - 6 - (k < 0.35 ? 1 : 0));
+        g.lineTo(cx + s * 3, ey - 6 + tilt * 0.6);
+        g.stroke();
+      }
+      // Eyes.
+      for (const s of [-1, 1]) {
+        const ex = cx + s * 6;
+        g.beginPath();
+        if (r >= 0.85) {
+          // > <
+          g.moveTo(ex - s * 3, ey - 2.5);
+          g.lineTo(ex + s * 1.5, ey);
+          g.lineTo(ex - s * 3, ey + 2.5);
+          g.stroke();
+        } else if (r < 0.35) {
+          // ^ ^ (smiling eyes)
+          g.arc(ex, ey + 1.5, 2.6, Math.PI * 1.15, Math.PI * 1.85);
+          g.stroke();
+        } else {
+          g.ellipse(ex, ey, 1.8, 2.2 - (k - 0.35), 0, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+      // Mouth: a smile, a line, a tight frown — gritted teeth at the top.
+      const my = cy + 7;
+      if (r >= 0.85) {
+        g.fillStyle = '#fff';
+        g.strokeStyle = '#1c1530';
+        g.lineWidth = 1.2;
+        g.beginPath();
+        g.rect(cx - 6, my - 3, 12, 6);
+        g.fill();
+        g.stroke();
+        g.beginPath();
+        g.moveTo(cx - 6, my);
+        g.lineTo(cx + 6, my);
+        for (const x of [-3, 0, 3]) (g.moveTo(cx + x, my - 3), g.lineTo(cx + x, my + 3));
+        g.stroke();
+        // Red cheeks.
+        g.fillStyle = 'rgba(255,90,110,.45)';
+        for (const s of [-1, 1]) {
+          g.beginPath();
+          g.ellipse(cx + s * 11, cy + 3, 3.2, 2, 0, 0, Math.PI * 2);
+          g.fill();
+        }
+      } else {
+        const bend = 4 - 8 * Math.min(1, k / 0.85); // + smile … − frown
+        g.beginPath();
+        g.moveTo(cx - 5, my);
+        g.quadraticCurveTo(cx, my + bend, cx + 5, my);
+        g.stroke();
+      }
+      // Sweat: one drop from tense on, three at the top.
+      const drops = r >= 0.85 ? 3 : r >= 0.6 ? 1 : 0;
+      g.fillStyle = 'rgba(140,200,255,.9)';
+      for (let i = 0; i < drops; i++) {
+        const dx = cx + R0 - 2 + i * 5,
+          dy = cy - R0 + 4 + i * 6 + ((t * 18 + i * 7) % 6);
+        g.beginPath();
+        g.moveTo(dx, dy - 4);
+        g.quadraticCurveTo(dx + 3, dy + 1, dx, dy + 2.5);
+        g.quadraticCurveTo(dx - 3, dy + 1, dx, dy - 4);
+        g.fill();
+      }
+      g.fillStyle = '#dfe6ff';
+      g.font = '600 12px system-ui, sans-serif';
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillText(mood, cx + R0 + 16 - shake, cy - 6);
+      g.fillStyle = 'rgba(223,230,255,.6)';
+      g.font = '500 10px system-ui, sans-serif';
+      g.fillText(Math.round(r * 100) + '%', cx + R0 + 16 - shake, cy + 8);
       g.restore();
     }
     /* Stamina bar, top left: simulated energy spent up to now against what the whole chart takes. */
@@ -1003,6 +1287,7 @@
 
       const limbs = limbsAt(t),
         body = bodyAt(t, limbs),
+        arms = armsAt(limbs, body, t),
         held = new Array(6).fill(false),
         contacts = []; // [lane, colour]
       for (const side of ['L', 'R']) {
@@ -1187,8 +1472,10 @@
         for (const side of [-1, 1]) {
           const leg = body.legs[side],
             raised = side === (limbs.knee.on > 0 ? (limbs.knee.lanes[0] === 2 ? -1 : 1) : 0);
-          segment(leg.top, leg.knee, 0.075, 'rgba(58,64,88,.6)', 'rgba(22,25,36,.6)');
-          segment(leg.knee, leg.foot, 0.06, 'rgba(58,64,88,.55)', 'rgba(22,25,36,.55)');
+          // 6.18.0: the legs in the arms' colours (left leg left arm's), a little dimmer
+          const [, mid, dark] = COLORS[side < 0 ? 'L' : 'R'];
+          segment(leg.top, leg.knee, 0.075, alpha(mid, 0.75), alpha(dark, 0.75));
+          segment(leg.knee, leg.foot, 0.06, alpha(mid, 0.65), alpha(dark, 0.65));
           joint(
             leg.knee,
             0.045,
@@ -1234,7 +1521,7 @@
         const [bright, mid, dark] = COLORS[side],
           { hand, arm, down } = limbs[side],
           s = body.S[side],
-          { elbow, wrist } = armPose(side, limbs, body, t);
+          { elbow, wrist } = arms[side];
         joint(s, 0.045, dark, mid);
         segment(s, elbow, 0.06, mid, dark);
         segment(elbow, wrist, 0.05, bright, mid);
@@ -1271,6 +1558,7 @@
       for (const [, paint] of items) paint();
       staminaBar(t, w);
       powerChart(t, w);
+      face(t);
       onTime(t);
       if (playing) frame = requestAnimationFrame(draw);
     }
@@ -1394,10 +1682,15 @@
         return {
           limbs,
           body,
-          arms: { L: armPose('L', limbs, body, t), R: armPose('R', limbs, body, t) },
+          arms: armsAt(limbs, body, t),
           lanes: LANES,
           textured: !!map,
         };
+      },
+      /** 6.18.0 表情: how hard it is at t (power against the chart's scale) and the face for it. */
+      mood(t) {
+        const r = effortLevel(t);
+        return { level: r, name: MOODS.find(([top]) => r < top)[1] };
       },
       /** Simulated effort over the chart (moJ, moW); see `effort`. */
       effort,

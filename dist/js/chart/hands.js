@@ -626,9 +626,30 @@
     // (Not where a hand ends a slide on the far side: the left hand sliding 4 1 2 3 6 holds 6 and the right
     // hand takes 1 — 18727 combo 48.)
     const sliding = group.notes.some((n) => n.arcFrom !== undefined);
-    if (lk !== null && rk !== null && POS[lk][0] > POS[rk][0] + EPS && !sliding && !oriented) {
-      cost += W.crossed;
+    const crossedNow = lk !== null && rk !== null && POS[lk][0] > POS[rk][0] + EPS,
+      // (反手 proper: the left hand over on the right side and the right hand on the left — not one hand above
+      // the other on one side)
+      reversed = crossedNow && POS[lk][0] > POS[rk][0] + 0.75;
+    if (crossedNow && !sliding && !oriented) {
+      // 6.18.0 反手: the more the hands play crossed the more awkward it gets — a press or two are nothing,
+      // then up to twice the price (holding still, crossed, does not count)
+      const long = Math.min(1, Math.max(0, (state.crossN || 0) - 2) / 6);
+      cost += W.crossed * (1 + long);
       for (const n of notes) if (n.p.limb === 'L' || n.p.limb === 'R') n.why.push('双手交叉');
+    } else if (!reversed && state.crossFrom !== undefined && lk !== null && rk !== null) {
+      // … but a player who crossed by accident plays on crossed and goes back where the notes thin out:
+      // swapping back in the middle of a dense run is where the misses come.
+      // (Sliding back one key each — 6 → 3 and 1 → 4 after crossed 1 / 6 holds, 18727 combo 1708 — is the
+      // smooth way back, not a swap.)
+      const gap = group.index > 0 ? t - group.list[group.index - 1].t : 1,
+        step = (l, k) => {
+          const from = state.limbs[l].keys[0];
+          return from === k || RING_NEXT(from, k);
+        };
+      if (gap < 0.3 && !(step('L', lk) && step('R', rk))) {
+        cost += W.uncross * (1 - gap / 0.3);
+        for (const n of notes) if (n.p.limb === 'L' || n.p.limb === 'R') n.why.push('密集处回位');
+      }
     }
     // 6.17.10: inside a fast run of doubles each double is one arm — its hand and its elbow — and the arms
     // take turns (Burn's tail: 45 = right hand 4 + right elbow 5, 14 = left elbow 1 + left hand 4; 苹果铃声
@@ -681,13 +702,17 @@
         sweep: p.keys.every((k) => group.byKey[k].sweep),
       };
     }
-    return { cost: state.cost + cost, limbs, back: state, pick: picks };
+    // (6.18.0: since when the hands have been crossed, the left one right of the right one)
+    const crossed = POS[limbs.L.keys[0]]?.[0] > POS[limbs.R.keys[0]]?.[0] + 0.75,
+      crossFrom = crossed ? (state.crossFrom ?? group.t) : undefined,
+      crossN = crossed ? (state.crossN || 0) + 1 : 0;
+    return { cost: state.cost + cost, limbs, back: state, pick: picks, crossFrom, crossN };
   }
   const signature = (s) =>
     LIMBS.map((l) => {
       const x = s.limbs[l];
       return x.keys.join('') + (x.busy > -Infinity ? Math.round(x.busy * 50) : '-');
-    }).join('|');
+    }).join('|') + (s.crossFrom !== undefined ? 'x' + Math.min(6, s.crossN) : '');
 
   /**
    * chart: { bpm, notes: [{ lane 0–5, beat, end }], timings?, offset?, audioBeat?, mode? }
