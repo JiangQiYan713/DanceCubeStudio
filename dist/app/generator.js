@@ -183,7 +183,7 @@ async function generate(options, timing = null) {
  */
 function handsReport(base, notes) {
   return new Promise((resolve, reject) => {
-    const w = new Worker('js/chart/hands-worker.js?v=6.17.14');
+    const w = new Worker('js/chart/hands-worker.js?v=6.17.15');
     w.onmessage = (e) => {
       w.terminate();
       e.data.error ? reject(Error(e.data.error)) : resolve(e.data.report);

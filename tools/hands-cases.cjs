@@ -71,13 +71,17 @@ const play = (ch, weights) =>
 const keyOf = (n) => n.beat + ':' + n.key;
 const inShow = (c) => (n) => n.beat >= c.show[0] - 1e-9 && n.beat <= c.show[1] + 1e-9;
 
-/** Compares one case; returns { c, off: [{ at, want, got }] }. */
+/** Compares one case; returns { c, off: [{ at, want, got }] }. With `alt`, any one of the answers will do
+    (the differences from the main answer are shown when none fits). */
 function check(c, notes) {
   const got = new Map(notes.filter(inShow(c)).map((n) => [keyOf(n), n.limb]));
-  const off = parseAnswer(c.answer)
-    .map((a) => ({ at: a.beat + ':' + a.key, want: a.limb, got: got.get(a.beat + ':' + a.key) || '无' }))
-    .filter((x) => x.want !== x.got);
-  return { c, off };
+  const offOf = (answer) =>
+    parseAnswer(answer)
+      .map((a) => ({ at: a.beat + ':' + a.key, want: a.limb, got: got.get(a.beat + ':' + a.key) || '无' }))
+      .filter((x) => x.want !== x.got);
+  const all = [c.answer, ...(c.alt || [])].map(offOf),
+    fit = all.findIndex((off) => !off.length);
+  return { c, off: fit >= 0 ? [] : all[0], which: fit };
 }
 
 /** Notes in the shown range that change limb when one weight is scaled: the close calls. */
@@ -117,7 +121,8 @@ async function run({ only = [], charts = null, probe = false, log = console.log 
         ' ' +
         c.id.padEnd(16) +
         (r.whole ? '整谱 ' : '') +
-        (r.off.length ? r.off.map((x) => x.at + ' 应为 ' + x.want + ' 现为 ' + x.got).join('，') : ''),
+        (r.off.length ? r.off.map((x) => x.at + ' 应为 ' + x.want + ' 现为 ' + x.got).join('，') : '') +
+        (r.which > 0 ? '（第 ' + (r.which + 1) + ' 种正解）' : ''),
     );
     if (r.off.length && c.note) log('   ' + c.note);
     for (const x of r.close || []) log('   接近 ' + x.at + x.now + '：' + x.why.join(' '));
@@ -189,7 +194,7 @@ function readme() {
         c.show.join('–') +
         ' | ' +
         cell(c.say) +
-        (c.note ? '（待确认：' + cell(c.note) + '）' : '') +
+        (c.note ? '（' + (c.status === 'pending' ? '待确认：' : '') + cell(c.note) + '）' : '') +
         ' | ' +
         cell(c.why) +
         ' | ' +
@@ -204,7 +209,7 @@ function readme() {
 }
 
 /** A draft case: the notes of [a, b] cut wide enough to play as in the whole chart. */
-function cut(txt, bpm, a, b) {
+function cut(txt, bpm, a, b, print = true) {
   load();
   const whole = { bpm, notes: DCHands.fromTXT(fs.readFileSync(txt, 'utf8')) },
     show = (notes) =>
@@ -237,11 +242,12 @@ function cut(txt, bpm, a, b) {
     window: [from, b + 2],
     notes: notes.map((n) => n.lane + 1 + '-' + n.beat + (n.end === null ? '' : '-' + n.end)).join(' '),
   };
+  if (!print) return draft;
   console.log('当前算法：' + want + (show(notes) === want ? '' : '\n（片段已截到谱首，仍与整谱不同）'));
   console.log(JSON.stringify(draft, null, 2));
 }
 
-module.exports = { run, load };
+module.exports = { run, load, cut };
 if (require.main === module) {
   const args = process.argv.slice(2),
     arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);

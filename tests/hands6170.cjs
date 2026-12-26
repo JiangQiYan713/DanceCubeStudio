@@ -42,9 +42,9 @@ for (const engine of ['v26', 'own']) {
   ];
   let r = run(notes, o);
   assert.equal(r.stats.conflictGroups, 0, engine);
-  // 6.17.5: elbows on 2 and 5; the hands take 1 / 4 by turning the forearm, but 3 / 6 would put the hand below
-  // the elbow (the shoulder lifts), so the forearm rolls onto them instead.
-  assert.equal(limbs(r), '0:2LE 0:5RE 1:1L 1.5:4R 2:3LE 2.5:6RE 3:1L 3.5:4R 4:3LE 4.5:6RE');
+  // 6.17.5: elbows on 2 and 5; the hands take 1 / 4 by turning the forearm. 6.17.15: and 3 / 6 as well — the
+  // forearm turns round the resting elbow (苹果铃声 combo 1591: right elbow on the 5 hold, right hand on 6).
+  assert.equal(limbs(r), '0:2LE 0:5RE 1:1L 1.5:4R 2:3L 2.5:6R 3:1L 3.5:4R 4:3L 4.5:6R');
   assert.ok(F.analyzeStudio({ bpm: 150, notes }).stats.conflictGroups > 0);
   // Six keys at once, held: elbows, hands beside them, body on 3 or 6 and head on 1 or 4.
   r = run(

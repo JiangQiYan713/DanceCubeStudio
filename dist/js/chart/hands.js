@@ -133,6 +133,14 @@
         i = j + 1;
       }
     }
+    // 6.17.15: a double one key further round on each side a moment later is the next step of a parallel slide,
+    // not part of a four-key chord (18727 combo 1799–1803: 14, 25 36 ms later, then 36 — both hands slide).
+    // (Chords staggered by a 1/32 beat, as in 6079, are closer than 25 ms or all on one side.)
+    const slideOn = (g, n) =>
+      n.t - g.t > 0.025 &&
+      g.notes.length === 2 &&
+      sideOf(g.notes[0].key) !== sideOf(g.notes[1].key) &&
+      g.notes.some((m) => sideOf(m.key) === sideOf(n.key) && RING_NEXT(m.key, n.key));
     const groups = [];
     for (const n of notes) {
       const g = groups.at(-1);
@@ -148,7 +156,8 @@
             // right hand 5 → 6, not a four-key chord).
             !g.notes.some((m) => m.guard || m.blur) &&
             !n.guard &&
-            !n.blur))
+            !n.blur &&
+            !slideOn(g, n)))
       )
         g.notes.push(n);
       else groups.push({ t: n.t, notes: [n], blur: !!n.blur });
@@ -358,7 +367,7 @@
               Math.abs(state.limbs[l].used - prev.t) < EPS && state.limbs[l].keys.includes(prev.notes[0].key),
           );
         if (holder === p.limb) {
-          c += W.lock;
+          c += W.lock + W.lockInertia * Math.min(4, group.lockDepth || 0);
           why.push('锁手同手');
         } else if (holder) why.push('锁手换手');
       }
@@ -373,6 +382,14 @@
       }
       // 散点 played as 交互: the hands strictly take turns.
       const before = group.index > 0 ? group.list[group.index - 1] : null;
+      // 三连音: the two taps by one hand, the 保护套 by the other.
+      if ((p.limb === 'L' || p.limb === 'R') && (group.triplet === 'b' || group.triplet === 'c')) {
+        const same = Math.abs(limb.used - before.t) < EPS;
+        if ((group.triplet === 'b') !== same) {
+          c += W.triplet;
+          why.push(group.triplet === 'b' ? '三连音两点换手' : '三连音保护套同手');
+        } else why.push(group.triplet === 'b' ? '三连音同手两点' : '保护套交给另一只手');
+      }
       if (
         (p.limb === 'L' || p.limb === 'R') &&
         group.follow &&
@@ -387,6 +404,7 @@
         (p.limb === 'L' || p.limb === 'R') &&
         group.scatter &&
         !group.follow &&
+        group.triplet !== 'b' &&
         // (not a hold of 锁手: with the right on 5 the left takes 3, then the 6 hold — 18727 combo 1921)
         group.lockPrev === undefined &&
         before?.scatter &&
@@ -414,7 +432,8 @@
             from &&
             sideOf(key) === p.limb &&
             sideOf(from) === p.limb &&
-            Math.abs(ROW[key] - ROW[from]) <= 1 &&
+            // (6.17.15: or jumping back two rows along its side to go round again — 34 then 16 at 790)
+            Math.abs(ROW[key] - ROW[from]) <= 2 &&
             t - limb.used < 0.2,
           bounce = (limb.sweep && t - limb.used < 0.2) || glide;
         if (glide) why.push('平行双押滑');
@@ -437,7 +456,7 @@
         }
         // Two fast presses one hand can still force (硬抗); a third in a row has to be split between the hands
         // (or handed to an elbow) — TAPE ERROR - 41 at 1:42: 4 4 5 is right, left, right.
-        if (tooFast(limb, t, group) && !bounce) {
+        if (tooFast(limb, t, group) && !bounce && !group.hardChords) {
           c += W.tooFast;
           why.push('连续高速，需要拆手');
         } else if (d < EPS && t - limb.used < FAST) {
@@ -481,6 +500,11 @@
       } else if (p.extend) {
         c += W.forearm + 1;
         why.push('肘部加压相邻键');
+        // 6.17.15: not for a tap while that arm's hand is free — the hand takes it by turning the forearm round
+        // the resting elbow (苹果铃声 combo 1591: right elbow on the 5 hold, right hand on the 6 guard, then the
+        // 4 hold; combo 1740 the same on the left).
+        const hand = state.limbs[p.limb[0]];
+        if (!hold && !(hand.busy > t + EPS) && !at[p.limb[0]]) c += W.forearmTap;
         // (6.17.13: not a tap of 交互, which the hands take by turns — 5867 Burn combo 476, with the left elbow
         // down on 2 the left hand takes 3)
         if (group.scatter && !hold) c += W.scatter;
@@ -497,6 +521,11 @@
           c += W.topTwist;
         if (tooFast(limb, t, group)) c += W.tooFast;
         if (group.blur) c += W.blurElbow;
+        // (6.17.15: three or four fast doubles are the hands' alone)
+        if (group.hardChords) {
+          c += W.blurElbow;
+          why.push('高速双押硬抗');
+        }
         // In a fast run of chords the forearm strikes one key and the hand the other; lying across two keys
         // and lifting again at once is not how it is played.
         if (group.fastChords && p.keys.length === 2 && !hold) c += W.pairFast;
@@ -720,6 +749,28 @@
       }
       i = j + 1;
     }
+    // 6.17.15: fast doubles are split (elbows on one key of each, hands sharing the rest) only when there are
+    // five or more of them; three or four are hard-held by the hands — the same two keys again and again
+    // always (18727 combo 1793–1797: three 14 guards), changing ones unless nothing follows inside half a beat,
+    // which leaves time to get the arms back (5867 Burn, beat 454.5: 12 45 12, then 45 half a beat later —
+    // the elbows 2 and 5, the hands 1 and 4).
+    const beatOf = (g) => g.notes[0].beat;
+    const splitOk = (run, chords) => {
+      if (chords >= 5) return true;
+      const pairs = new Set(
+        run
+          .filter((g) => g.notes.length >= 2)
+          .map((g) =>
+            g.notes
+              .map((n) => n.key)
+              .sort()
+              .join(''),
+          ),
+      );
+      if (pairs.size <= 1) return false;
+      const next = groups[groups.indexOf(run.at(-1)) + 1];
+      return !next || beatOf(next) === undefined || beatOf(next) - beatOf(run.at(-1)) >= 0.5 - 1e-6;
+    };
     // Fast runs: presses less than FAST apart, three or more in a row. Judged by time, not by note value
     // (a 1/16 at 100 BPM is 150 ms and needs no split; at 200 BPM it is 75 ms). A run of double chords
     // (5867 Burn's tail, 45 12 45 14 … every 75 ms) may use the elbows: the elbows take one key of each pair
@@ -731,7 +782,10 @@
         chords = run.filter((g) => new Set(g.notes.map((n) => n.key)).size >= 2).length;
       for (const g of run) {
         g.fast = run.length >= 3;
-        g.fastChords = run.length >= 3 && chords >= 3 && chords * 2 >= run.length;
+        const many = run.length >= 3 && chords >= 3 && chords * 2 >= run.length;
+        g.fastChords = many && splitOk(run, chords);
+        // (the hard-held ones: the hands repeat them, no split)
+        g.hardChords = many && !g.fastChords && g.notes.length >= 2;
       }
       i = j + 1;
     }
@@ -748,7 +802,8 @@
         groups[j + 1].t - groups[j].t < CHORD_FAST
       )
         j++;
-      if (j - i >= 3) for (let k = i; k <= j; k++) groups[k].fastChords = true;
+      if (j - i >= 3 && splitOk(groups.slice(i, j + 1), j - i + 1))
+        for (let k = i; k <= j; k++) groups[k].fastChords = true;
       i = j + 1;
     }
     markSlides(groups); // again, now that the fast runs of doubles are known

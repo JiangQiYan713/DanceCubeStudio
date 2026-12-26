@@ -7,7 +7,7 @@
  */
 (function (root) {
   'use strict';
-  const { EPS, FAST, CHORD_FAST, SLIDE_GAP, ROW, RING, ringDir, sideOf } = root.DCHandsConfig;
+  const { EPS, FAST, CHORD_FAST, SLIDE_GAP, ROW, RING, RING_NEXT, ringDir, sideOf } = root.DCHandsConfig;
   /* 滑键 (and the reset of every mark) */
   function markArcs(groups) {
     for (const g of groups) {
@@ -122,6 +122,35 @@
       i = j + 1;
     }
   }
+  /* 三连音：两个单点 + 一个保护套 */
+  function markTriplet(groups) {
+    /*
+     * 6.17.15 三连音: two taps and a 保护套 at even steps, again and again (18727 combo 1049–1111: 6 3 4·, 5 6 2·,
+     * 3 6 1·, 2 3 5·). One hand plays the two taps, the other the 保护套. Only when the taps are next to each
+     * other on the ring and the second is not higher up (3 → 6, 5 → 6, 2 → 3; not 6 → 5), and only for two such
+     * units or more in a row.
+     */
+    const tap = (g) => g && g.notes.length === 1 && !g.notes[0].guard,
+      guard = (g) => g && g.notes.length === 1 && g.notes[0].guard,
+      units = [];
+    for (let i = 0; i + 2 < groups.length; i++) {
+      const [a, b, c] = groups.slice(i, i + 3),
+        d = b.t - a.t;
+      if (!tap(a) || !tap(b) || !guard(c) || d > FAST + EPS || Math.abs(c.t - b.t - d) > 0.02) continue;
+      const ka = a.notes[0].key,
+        kb = b.notes[0].key;
+      if (!RING_NEXT(ka, kb) || ROW[kb] < ROW[ka]) continue;
+      // (set apart from what comes before and after)
+      const before = groups[i - 1],
+        after = groups[i + 3];
+      if ((before && a.t - before.t < 1.5 * d) || (after && after.t - c.t < 1.5 * d)) continue;
+      units.push(i);
+    }
+    for (const g of groups) delete g.triplet;
+    for (const i of units)
+      if (units.includes(i - 3) || units.includes(i + 3))
+        ((groups[i].triplet = 'a'), (groups[i + 1].triplet = 'b'), (groups[i + 2].triplet = 'c'));
+  }
   /* 双押方向 */
   function markOrient(groups) {
     /*
@@ -193,6 +222,9 @@
           delete g.notes[0][k];
     }
     for (const g of groups) {
+      // (6.17.15 锁手惯性: how many holds of the run came before — the longer the run, the stronger its lead)
+      if (g.lockPrev !== undefined) g.lockDepth = g.lockRun;
+      else delete g.lockDepth;
       delete g.lockRun;
       delete g.lockOk;
     }
@@ -222,7 +254,18 @@
           stepOk(groups[j], groups[j + 1])
         )
           j++;
-      if (j - i >= 3) for (let k = i; k <= j; k++) groups[k].pairSlide = true;
+      // 6.17.15: three are enough when each step moves both hands one key on round the ring, under FAST apart
+      // (18727 combo 1799–1803: 14 25 36 in 75 ms, after three 14 guards hard-held — both hands slide on).
+      const tight =
+        j - i === 2 &&
+        groups
+          .slice(i, j)
+          .every(
+            (g, k) =>
+              groups[i + k + 1].t - g.t < FAST + EPS &&
+              ['L', 'R'].every((side) => RING_NEXT(sideKey(g, side), sideKey(groups[i + k + 1], side))),
+          );
+      if (j - i >= 3 || tight) for (let k = i; k <= j; k++) groups[k].pairSlide = true;
       i = j + 1;
     }
   }
@@ -263,7 +306,7 @@
       i = j + 1;
     }
   }
-  const PATTERNS = [markArcs, markScatter, markOrient, markLock, markPairSlide, markRhythm];
+  const PATTERNS = [markArcs, markScatter, markTriplet, markOrient, markLock, markPairSlide, markRhythm];
   /** All marks, in order. */
   function mark(groups) {
     for (const f of PATTERNS) f(groups);
@@ -272,6 +315,7 @@
     mark,
     markArcs,
     markScatter,
+    markTriplet,
     markOrient,
     markLock,
     markPairSlide,

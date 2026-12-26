@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   'use strict';
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   // Positions on the hexagon (unit radius).
   const POS = {
     1: [-0.5, 0.866],
@@ -114,6 +114,7 @@
     crossed: 8, // hands crossed over each other
     forearm: 3.2, // a forearm on a tap
     forearmHold: 2.2, // a forearm on a hold
+    forearmTap: 6, // 6.17.15: a resting forearm rolled onto a tap its free hand could take
     forearmMove: 1.5, // a forearm that moves to another key
     forearmHigh: 3, // a forearm on an upper key (1 / 4): the arm has to point down (an elbow tap on 4 is awkward)
     body: 7, // body or head
@@ -138,9 +139,11 @@
     slideFar: 1.5, // a slide started on the far side while the other hand is not over there
     slideHand: 2.5, // a slide by the hand whose way round it is not (per note)
     scatter: 6, // the same hand twice in a row in 散点
+    triplet: 6, // 6.17.15 三连音: the two taps not by one hand, or the 保护套 by the same hand
     pairSlide: 6, // 6.17.14: 平行双押滑 with an elbow or a hand on the other side
     rhythm: 4, // a 规律 block not one hand's, or two blocks in a row by one hand
     lock: 4, // 锁手: two holds in a row by one hand
+    lockInertia: 4, // 6.17.15 锁手惯性: and per hold of the run before it (up to 4), the run having set the way
     orient: 3, // 6.17.13: a double on one side taken the other way round from the last
     oneArm: 3, // a double in a fast run of doubles not played by one arm's hand + elbow
     anchor: 6, // a run of doubles with one fixed key: the fixed key stays with the hand on its side
