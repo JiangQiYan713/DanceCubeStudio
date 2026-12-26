@@ -229,6 +229,33 @@
       delete g.lockOk;
     }
   }
+  /* 连打串收尾 */
+  function markRunEnd(groups) {
+    /*
+     * 6.18.1 连打串收尾 (TAPE ERROR - 41 combo 714–800): one hand holds, the other taps a run of three or more
+     * at an even step (left 2 hold, right 1 3 6 …). The hold ends just before the run's last tap: that tap
+     * is still the tapping hand's (… 4, right), not the hand just let go — players finish the phrase with
+     * the hand already in it.
+     */
+    const tap = (g) => g && g.notes.length === 1 && !g.notes[0].hold && !g.notes[0].shortHold;
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i];
+      delete g.runEnd;
+      if (!tap(g) || i < 4) continue;
+      const step = g.t - groups[i - 1].t;
+      if (step > 0.4 + EPS || step < 0.05) continue;
+      let j = i - 1;
+      while (j > 0 && tap(groups[j]) && Math.abs(groups[j].t - groups[j - 1].t - step) < 0.02) j--;
+      // groups[j] starts the hold the run plays under (a hold alone, or a hold with the run's first tap)
+      const run = i - j - 1,
+        hold = groups[j].notes.find((n) => n.hold);
+      if (run < 3 || !hold || Math.abs(groups[j + 1].t - groups[j].t - step) > 0.02) continue;
+      if (hold.realEnd > g.t - EPS || hold.realEnd < groups[i - 1].t - EPS) continue;
+      // (not back on the held key itself: the hand that held it presses it again — 18727 combo 16)
+      if (g.notes[0].key === hold.key) continue;
+      g.runEnd = i - 1;
+    }
+  }
   /* 平行双押滑 */
   function markPairSlide(groups) {
     /*
@@ -306,7 +333,16 @@
       i = j + 1;
     }
   }
-  const PATTERNS = [markArcs, markScatter, markTriplet, markOrient, markLock, markPairSlide, markRhythm];
+  const PATTERNS = [
+    markArcs,
+    markScatter,
+    markTriplet,
+    markOrient,
+    markLock,
+    markRunEnd,
+    markPairSlide,
+    markRhythm,
+  ];
   /** All marks, in order. */
   function mark(groups) {
     for (const f of PATTERNS) f(groups);
@@ -318,6 +354,7 @@
     markTriplet,
     markOrient,
     markLock,
+    markRunEnd,
     markPairSlide,
     markRhythm,
   });

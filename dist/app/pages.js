@@ -4,6 +4,21 @@
    from the background keeps the page. The Android back key goes one page up (editor → library → home). */
 'use strict';
 const DCPages = (() => {
+  /*
+   * 6.18.1: a difficulty's name without the song's title — every difficulty of a song is that song, so
+   * "Minecraft Song" on each button only crowds it (and long titles pushed the buttons out of the sheet).
+   * What is left (AUTO, a version, a mapper's label) is shown; nothing left, nothing shown.
+   */
+  function chartLabel(c, item) {
+    const name = String(c.name || '').trim(),
+      title = String(item?.song?.title || '').trim();
+    if (!title) return name;
+    const at = name.toLowerCase().indexOf(title.toLowerCase());
+    if (at < 0) return name;
+    return (name.slice(0, at) + name.slice(at + title.length))
+      .replace(/^[\s\-_·:：|()（）[\]]+|[\s\-_·:：|()（）[\]]+$/g, '')
+      .trim();
+  }
   const LAYERS = {
     home: 'homePage',
     library: 'libraryPage',
@@ -265,11 +280,11 @@ const DCPages = (() => {
       `<div class="lib-sheet-head">${DCCovers.slot(item, 'lib-sheet-cover')}<div><h3>${esc(item.song.title || '未命名歌曲')}</h3><p>${esc(item.song.artist || '未填写艺术家')}${group ? ' · ' + esc(group.name) : ''}</p><button type="button" id="libPreview" class="lib-preview" data-state="${preview.state}" ${preview.state ? '' : 'hidden'}>${PREVIEW_TEXT[preview.state] || ''}</button></div><button type="button" class="lib-sheet-close" id="libSheetClose" aria-label="取消选择">×</button></div><p class="lib-sheet-label">选择难度</p><div class="lib-charts" role="radiogroup" aria-label="难度">${item.charts
         .map(
           (c) =>
-            `<div class="lib-chart"><button type="button" role="radio" data-lib-chart="${esc(c.id)}" aria-checked="${c.id === pickedChart}" class="${c.id === pickedChart ? 'active' : ''}" style="--tier:${tierColor(c)}"><b>${esc(String(c.level))}</b><span>${esc(c.name)}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${esc(C.LEVELS[c.tier]?.name || '')}${c.creator ? ' · ' + esc(c.creator) : ''}</small>${traitText(c) ? `<small class="lib-chart-traits">${traitText(c)}</small>` : ''}</span></button></div>`,
+            `<div class="lib-chart"><button type="button" role="radio" data-lib-chart="${esc(c.id)}" aria-checked="${c.id === pickedChart}" class="${c.id === pickedChart ? 'active' : ''}" style="--tier:${tierColor(c)}"><b>${esc(String(c.level))}</b><span>${chartLabel(c, item) ? `<em>${esc(chartLabel(c, item))}</em>` : ''}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${esc(C.LEVELS[c.tier]?.name || '')}${c.creator ? ' · ' + esc(c.creator) : ''}</small>${traitText(c) ? `<small class="lib-chart-traits">${traitText(c)}</small>` : ''}</span></button></div>`,
         )
         .join(
           '',
-        )}</div><div class="lib-sheet-actions"><button type="button" class="primary" id="libOpenEditor" ${ready ? '' : 'disabled'}><span aria-hidden="true">✏️</span>编辑</button><button type="button" id="libAnalyze" ${ready && !isShowChart(item) ? '' : 'disabled'} title="手序与 3D 演出（实验室）"><span aria-hidden="true">🦾</span>玩法分析</button><button type="button" id="libOpenPlay" ${ready && !isShowChart(item) ? '' : 'disabled'}><span aria-hidden="true">🎮</span>试玩</button></div><p class="field-hint" id="libSheetHint">${ready ? `已选「${esc(chosen.name)}」${isShowChart(item) ? '（秀谱暂不支持试玩，可以编辑）' : ''}：可以编辑、玩法分析或试玩；再点一次这个难度取消选择。` : '点一个难度来编辑、玩法分析或试玩；不选难度时可以新增、删除难度，自动写谱或合并。'}</p><div class="lib-sheet-more"><div class="lib-sheet-row"><button type="button" id="libAddClassic" ${songWide}>＋ 经典难度</button><button type="button" id="libAddShow" ${songWide}>＋ 秀谱难度</button><button type="button" id="libDeleteChart" class="danger-text" ${songWide}><svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg> 删除难度…</button></div><div class="lib-sheet-row"><button type="button" id="libAutoChart" ${ready ? songWide : ''} title="按这首歌的音乐和节奏自动写一个新的经典难度（名称带 AUTO），原有难度不变"><svg class="icon" aria-hidden="true"><use href="#i-magic"></use></svg> 自动写谱 <small>实验室</small></button><button type="button" id="libMerge" ${merge}>⇄ 合并同一首歌的难度… <small>实验室</small></button></div></div>`;
+        )}</div><div class="lib-sheet-actions"><button type="button" class="primary" id="libOpenEditor" ${ready ? '' : 'disabled'}><span aria-hidden="true">✏️</span>编辑</button><button type="button" id="libAnalyze" ${ready && !isShowChart(item) ? '' : 'disabled'} title="手序与 3D 演出（实验室）"><span aria-hidden="true">🦾</span>玩法分析</button><button type="button" id="libOpenPlay" ${ready && !isShowChart(item) ? '' : 'disabled'}><span aria-hidden="true">🎮</span>试玩</button></div><p class="field-hint" id="libSheetHint">${ready ? `已选「${esc(chartLabel(chosen, item) || C.LEVELS[chosen.tier]?.name || String(chosen.level))}」${isShowChart(item) ? '（秀谱暂不支持试玩，可以编辑）' : ''}：可以编辑、玩法分析或试玩；再点一次这个难度取消选择。` : '点一个难度来编辑、玩法分析或试玩；不选难度时可以新增、删除难度，自动写谱或合并。'}</p><div class="lib-sheet-more"><div class="lib-sheet-row"><button type="button" id="libAddClassic" ${songWide}>＋ 经典难度</button><button type="button" id="libAddShow" ${songWide}>＋ 秀谱难度</button><button type="button" id="libDeleteChart" class="danger-text" ${songWide}><svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg> 删除难度…</button></div><div class="lib-sheet-row"><button type="button" id="libAutoChart" ${ready ? songWide : ''} title="按这首歌的音乐和节奏自动写一个新的经典难度（名称带 AUTO），原有难度不变"><svg class="icon" aria-hidden="true"><use href="#i-magic"></use></svg> 自动写谱 <small>实验室</small></button><button type="button" id="libMerge" ${merge}>⇄ 合并同一首歌的难度… <small>实验室</small></button></div></div>`;
     DCCovers.watch($('libSheet'));
     $('libSheetClose').onclick = unpick;
     $('libPreview').onclick = () => {
@@ -314,7 +329,7 @@ const DCPages = (() => {
         `<div class="modal-content"><p class="modal-copy">要删除《${esc(item.song.title || '未命名歌曲')}》的哪个难度？</p><div class="lib-delete-list">${item.charts
           .map(
             (c) =>
-              `<button type="button" data-delete-chart="${esc(c.id)}" style="--tier:${tierColor(c)}"><b>${esc(String(c.level))}</b><span>${esc(c.name)}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${esc(C.LEVELS[c.tier]?.name || '')}${c.creator ? ' · 谱师 ' + esc(c.creator) : ''}</small></span></button>`,
+              `<button type="button" data-delete-chart="${esc(c.id)}" style="--tier:${tierColor(c)}"><b>${esc(String(c.level))}</b><span>${chartLabel(c, item) ? `<em>${esc(chartLabel(c, item))}</em>` : ''}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${esc(C.LEVELS[c.tier]?.name || '')}${c.creator ? ' · 谱师 ' + esc(c.creator) : ''}</small></span></button>`,
           )
           .join(
             '',

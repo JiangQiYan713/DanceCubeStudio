@@ -105,3 +105,23 @@ view.effort().then(() => {
   );
   console.log('batch6180 ok');
 });
+// 6.18.1: the library sheet's difficulty buttons drop the song's title from the name, and wrap.
+{
+  const pages = fs.readFileSync(require('node:path').join(__dirname, '../dist/app/pages.js'), 'utf8'),
+    src = pages.slice(
+      pages.indexOf('function chartLabel'),
+      pages.indexOf('\n  }', pages.indexOf('function chartLabel')) + 4,
+    ),
+    chartLabel = new Function(src + '; return chartLabel;')();
+  const item = { song: { title: 'Minecraft Song' } };
+  assert.equal(chartLabel({ name: 'Minecraft Song' }, item), '');
+  assert.equal(chartLabel({ name: 'minecraft song AUTO' }, item), 'AUTO');
+  assert.equal(chartLabel({ name: 'Minecraft Song (Expert)' }, item), 'Expert');
+  assert.equal(chartLabel({ name: 'Dance Cube' }, item), 'Dance Cube');
+  assert.doesNotMatch(pages, /<span>\$\{esc\(c\.name\)\}/);
+  const css = fs.readFileSync(require('node:path').join(__dirname, '../dist/css/pages.css'), 'utf8');
+  assert.match(
+    css.slice(css.indexOf('.lib-charts span {')),
+    /^[^}]*overflow-wrap: anywhere;[^}]*white-space: normal;/,
+  );
+}

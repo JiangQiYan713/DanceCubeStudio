@@ -144,6 +144,7 @@
     pairSlide: 6, // 6.17.14: 平行双押滑 with an elbow or a hand on the other side
     rhythm: 4, // a 规律 block not one hand's, or two blocks in a row by one hand
     lock: 4, // 锁手: two holds in a row by one hand
+    runEnd: 8, // 6.18.1 连打串收尾: a run tapped under the other hand's hold, its last tap after the hold by another hand
     lockInertia: 4, // 6.17.15 锁手惯性: and per hold of the run before it (up to 4), the run having set the way
     orient: 3, // 6.17.13: a double on one side taken the other way round from the last
     oneArm: 3, // a double in a fast run of doubles not played by one arm's hand + elbow

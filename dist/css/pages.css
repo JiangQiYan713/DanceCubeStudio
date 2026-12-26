@@ -528,6 +528,15 @@ html.lib-sheet-open .lib-grid {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  /* 6.18.1: long words wrap inside the button instead of pushing it out of the sheet */
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.lib-charts em {
+  font-style: normal;
+}
+.lib-charts button > b {
+  flex: none;
 }
 .lib-charts small {
   color: var(--muted);

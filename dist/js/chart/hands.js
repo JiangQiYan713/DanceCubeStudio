@@ -371,6 +371,13 @@
           why.push('锁手同手');
         } else if (holder) why.push('锁手换手');
       }
+      // 连打串收尾: the run's last tap by the hand that tapped it.
+      if ((p.limb === 'L' || p.limb === 'R') && group.runEnd !== undefined) {
+        if (Math.abs(limb.used - group.list[group.runEnd].t) > EPS) {
+          c += W.runEnd;
+          why.push('连打串换手');
+        } else why.push('连打串同手收尾');
+      }
       // 规律 blocks: a block is one hand's, the next block the other hand's.
       if ((p.limb === 'L' || p.limb === 'R') && group.rhythm && group.index > 0) {
         const prev = group.list[group.index - 1],
@@ -940,7 +947,7 @@
             arc: !!n.arc,
             scatter: !!g.scatter,
             rhythm: !!g.rhythm,
-            led: g.orient !== undefined || g.lockPrev !== undefined,
+            led: g.orient !== undefined || g.lockPrev !== undefined || g.runEnd !== undefined,
             limb: p.limb,
             hand: p.limb === 'L' || p.limb === 'LE' ? 'L' : p.limb === 'R' || p.limb === 'RE' ? 'R' : '',
             hard:
