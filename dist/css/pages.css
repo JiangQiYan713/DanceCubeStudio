@@ -2092,3 +2092,64 @@ html[data-device='tablet'] dialog:has(.hands-modal) {
 .hands-stats > #handsEffort {
   grid-column: 1 / -1;
 }
+
+/* 6.18.6 替换歌曲背景 */
+.bg-dialog {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.bg-dialog .modal-actions {
+  grid-column: 1 / -1;
+}
+.bg-stage {
+  position: relative;
+}
+.bg-stage canvas {
+  display: block;
+  width: 100%;
+  /* (as the live preview: the 700 × 808 frame with room either side) */
+  aspect-ratio: 828 / 808;
+  max-height: 62dvh;
+  border-radius: 10px;
+  background: #050308;
+  touch-action: none;
+  cursor: grab;
+}
+.bg-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--muted);
+  pointer-events: none;
+}
+.bg-side {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.bg-side .field-hint {
+  margin: 0;
+}
+.bg-nudge {
+  display: flex;
+  gap: 8px;
+}
+.bg-nudge button {
+  flex: 1;
+}
+html[data-device='tablet'] dialog:has(.bg-dialog) {
+  width: min(860px, 96vw);
+}
+@media (max-width: 640px) {
+  .bg-dialog {
+    grid-template-columns: 1fr;
+  }
+  .bg-stage canvas {
+    max-height: 48dvh;
+    margin: 0 auto;
+  }
+}

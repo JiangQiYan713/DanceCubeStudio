@@ -124,7 +124,7 @@ async function alignFeatures(file, say) {
     const d = buffer.getChannelData(c);
     for (let i = 0; i < d.length; i++) mono[i] += d[i] / buffer.numberOfChannels;
   }
-  const worker = new Worker('js/chart/align-worker.js?v=6.18.5');
+  const worker = new Worker('js/chart/align-worker.js?v=6.18.6');
   try {
     const fx = await new Promise((resolve, reject) => {
       worker.onmessage = (e) => {
@@ -806,6 +806,46 @@ async function applyDeletion(plan, songIds) {
   else if (audioBuffer && !analysis && autoAnalysis()) runAnalysis(false).catch(() => {});
   window.DCPages?.refresh();
 }
+/** Deletes whole songs at once in the task terminal, without asking (the callers ask first). 6.18.6: also for
+    replacing an unchanged built-in song with its new version. */
+async function deleteSongsNow(ids, title = '删除 ' + ids.length + ' 首歌曲') {
+  return DCTask.run(title, async (t) => {
+    deletionBusy = true;
+    libraryRevision++;
+    pause();
+    cancelAnalysis();
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    try {
+      await writeChain.catch(() => {});
+      t.step('整理要删除的文件');
+      let plan = null;
+      for (const [i, id] of ids.entries()) {
+        t.check();
+        t.progress(i / ids.length);
+        const next = DCLocalLibrary.plan(plan ? plan.project : session, plan ? plan.assets : assets, {
+          songId: id,
+        });
+        plan = plan
+          ? {
+              ...next,
+              activeChanged: plan.activeChanged || next.activeChanged,
+              removedKeys: [...plan.removedKeys, ...next.removedKeys],
+              analysisPrefixes: [...plan.analysisPrefixes, ...next.analysisPrefixes],
+              mediaBytes: plan.mediaBytes + next.mediaBytes,
+            }
+          : next;
+      }
+      t.commit();
+      t.step('写入歌曲库并移除 ' + plan.removedKeys.length + ' 个文件');
+      await applyDeletion(plan, ids);
+      return plan;
+    } finally {
+      deletionBusy = false;
+      flushSave();
+    }
+  });
+}
 /** 6.13.0 管理 → 删除: several whole songs at once, in the task terminal. */
 function deleteSongsModal(songs, done) {
   if (!mutationAllowed() || !songs.length) return;
@@ -828,42 +868,7 @@ function deleteSongsModal(songs, done) {
     if (!$('deleteManySaved').checked || !mutationAllowed()) return;
     $('modal').close();
     const ids = songs.map((s) => s.id).filter((id) => session.songs.some((s) => s.id === id));
-    const result = await DCTask.run('删除 ' + ids.length + ' 首歌曲', async (t) => {
-      deletionBusy = true;
-      libraryRevision++;
-      pause();
-      cancelAnalysis();
-      clearTimeout(saveTimer);
-      saveTimer = null;
-      try {
-        await writeChain.catch(() => {});
-        t.step('整理要删除的文件');
-        let plan = null;
-        for (const [i, id] of ids.entries()) {
-          t.check();
-          t.progress(i / ids.length);
-          const next = DCLocalLibrary.plan(plan ? plan.project : session, plan ? plan.assets : assets, {
-            songId: id,
-          });
-          plan = plan
-            ? {
-                ...next,
-                activeChanged: plan.activeChanged || next.activeChanged,
-                removedKeys: [...plan.removedKeys, ...next.removedKeys],
-                analysisPrefixes: [...plan.analysisPrefixes, ...next.analysisPrefixes],
-                mediaBytes: plan.mediaBytes + next.mediaBytes,
-              }
-            : next;
-        }
-        t.commit();
-        t.step('写入歌曲库并移除 ' + plan.removedKeys.length + ' 个文件');
-        await applyDeletion(plan, ids);
-        return plan;
-      } finally {
-        deletionBusy = false;
-        flushSave();
-      }
-    });
+    const result = await deleteSongsNow(ids);
     if (result.ok) {
       toast(
         '已删除 ' +

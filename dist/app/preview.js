@@ -35,9 +35,19 @@ function setupCanvas(el) {
 }
 function drawPreview() {
   if (!ready) return;
-  const { c, w, h } = setupCanvas($('previewCanvas')),
+  paintPreview($('previewCanvas'));
+  drawSpectrum();
+}
+/*
+ * One frame of the live preview on a canvas. 6.18.6: also for the 替换歌曲背景 window, with the picture being
+ * placed there: picture.image and its place (zoom ≥ 1 over covering the frame, dx / dy in frame widths and
+ * heights), shown even where the preview has the background switched off.
+ */
+function paintPreview(el, picture = null) {
+  const { c, w, h } = setupCanvas(el),
     s = settings(),
-    p = DCPreview.scene(w, h);
+    p = DCPreview.scene(w, h),
+    image = picture ? picture.image : backgroundImage;
   c.clearRect(0, 0, w, h);
   c.save();
   c.beginPath();
@@ -45,16 +55,11 @@ function drawPreview() {
   c.clip();
   c.fillStyle = '#050308';
   c.fillRect(p.x, p.y, p.w, p.h);
-  if (backgroundImage && (showEngine ? s.showUseBackground : s.useBackground)) {
-    const scale = Math.max(p.w / backgroundImage.width, p.h / backgroundImage.height);
-    c.drawImage(
-      backgroundImage,
-      p.x + (p.w - backgroundImage.width * scale) / 2,
-      p.y + (p.h - backgroundImage.height * scale) / 2,
-      backgroundImage.width * scale,
-      backgroundImage.height * scale,
-    );
-    c.fillStyle = `rgba(0,0,0,${1 - s.brightness / 100})`;
+  if (image && (picture || (showEngine ? s.showUseBackground : s.useBackground))) {
+    const r = backgroundRect(p, image, picture);
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(image, r.x, r.y, r.w, r.h);
+    c.fillStyle = `rgba(0,0,0,${picture?.bright ? 0 : 1 - s.brightness / 100})`;
     c.fillRect(p.x, p.y, p.w, p.h);
   }
   if (showEngine)
@@ -68,7 +73,21 @@ function drawPreview() {
     });
   else drawClassicPreview(c, w, h, s);
   c.restore();
-  drawSpectrum();
+}
+/* Where the background picture goes in the frame p: covering it, zoomed and moved, never leaving a gap. */
+function backgroundRect(p, image, place) {
+  const zoom = Math.max(1, place?.zoom || 1),
+    scale = Math.max(p.w / image.width, p.h / image.height) * zoom,
+    w = image.width * scale,
+    h = image.height * scale,
+    dx = Math.max(-1, Math.min(1, (place?.dx || 0) / Math.max(1e-9, (w / p.w - 1) / 2))) * ((w - p.w) / 2),
+    dy = Math.max(-1, Math.min(1, (place?.dy || 0) / Math.max(1e-9, (h / p.h - 1) / 2))) * ((h - p.h) / 2);
+  return {
+    x: p.x + (p.w - w) / 2 + (w > p.w + 1e-6 ? dx : 0),
+    y: p.y + (p.h - h) / 2 + (h > p.h + 1e-6 ? dy : 0),
+    w,
+    h,
+  };
 }
 function drawClassicPreview(c, w, h, s) {
   classicFrame(c, w, h, s, {

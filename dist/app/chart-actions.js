@@ -88,7 +88,8 @@ function mime(name) {
 }
 
 $('audioBtn').onclick = () => mutationAllowed() && $('audioFile').click();
-$('backgroundBtn').onclick = () => mutationAllowed() && $('backgroundFile').click();
+// 6.18.6: a window to place the picture (app/background-dialog.js)
+$('backgroundBtn').onclick = () => backgroundDialog();
 /* Media lookup prefers the chart's own folder, so a replacement needs a name no packaged file uses. */
 function replacementName(raw, map) {
   const clean = raw.replace(/[\\/]/g, '_'),
@@ -148,20 +149,9 @@ $('backgroundFile').onchange = async (e) => {
   if (!f || !mutationAllowed()) return;
   try {
     if (f.size > 20 * 1024 * 1024) throw Error('背景图片不能超过 20 MB');
-    const bitmap = await createImageBitmap(f),
-      data = new Uint8Array(await f.arrayBuffer()),
-      next = new Map(assets),
-      name = replacementName(f.name, next);
-    next.set(activeSong().assetPrefix + name, { data, mime: f.type });
-    await persistAssets(next);
-    beforeChange();
-    assets = next;
-    for (const ch of session.charts) ch.backgroundName = name;
-    markSongCharts();
-    activeSong().song.backgroundName = name;
+    const bitmap = await createImageBitmap(f);
     bitmap.close?.();
-    await loadChartAssets();
-    changed();
+    await setSongBackground(new Uint8Array(await f.arrayBuffer()), f.name, f.type);
     toast('背景已替换并缓存');
   } catch (err) {
     toast('背景导入失败：' + err.message);
