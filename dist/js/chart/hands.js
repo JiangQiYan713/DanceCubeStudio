@@ -314,7 +314,7 @@
           p.keys.length === 1 && group.notes.find((n) => n.key === key && n.arcFrom !== undefined),
         onArc = arcNote && from === arcNote.arcFrom && Math.abs(limb.used - arcNote.arcT) < EPS;
       // (any other limb: an elbow taking it too — 23896 beat 418.25, the right hand slides 4 5 6 and keeps 6)
-      if (arcNote && !onArc && !(arcNote.arcSecond && p.limb === arcNote.arcHand)) {
+      if (arcNote && !arcNote.arcWeak && !onArc && !(arcNote.arcSecond && p.limb === arcNote.arcHand)) {
         const other = ['L', 'R']
           .map((l) => state.limbs[l])
           .find((x, i) =>
@@ -331,6 +331,7 @@
         // (Each way round has its hand: 18727 combo 48, 4 1 2 3 6, is the left hand's; 4 5 6 the right's.)
         c += W.slide + (arcNote.arcHand !== p.limb && !away(arcNote.arcHand) ? W.slideHand : 0);
         why.push('滑键');
+        // (6.18.5: a slide that guides nothing is not followed blindly — the usual costs still count)
         cost += c;
         notes.push({ p, why, cost: c });
         continue;
@@ -424,7 +425,20 @@
         before?.scatter &&
         // (the same run: 18727 combo 2102, the next sweep of 保护套 0.225 s later starts afresh)
         t - before.t < 0.155 + EPS &&
-        Math.abs(limb.used - before.t) < EPS
+        Math.abs(limb.used - before.t) < EPS &&
+        // (6.18.5: nor before the hands have started taking turns — the run's second note, straight out of a
+        // double, one step along the hand's own side with 0.14 s or more to get there: 18727 combo 905, after
+        // 1 + 6 the right hand takes 5 then the 4 hold. Once 交互 is going it is kept: combo 2226.)
+        !(
+          group.index > 1 &&
+          !group.list[group.index - 2].scatter &&
+          group.list[group.index - 2].notes.length > 1 &&
+          t - before.t > 0.14 - EPS &&
+          from &&
+          ringDir(from, key) &&
+          sideOf(from) === p.limb &&
+          sideOf(key) === p.limb
+        )
       ) {
         c += W.scatter;
         why.push('散点同手连打');
@@ -977,7 +991,12 @@
             arc: !!n.arc,
             scatter: !!g.scatter,
             rhythm: !!g.rhythm,
-            led: g.orient !== undefined || g.lockPrev !== undefined || g.runEnd !== undefined || !!g.jackPair,
+            led:
+              g.orient !== undefined ||
+              g.lockPrev !== undefined ||
+              g.runEnd !== undefined ||
+              !!g.jackPair ||
+              !!g.pairSlide,
             limb: p.limb,
             hand: p.limb === 'L' || p.limb === 'LE' ? 'L' : p.limb === 'R' || p.limb === 'RE' ? 'R' : '',
             hard:

@@ -2061,6 +2061,34 @@ html[data-device='phone'] .lib-sheet-actions button {
     max-height: 56vh;
   }
 }
+/* 6.18.5 平板：3D 演出在左侧（固定），数据与音符列表在右侧滚动 */
+html[data-device='tablet'] dialog:has(.hands-modal) {
+  width: min(1280px, 97vw);
+}
+@media (min-width: 900px) {
+  html[data-device='tablet'] .hands-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  /* (the window's body scrolls; the content box must not be a scroller of its own, or the stage won't stay) */
+  html[data-device='tablet'] .modal-content.hands-modal {
+    overflow: visible;
+  }
+  html[data-device='tablet'] .hands-layout .hands-stage {
+    position: sticky;
+    /* (below the window's sticky heading, 15 px padding + a line of 15 px text + the border) */
+    top: 66px;
+  }
+  html[data-device='tablet'] .hands-layout .hands-stage canvas {
+    aspect-ratio: 4 / 3;
+    max-height: calc(91dvh - 200px);
+  }
+  html[data-device='tablet'] .hands-side .table-scroll {
+    max-height: 52dvh;
+  }
+}
 .hands-stats > #handsEffort {
   grid-column: 1 / -1;
 }

@@ -10,7 +10,7 @@
     asked = 0;
   function run(chart) {
     if (typeof Worker === 'undefined') return Promise.reject(Error('当前浏览器不支持后台计算'));
-    worker ||= new Worker('js/chart/hands-worker.js?v=6.18.4');
+    worker ||= new Worker('js/chart/hands-worker.js?v=6.18.5');
     const id = ++asked,
       { bpm, timings, audioBeat, offset, mode } = chart,
       notes = chart.notes.map(({ id, lane, beat, end }) => ({ id, lane, beat, end: end ?? null }));
@@ -69,7 +69,7 @@
         : v26
           ? `<p class="field-hint">对照：大枫树·枫律 V26 原版只用双手，难点组 ${v26.hardGroups}、无法按到 ${v26.conflictGroups} 组；本窗口把超出双手的部分交给肘、身体和头之后，无法按到 ${s.conflictGroups} 组。</p>`
           : '';
-    return `<div class="modal-content hands-modal"><div class="hands-stage"><canvas id="handsCanvas" aria-label="3D 演出：机械臂按手序演示"></canvas><div class="hands-controls"><button type="button" id="handsPlay" class="primary">▶ 播放</button><input id="handsSeek" type="range" min="0" max="1000" value="0" aria-label="进度"><output id="handsClock">0:00</output><select id="handsSpeed" aria-label="速度"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option></select></div><p class="field-hint">左手${scheme(h)[0]}、右手${scheme(h)[1]}（可在设置 → 3D 演出里换配色或关闭光标描边）；虚线圈是肘、头、膝盖或肚子要按的音符。左右拖动画面转视角，双指捏合或滚轮缩放，双击复原。左上是累计体力，右上是模拟功率曲线（前 8 秒到后 2 秒）。${h.hasAudio ? '播放时按设置 → 节拍音发出正解音（关闭节拍音则不发声）。' : '没有找到这首歌的音乐，只演示动作。'}</p></div><p class="notice">实验室功能，结果只作参考，不写入谱面。双手的手序来自<b>大枫树·枫律 V26</b>（原算法设计 · 梅普露），肘、头、膝盖、肚子、保护套、假键和谱面错误由 DanceCube Studio 补充。<button type="button" class="link-button" id="handsThanks">致谢与改动说明</button></p><div class="hands-stats">${cells}</div>${compare}${
+    return `<div class="modal-content hands-modal"><div class="hands-layout"><div class="hands-stage"><canvas id="handsCanvas" aria-label="3D 演出：机械臂按手序演示"></canvas><div class="hands-controls"><button type="button" id="handsPlay" class="primary">▶ 播放</button><input id="handsSeek" type="range" min="0" max="1000" value="0" aria-label="进度"><output id="handsClock">0:00</output><select id="handsSpeed" aria-label="速度"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option></select></div><p class="field-hint">左手${scheme(h)[0]}、右手${scheme(h)[1]}（可在设置 → 3D 演出里换配色或关闭光标描边）；虚线圈是肘、头、膝盖或肚子要按的音符。左右拖动画面转视角，双指捏合或滚轮缩放，双击复原。左上是累计体力，右上是模拟功率曲线（前 8 秒到后 2 秒）。${h.hasAudio ? '播放时按设置 → 节拍音发出正解音（关闭节拍音则不发声）。' : '没有找到这首歌的音乐，只演示动作。'}</p></div><div class="hands-side"><p class="notice">实验室功能，结果只作参考，不写入谱面。双手的手序来自<b>大枫树·枫律 V26</b>（原算法设计 · 梅普露），肘、头、膝盖、肚子、保护套、假键和谱面错误由 DanceCube Studio 补充。<button type="button" class="link-button" id="handsThanks">致谢与改动说明</button></p><div class="hands-stats">${cells}</div>${compare}${
       report.problems.length
         ? `<p class="notice">谱面本身的问题 ${report.problems.length} 处：${report.problems
             .slice(0, 8)
@@ -80,7 +80,7 @@
       rows
         ? `<div class="table-scroll"><table class="hands-table"><thead><tr><th>拍</th><th>键</th><th>由</th><th>说明</th></tr></thead><tbody>${rows}</tbody></table></div>`
         : '<p class="field-hint">没有难点，双手都能从容按到。</p>'
-    }<p class="field-hint">键号与机台相同：1 左上、2 左、3 左下、4 右上、5 右、6 右下。肘可以按自己一侧的一个键或相邻两个键（例如手按 1、肘压 2），反应慢，只在双手不够时使用；五押、六押时身体按 3 或 6、头部按 1 或 4。分析用时 ${took} ms · ${e(report.engine)}</p><div class="modal-actions"><button data-close>关闭</button></div></div>`;
+    }<p class="field-hint">键号与机台相同：1 左上、2 左、3 左下、4 右上、5 右、6 右下。肘可以按自己一侧的一个键或相邻两个键（例如手按 1、肘压 2），反应慢，只在双手不够时使用；五押、六押时身体按 3 或 6、头部按 1 或 4。分析用时 ${took} ms · ${e(report.engine)}</p></div></div><div class="modal-actions"><button data-close>关闭</button></div></div>`;
   }
   /* The 3D 演出 above the figures (js/chart/hands-stage.js); stopped when the window closes. */
   /* The song decoded once into a buffer (played like the editor does, see hands-stage.js). */

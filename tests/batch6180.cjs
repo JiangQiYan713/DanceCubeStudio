@@ -180,3 +180,43 @@ view.effort().then(() => {
   const src = fs.readFileSync(distFile('hands'), 'utf8');
   assert.match(src, /SPLIT_PAIRS = new Set\(\['14', '36'\]\)/);
 }
+// 6.18.5 引导: 双押海 25 34 16 … keeps each hand on its side (打法 a) at every speed; a short slide that guides
+// nothing is not forced (18727 combo 821 / 905 are cases in hands-cases/).
+{
+  const sea = (s, bpm, step) => {
+    const r = H.analyze({
+      bpm,
+      notes: s
+        .split(' ')
+        .flatMap((p, i) => p.split('').map((k) => ({ lane: +k - 1, beat: 4 + i * step, end: null }))),
+    });
+    const by = {};
+    for (const n of r.notes) (by[n.beat] ||= []).push(n.limb + n.key);
+    return Object.keys(by)
+      .sort((a, b) => a - b)
+      .map((k) => by[k].sort().join(''))
+      .join(' ');
+  };
+  for (const [bpm, step] of [
+    [120, 1],
+    [160, 0.5],
+    [200, 0.5],
+    [200, 0.25],
+    [250, 0.25],
+  ])
+    assert.equal(
+      sea('25 34 16 25 34 16', bpm, step),
+      'L2R5 L3R4 L1R6 L2R5 L3R4 L1R6',
+      'sea at ' + bpm + '/' + step,
+    );
+  const pat = fs.readFileSync(distFile('hands-patterns'), 'utf8');
+  assert.match(pat, /arcWeak/);
+  // 平板: the 3D stage on the left, the figures on the right
+  const view = fs.readFileSync(distFile('hands-view'), 'utf8'),
+    css = fs.readFileSync(__dirname + '/../dist/css/pages.css', 'utf8');
+  assert(
+    view.includes('<div class="hands-layout"><div class="hands-stage">') &&
+      view.includes('<div class="hands-side">'),
+  );
+  assert.match(css, /html\[data-device='tablet'\] \.hands-layout \{[^}]*grid-template-columns/);
+}

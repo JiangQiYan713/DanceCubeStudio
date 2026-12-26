@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   'use strict';
-  const VERSION = '1.3.0';
+  const VERSION = '1.4.0';
   // Positions on the hexagon (unit radius).
   const POS = {
     1: [-0.5, 0.866],

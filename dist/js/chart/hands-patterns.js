@@ -25,11 +25,14 @@
           'arcSecond',
           'arcPrevKey',
           'arcPrevT',
+          'arcWeak',
         ])
           delete n[k];
     }
     const done = []; // finished slides, in order of their end
-    const lastOn = {};
+    const lastOn = {},
+      groupOf = new Map();
+    for (const g of groups) for (const n of g.notes) groupOf.set(n, g);
     for (const g of groups) for (const n of g.notes) (lastOn[n.key] ||= []).push(n.t);
     let chains = [];
     for (let i = 0; i < groups.length; i++) {
@@ -55,6 +58,34 @@
       chains = next;
     }
     for (const c of chains) if (c.notes.length >= 3) finish(c);
+    /*
+     * 6.18.5 引导: a short slide guides the hands only when what comes after it needs it — a slide of five
+     * keys or more (one hand round the ring: 5 4 1 2 3 6), or the same slide again on other keys (18727 combo
+     * 2237), or it goes on from one. Otherwise it is just a few keys in a row (18727 combo 821: after the 6 hold and the 1, the
+     * 2 + 4 is right 4 / left 2 and the 3 the left's), and the slide's hand is only a slight preference:
+     * the hands' usual costs decide.
+     */
+    const like = (x, y) => x.length === y.length && x.dir === y.dir;
+    done.forEach((c, i) => {
+      if (c.length >= 5) return;
+      const start = c[0].t,
+        end = c.at(-1).t,
+        guides =
+          done.some(
+            (d, j) =>
+              j !== i && d[0].t > start + EPS && d[0].t - end < 1 + EPS && (d.length >= 5 || like(c, d)),
+          ) ||
+          // (or the last part of a round of slides, the hands taking turns: 18727 combo 1671, 1 2 3 6 / 1 4 5 6 /
+          // then 1 4 5 6 again)
+          done.some(
+            (d, j) =>
+              j !== i &&
+              d[0].t < start - EPS &&
+              start - d.at(-1).t < 1 + EPS &&
+              (d.length >= 5 || like(c, d)),
+          );
+      if (!guides) for (const n of c) n.arcWeak = true;
+    });
     function finish(c) {
       // (Not out of a back-and-forth: in 1 4 1 4 5 the last 1 starts no slide — 苹果铃声 combo 1916, 交互.)
       const [h, second] = c.notes;
@@ -68,6 +99,7 @@
         .at(-1);
       if (before) ((c.notes[0].arcPrevKey = before.at(-1).key), (c.notes[0].arcPrevT = before.at(-1).t));
       done.push(c.notes);
+      c.notes.dir = c.dir;
       c.notes.forEach((n, k) => {
         n.arc = true;
         // Counter-clockwise (1→2→3, 4→1→2…) is the left hand's way round, clockwise (4→5→6) the right's.
@@ -85,6 +117,32 @@
     // Inside a fast run of doubles, which the arms take in turns, only a double sliding as a whole — both
     // hands going round, each down or along (18727 combo 459: 1+4, 2+5, 3+6 — left 1 2 3, right 4 5 6), not
     // one hand sliding while the other goes up (combo 788: 1+6, 2+5, 3+4).
+    // 6.18.5 双押海: in a run of three doubles or more, a short slide through them that takes a hand over to
+    // the other side (25 34 16: 2 3 6 for the left, 4 1 2 3 for the right) is no guide — each hand keeps its
+    // side, left 2 / right 5, left 3 / right 4, left 1 / right 6 (打法 a). Only a slide of five keys or more
+    // with single notes in it goes round.
+    const sea = new Set();
+    for (let i = 0; i < groups.length;) {
+      let j = i;
+      while (
+        j + 1 < groups.length &&
+        groups[j].notes.length === 2 &&
+        groups[j + 1].notes.length === 2 &&
+        groups[j + 1].t - groups[j].t < SLIDE_GAP + EPS
+      )
+        j++;
+      if (j - i >= 2) for (let k = i; k <= j; k++) sea.add(groups[k]);
+      i = j + 1;
+    }
+    for (const c of done) {
+      const inSea = c.filter((n) => sea.has(groupOf.get(n))).length;
+      // (a slide made of the doubles alone is the sea's, however long: 4 1 2 3 6 out of 34 16 25 34 16)
+      if (!inSea || (c.length >= 5 && inSea < c.length)) continue;
+      if (new Set(c.map((n) => sideOf(n.key))).size < 2) continue;
+      for (const n of c)
+        for (const k of ['arc', 'arcFrom', 'arcT', 'arcUntil', 'arcHand', 'arcLen', 'arcSecond', 'arcWeak'])
+          delete n[k];
+    }
     for (const g of groups)
       if (g.fastChords && !g.notes.every((n) => n.arc))
         for (const n of g.notes)
