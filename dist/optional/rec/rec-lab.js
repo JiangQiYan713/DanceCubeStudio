@@ -196,10 +196,10 @@
     const text = (path) => root.DCOptional?.code?.('optional/rec/' + path),
       worker = text('rec-worker.js');
     if (!worker || !root.Blob || !root.URL?.createObjectURL)
-      return new Worker('optional/rec/rec-worker.js?v=6.18.1');
+      return new Worker('optional/rec/rec-worker.js?v=6.18.2');
     const site = (path) => JSON.stringify(new URL(path, root.location.href).href),
       code = [
-        `importScripts(${site('js/core/core.js?v=6.18.1')}, ${site('js/rec/rec-core.js?v=6.18.1')});`,
+        `importScripts(${site('js/core/core.js?v=6.18.2')}, ${site('js/rec/rec-core.js?v=6.18.2')});`,
         text('rec-robust.js'),
         text('rec-continuity.js'),
         'self.DC_REC_BUNDLED = true;',
@@ -876,7 +876,7 @@
           mono[i] += (data[Math.floor((i * buffer.sampleRate) / sr)] || 0) / buffer.numberOfChannels;
       }
       const timing = await new Promise((resolve, reject) => {
-        const w = new Worker('js/chart/analysis-worker.js?v=6.18.1'),
+        const w = new Worker('js/chart/analysis-worker.js?v=6.18.2'),
           abort = () => {
             w.terminate();
             reject(new DOMException('已取消', 'AbortError'));

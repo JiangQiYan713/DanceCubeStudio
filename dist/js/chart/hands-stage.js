@@ -1040,23 +1040,49 @@
       g.restore();
     }
     /*
-     * 6.18.0 表情, under the stamina bar: how hard it is right now, from the power curve (its value against the
-     * chart's scale, averaged over 0.6 s so the face does not twitch). Relaxed — serious — tense — all out:
-     * the mouth and brows move smoothly with it; sweat from tense on; at the top, squeezed eyes, gritted teeth,
-     * red cheeks and a shake. (The camera sees the player's back, so the face is a badge.)
+     * 6.18.0 表情, under the stamina bar. 6.18.2: not the power curve itself — a player does not frown at every
+     * burst — but how tired the player is: a small reserve of strength (体能) that recovers. Below a power the
+     * body sustains (CP, breathing keeps up) the reserve refills, the faster the lighter the work; above it the
+     * reserve drains by the excess (lactic acid, 无氧). Short bursts cost a little and come back; a long hard
+     * stretch empties it. The face shows the emptying (and a little of how hard it is right now: focus).
+     * Relaxed — serious — tense — all out; sweat from tense on; at the top, squeezed eyes, gritted teeth, red
+     * cheeks and a shake. (The camera sees the player's back, so the face is a badge.)
      */
-    function effortLevel(t) {
-      const p = powerOf();
-      if (!p || t < spent.from) return 0;
-      let sum = 0,
-        n = 0;
-      for (let s = t - 0.3; s <= t + 0.3 + 1e-9; s += 0.1) {
-        sum += p.values[Math.floor((s - spent.from) / 0.1)] || 0;
-        n++;
+    const FATIGUE = { cp: 260, reserve: 4000, tau: 12 };
+    let fatigueCurve = null;
+    function fatigueOf() {
+      if (fatigueCurve || !spent) return fatigueCurve;
+      const { cp, reserve, tau } = FATIGUE,
+        dt = 0.1,
+        left = [],
+        focus = [];
+      let w = reserve,
+        load = 0;
+      for (let i = 0; i < spent.cum.length; i++) {
+        const power = (spent.cum[i] - (spent.cum[i - 1] || 0)) / dt;
+        if (power > cp) w = Math.max(0, w - (power - cp) * dt);
+        else w += (reserve - w) * (1 - power / cp) * (dt / tau);
+        // (focus: the work of the last ~1.5 s against what can be sustained)
+        load += (Math.min(2, power / cp) - load) * (dt / 1.5);
+        left.push(w / reserve);
+        focus.push(load);
       }
-      // (power is heavy-tailed: the middle of a chart sits at a quarter of its top, so the scale is bent —
-      // ^0.65 — to give the middle a face too)
-      return Math.min(1.2, Math.pow(Math.max(0, sum / n / p.top), 0.65));
+      fatigueCurve = { left, focus };
+      return fatigueCurve;
+    }
+    function effortLevel(t) {
+      const f = fatigueOf();
+      if (!f || t < spent.from) return 0;
+      const i = Math.min(f.left.length - 1, Math.floor((t - spent.from) / 0.1)),
+        tired = 1 - f.left[i],
+        focus = Math.min(1, f.focus[i] / 1.5) * 0.45;
+      return Math.min(1.2, 1 - (1 - tired) * (1 - focus));
+    }
+    /** What is left of the reserve at t (0–1). */
+    function reserveAt(t) {
+      const f = fatigueOf();
+      if (!f || t < spent.from) return 1;
+      return f.left[Math.min(f.left.length - 1, Math.floor((t - spent.from) / 0.1))];
     }
     const MOODS = [
       [0.35, '轻松'],
@@ -1074,7 +1100,7 @@
         cy = 50 + R0;
       g.save();
       g.fillStyle = 'rgba(10,12,20,.55)';
-      g.fillRect(6, 44, R0 * 2 + 58, R0 * 2 + 12);
+      g.fillRect(6, 44, R0 * 2 + 78, R0 * 2 + 12);
       // Head: the body's violet, warmer as it gets harder.
       const skin = g.createRadialGradient(cx - 5, cy - 6, 2, cx, cy, R0);
       skin.addColorStop(0, '#e6d6ff');
@@ -1167,7 +1193,16 @@
       g.fillText(mood, cx + R0 + 16 - shake, cy - 6);
       g.fillStyle = 'rgba(223,230,255,.6)';
       g.font = '500 10px system-ui, sans-serif';
-      g.fillText(Math.round(r * 100) + '%', cx + R0 + 16 - shake, cy + 8);
+      // 体能: what is left of the reserve, as a short bar (green → amber → red)
+      const left = reserveAt(t),
+        bx = cx + R0 + 16 - shake,
+        by = cy + 6,
+        bw = 52;
+      g.fillText('体能', bx, by + 8.5);
+      g.fillStyle = 'rgba(255,255,255,.12)';
+      g.fillRect(bx + 24, by + 6, bw - 24, 5);
+      g.fillStyle = left > 0.6 ? '#5fd38d' : left > 0.3 ? '#f2b84b' : '#ff6b6b';
+      g.fillRect(bx + 24, by + 6, (bw - 24) * left, 5);
       g.restore();
     }
     /* Stamina bar, top left: simulated energy spent up to now against what the whole chart takes. */
@@ -1687,10 +1722,10 @@
           textured: !!map,
         };
       },
-      /** 6.18.0 表情: how hard it is at t (power against the chart's scale) and the face for it. */
+      /** 6.18.0 表情 (6.18.2: from tiredness): the level at t, the face for it, and the reserve left (0–1). */
       mood(t) {
         const r = effortLevel(t);
-        return { level: r, name: MOODS.find(([top]) => r < top)[1] };
+        return { level: r, name: MOODS.find(([top]) => r < top)[1], reserve: reserveAt(t) };
       },
       /** Simulated effort over the chart (moJ, moW); see `effort`. */
       effort,

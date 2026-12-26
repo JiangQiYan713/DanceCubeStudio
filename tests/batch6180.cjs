@@ -95,7 +95,13 @@ view.effort().then(() => {
   const moods = new Set();
   for (let t = 0; t < 3.6; t += 0.1) moods.add(view.mood(t).name);
   for (const m of moods) assert.ok(['轻松', '认真', '紧绷', '拼命'].includes(m), m);
-  assert.ok(moods.size >= 2, [...moods].join(' '));
+  // 6.18.2: the face follows tiredness (a small reserve that drains above what can be sustained and
+  // recovers below it), so it is the reserve that sets it — a fresh player is not all out.
+  for (let t = 0; t < 3.6; t += 0.1) {
+    const m = view.mood(t);
+    assert.ok(m.reserve >= 0 && m.reserve <= 1);
+    if (m.reserve > 0.9) assert.notEqual(m.name, '拼命');
+  }
   calls.length = 0;
   view.seek?.(2);
   view.draw?.();
@@ -124,4 +130,23 @@ view.effort().then(() => {
     css.slice(css.indexOf('.lib-charts span {')),
     /^[^}]*overflow-wrap: anywhere;[^}]*white-space: normal;/,
   );
+}
+// 6.18.2: the reserve drains on a long hard stretch and comes back in a rest (TAPE ERROR-like busy run).
+{
+  const rows = [];
+  for (let b = 0; b < 400; b += 0.25) rows.push({ lane: [0, 5, 2, 3][(b * 4) % 4], beat: b, end: null });
+  rows.push({ lane: 0, beat: 600, end: null });
+  const busy = H.analyze({ bpm: 200, notes: rows });
+  const v = S.create({ getContext: () => ctx2d, clientWidth: 640, clientHeight: 360 }, { report: busy });
+  v.effort(1 / 30).then(() => {
+    const end = (400 * 60) / 200,
+      start = v.mood(0.05).reserve,
+      tired = v.mood(end).reserve,
+      rested = v.mood((600 * 60) / 200 - 1).reserve;
+    assert.ok(
+      start > 0.9 && tired < start - 0.3,
+      'fresh at the start, tired at the end: ' + start + ' ' + tired,
+    );
+    assert.ok(rested > tired, 'recovers in the rest: ' + tired + ' → ' + rested);
+  });
 }
