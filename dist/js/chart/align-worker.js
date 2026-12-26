@@ -1,6 +1,6 @@
 /* 6.16.0: features of one recording for DCAudioAlign (合并同一首歌的难度), outside the UI thread. */
 'use strict';
-importScripts('../core/audio-align.js?v=6.18.3');
+importScripts('../core/audio-align.js?v=6.18.4');
 onmessage = async (e) => {
   try {
     const fx = await DCAudioAlign.features(new Float32Array(e.data.samples), e.data.rate, async (p) => {

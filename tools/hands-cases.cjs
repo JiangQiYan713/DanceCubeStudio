@@ -60,13 +60,15 @@ async function chartOf(c, charts) {
     if (fs.existsSync(p))
       return { bpm: c.bpm, notes: DCHands.fromTXT(fs.readFileSync(p, 'utf8')), whole: true };
   }
-  return { bpm: c.bpm, notes: parseNotes(c.notes) };
+  return { bpm: c.bpm, notes: parseNotes(c.notes), multi: c.multi };
 }
 
 const play = (ch, weights) =>
   DCHands.analyze(ch, {
     ...(ch.timings?.length ? { beatToTime: DCCore.beatToTime } : {}),
     ...(weights ? { weights } : {}),
+    // (a passage cut out of a 多押 chart: 6.18.4 splits fast doubles by the whole chart)
+    ...(ch.multi !== undefined ? { multi: ch.multi } : {}),
   }).notes;
 const keyOf = (n) => n.beat + ':' + n.key;
 const inShow = (c) => (n) => n.beat >= c.show[0] - 1e-9 && n.beat <= c.show[1] + 1e-9;

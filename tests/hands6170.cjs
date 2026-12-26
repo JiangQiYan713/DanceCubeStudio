@@ -237,19 +237,23 @@ console.log('hands6170 ok');
   const pair = (a, b, beat) => [tap(a - 1, beat), tap(b - 1, beat)],
     force = H.analyze({ bpm: 189, notes: [...pair(1, 4, 158), ...pair(3, 6, 158.75), ...pair(3, 6, 159)] });
   assert.equal(force.notes.map((n) => n.lane + 1 + n.limb).join(' '), '1L 4R 3L 6R 3L 6R');
-  const tail = H.analyze({
-    bpm: 200,
-    notes: [
-      [4, 5],
-      [1, 4],
-      [4, 5],
-      [1, 4],
-      [4, 5],
-      [1, 2],
-      [4, 5],
-      [1, 2],
-    ].flatMap(([a, b], i) => pair(a, b, 453 + i * 0.25)),
-  });
+  const tail = H.analyze(
+    {
+      bpm: 200,
+      notes: [
+        [4, 5],
+        [1, 4],
+        [4, 5],
+        [1, 4],
+        [4, 5],
+        [1, 2],
+        [4, 5],
+        [1, 2],
+      ].flatMap(([a, b], i) => pair(a, b, 453 + i * 0.25)),
+    },
+    // (6.18.4: cut out of Burn, a 多押 chart — a chart for two hands would hard-hold these)
+    { multi: true },
+  );
   assert.equal(
     tail.notes
       .slice(0, 10)
@@ -462,17 +466,20 @@ console.log('hands6170 ok');
   );
   // 6.17.11: right hand on 4 with the right elbow striking 5 beside it: the hand touches 4 a little towards
   // the elbow's side (right), and lifts higher between strikes.
-  const pairReport = H.analyze({
-      bpm: 200,
-      notes: [
-        [4, 5],
-        [1, 4],
-        [4, 5],
-        [1, 4],
-        [4, 5],
-        [1, 4],
-      ].flatMap(([a, b], i) => [tap(a - 1, 10 + i * 0.25), tap(b - 1, 10 + i * 0.25)]),
-    }),
+  const pairReport = H.analyze(
+      {
+        bpm: 200,
+        notes: [
+          [4, 5],
+          [1, 4],
+          [4, 5],
+          [1, 4],
+          [4, 5],
+          [1, 4],
+        ].flatMap(([a, b], i) => [tap(a - 1, 10 + i * 0.25), tap(b - 1, 10 + i * 0.25)]),
+      },
+      { multi: true }, // (6.18.4: as in a 多押 chart)
+    ),
     pairView = S.create(
       { getContext: () => ctx2d, clientWidth: 640, clientHeight: 360 },
       { report: pairReport },

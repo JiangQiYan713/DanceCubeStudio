@@ -196,10 +196,32 @@
   }
   const REFUSED =
     '官方服务没有接受刷新令牌：这个账号可能已在别的设备、官方 App 或另一个页面重新登录或刷新过（每个账号只有最新的刷新令牌有效），需要重新登录';
+  /*
+   * 6.18.4 唯一刷新设备: since every renewal voids the refresh token everywhere else, renewing automatically is
+   * up to the user, per account and per device — off unless this device is ticked as the one that renews.
+   * Renewing by hand (立即刷新) always works.
+   */
+  const RENEW_HERE = 'dc-studio-renew-here';
+  function renewsHere(key) {
+    try {
+      return !!(JSON.parse(localStorage.getItem(RENEW_HERE)) || {})[key];
+    } catch {
+      return false;
+    }
+  }
+  function setRenewsHere(key, on) {
+    try {
+      const all = JSON.parse(localStorage.getItem(RENEW_HERE)) || {};
+      if (on) all[key] = true;
+      else delete all[key];
+      localStorage.setItem(RENEW_HERE, JSON.stringify(all));
+    } catch {}
+  }
   let renewing = null;
   function keepLogin(force = false, how = 'auto') {
     const key = vault?.activeKey,
       renewal = key && vault.renewal(key);
+    if (how !== 'manual' && key && !renewsHere(key)) return Promise.resolve(false);
     if (!renewal) {
       if (how === 'manual' && key)
         noteRenewal(key, { how, ok: false, error: '没有可用的刷新令牌，需要重新登录' });
@@ -301,7 +323,7 @@
       days = (d) => (d >= 1 ? +d.toFixed(2) + ' 天' : +(d * 24).toFixed(1) + ' 小时');
     hooks.openModal(
       hooks.header('Token 刷新') +
-        `<div class="modal-content token-panel"><dl class="token-dates"><dt>登录令牌有效至</dt><dd>${item.token ? e(time(item.expiresAt) + left(item.expiresAt)) : '已过期'}</dd><dt>刷新令牌有效至</dt><dd>${item.refresh ? e(time(item.refreshExpiresAt) + left(item.refreshExpiresAt)) : '没有（需要重新登录才能续期）'}</dd></dl><p class="field-hint">刷新会用刷新令牌向官方服务换一个新的登录令牌和一个新的刷新令牌，有效期从刷新时算起，以官方每次返回的为准：实测并不固定（出现过 7 天、15 天、30 天），每条记录下面列出官方返回的原值。手动刷新可能让有效期比原来更短；到期前两天内会自动刷新，平时不需要手动刷新。每个账号只有最新的刷新令牌有效：在别的设备、官方 App 或另一个浏览器重新登录或刷新后，这里的刷新令牌会作废，需要重新登录。记录只保存在本机，不含令牌本身。</p><div class="modal-actions"><button type="button" id="tokenRenew" class="primary" ${item.refresh ? '' : 'disabled'}>立即刷新</button></div><h4>刷新记录 <small>${rows.length ? '最近 ' + rows.length + ' 次' : ''}</small></h4>${
+        `<div class="modal-content token-panel"><dl class="token-dates"><dt>登录令牌有效至</dt><dd>${item.token ? e(time(item.expiresAt) + left(item.expiresAt)) : '已过期'}</dd><dt>刷新令牌有效至</dt><dd>${item.refresh ? e(time(item.refreshExpiresAt) + left(item.refreshExpiresAt)) : '没有（需要重新登录才能续期）'}</dd></dl><p class="field-hint">刷新会用刷新令牌向官方服务换一个新的登录令牌和一个新的刷新令牌，有效期从刷新时算起，以官方每次返回的为准：实测并不固定（出现过 7 天、15 天、30 天），每条记录下面列出官方返回的原值。手动刷新可能让有效期比原来更短；勾选下面的选项后，到期前两天内会自动刷新。每个账号只有最新的刷新令牌有效：在别的设备、官方 App 或另一个浏览器重新登录或刷新后，这里的刷新令牌会作废，需要重新登录。记录只保存在本机，不含令牌本身。</p><label class="check-row token-renew-here"><input type="checkbox" id="tokenRenewHere" ${renewsHere(key) ? 'checked' : ''}> 将此设备作为唯一刷新登录的设备（到期前自动刷新）</label><p class="field-hint">不勾选时这台设备不会自动刷新，只在你点“立即刷新”时刷新。同一个账号只在一台设备上勾选：别处一刷新，这里的刷新令牌就会作废。</p><div class="modal-actions"><button type="button" id="tokenRenew" class="primary" ${item.refresh ? '' : 'disabled'}>立即刷新</button></div><h4>刷新记录 <small>${rows.length ? '最近 ' + rows.length + ' 次' : ''}</small></h4>${
           rows.length
             ? `<ol class="token-log">${rows
                 .map(
@@ -316,6 +338,13 @@
             : '<p class="field-hint">还没有刷新记录。</p>'
         }</div>`,
     );
+    $('tokenRenewHere').onchange = () => {
+      setRenewsHere(key, $('tokenRenewHere').checked);
+      hooks.toast(
+        $('tokenRenewHere').checked ? '这台设备会在到期前自动刷新登录' : '这台设备不再自动刷新登录',
+      );
+      if ($('tokenRenewHere').checked) keepLogin();
+    };
     $('tokenRenew').onclick = async () => {
       $('tokenRenew').disabled = true;
       $('tokenRenew').textContent = '正在刷新…';

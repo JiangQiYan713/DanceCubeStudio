@@ -150,3 +150,33 @@ view.effort().then(() => {
     assert.ok(rested > tired, 'recovers in the rest: ' + tired + ' → ' + rested);
   });
 }
+// 6.18.4 拆手: pairs of single notes on one key changing key (11 44 55 66) are hard-held pair by pair, hands
+// taking turns; a mixed run with doubled keys inside (1336 1336 3664 3664) is still split as 交互.
+{
+  const seq = (s, bpm) => {
+    const notes = [{ lane: 1, beat: 0, end: null }];
+    s.split('').forEach((k, i) => notes.push({ lane: +k - 1, beat: 4 + i * 0.25, end: null }));
+    notes.push({ lane: 4, beat: 4 + s.length * 0.25 + 2, end: null });
+    return H.analyze({ bpm, notes })
+      .notes.filter((n) => n.beat >= 4 && n.beat < 4 + s.length * 0.25)
+      .map((n) => n.key + n.limb)
+      .join(' ');
+  };
+  for (const bpm of [120, 200, 250]) {
+    assert.equal(seq('11445566', bpm), '1L 1L 4R 4R 5L 5L 6R 6R', 'pairs at ' + bpm);
+    assert.equal(
+      seq('1336133636643664', bpm),
+      '1L 3R 3L 6R 1L 3R 3L 6R 3L 6R 6L 4R 3L 6R 6L 4R',
+      '交互 at ' + bpm,
+    );
+  }
+  // 6.18.4: a chart for two hands with fast doubles other than 14 / 36 hard-holds them (no elbows); a
+  // 多押 chart keeps the split.
+  // (かたぎりは電気狐の夢を見るか？ 18172 level 20, its first 12.5 beats at 250 BPM: 16 56 34 23 16 …)
+  const opening =
+    '14-0 5-1 6-1.25 5-1.5 3-1.75 6-2 2-2.25 3-2.5 2-2.75 4-3 5-3.5 16-4 5-4.5 4-4.75 5-5 5-5.5 4-5.75 5-6 4-6.5 16-7 56-7.5 34-8 23-8.5 16-9 45-10 34-11 34-11.5 12-12 4-12.5';
+  const open18172 = H.analyze({ bpm: 250, notes: H.fromTXT(opening) });
+  assert.equal(open18172.notes.filter((n) => n.limb === 'LE' || n.limb === 'RE').length, 0, 'no elbows');
+  const src = fs.readFileSync(distFile('hands'), 'utf8');
+  assert.match(src, /SPLIT_PAIRS = new Set\(\['14', '36'\]\)/);
+}

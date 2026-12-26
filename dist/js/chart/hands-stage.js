@@ -389,10 +389,13 @@
       // due), so it always travels there instead of jumping.
       // A tap only touches the panel briefly: it lets go after a third of the gap, so a quick jump (67 ms in
       // 6079 at 0:35) gets most of the time to travel.
+      // 6.18.4: and the further the next key, the earlier (up to 0.12 s, ~2.5 m/s): a hold ending on the next
+      // press 25 cm away no longer leaves the hand a single frame to cross (the arm seemed to twitch).
       const tap = e && e.end - e.t <= HOLD_MIN + 1e-6,
+        needs = e && n ? Math.min(0.12, Math.max(0.03, len(sub(spot(n), spot(e))) / 2.5)) : 0.03,
         release = e
           ? n
-            ? Math.min(e.end, tap ? e.t + Math.max(0.02, 0.35 * (n.t - e.t)) : Math.max(e.t, n.t - 0.03))
+            ? Math.min(e.end, tap ? e.t + Math.max(0.02, 0.35 * (n.t - e.t)) : Math.max(e.t, n.t - needs))
             : e.end
           : -Infinity;
       if (e && e.slideTo && n) {
@@ -517,25 +520,20 @@
         k = Math.max(0, Math.min(1, dot(sub(p, a), ab) / Math.max(1e-9, dot(ab, ab))));
       return len(sub(p, add(a, mul(ab, k))));
     }
-    function makeWay(out) {
-      for (const [side, other] of [
-        ['L', 'R'],
-        ['R', 'L'],
-      ]) {
-        const me = out[side],
-          you = out[other];
-        me.sink = 0;
-        if (me.hand.press || me.hand.slide || me.down) continue;
-        // (the other forearm: lying down, or from its hand towards its shoulder)
-        const elbow = you.down
-            ? you.down.elbow
-            : add(you.hand.pos, mul(norm(sub(SHOULDER_AT[other], you.hand.pos)), FORE * 0.8)),
-          d = segmentDistance(me.hand.pos, you.hand.pos, elbow);
-        if (d >= CLEAR) continue;
-        const k = ease(1 - d / CLEAR);
-        me.hand = { ...me.hand, pos: add(me.hand.pos, mul(NORMAL, 0.09 * k)), over: k };
-      }
+    // How much a free hand would have to lift over the other forearm at one instant (0–1), and whether it is
+    // free to (not pressing, sliding or lying down).
+    function liftNeed(out, side) {
+      const other = side === 'L' ? 'R' : 'L',
+        me = out[side],
+        you = out[other];
+      // (the other forearm: lying down, or from its hand towards its shoulder)
+      const elbow = you.down
+          ? you.down.elbow
+          : add(you.hand.pos, mul(norm(sub(SHOULDER_AT[other], you.hand.pos)), FORE * 0.8)),
+        d = segmentDistance(me.hand.pos, you.hand.pos, elbow);
+      return d >= CLEAR ? 0 : ease(1 - d / CLEAR);
     }
+    const freeHand = (l) => (l.hand.press || l.hand.slide || l.down ? 0 : 1);
     /* Closest distance between segments ab and cd. */
     function segmentsDistance(a, b, c, d) {
       const u = sub(b, a),
@@ -566,25 +564,95 @@
       hand.pos,
       add(hand.pos, mul(norm(sub(SHOULDER_AT[side], hand.pos)), FORE)),
     ];
-    // How close the forearms come around t, smoothed over ±0.15 s (the arms get ready before they meet and
-    // part slowly: no snapping elbows), and which one goes over: the one reaching further across, or, if
-    // both reach as far (1 / 6 crossed), the left one. From the hands only, so it costs little.
-    const YIELD_SAMPLES = [-0.15, -0.075, 0, 0.075, 0.15];
-    function yieldAt(t) {
-      let k = 0,
-        lean = 0,
-        sum = 0;
-      for (const dt of YIELD_SAMPLES) {
-        const l = limbsAt(t + dt),
+    /*
+     * 6.18.4 让位 planned ahead: not checked frame by frame while playing (that made the arms twitch) but worked
+     * out once for the whole chart, before the first frame, from where the hands go. Every 20 ms: how close
+     * the forearms come (the elbows make way), which arm goes over, and how far each free hand must lift over
+     * the other forearm. Then smoothed: a player sees it coming — the arms get ready up to 0.25 s before they
+     * meet and part slowly after — so nothing snaps. The extra motion is work the effort counts, and making
+     * way takes attention too (it adds to the strain behind the face).
+     */
+    const PLAN_DT = 0.02,
+      AHEAD = 0.25;
+    let plan = null;
+    function planOf() {
+      if (plan) return plan;
+      const from = Math.max(0, first - 1),
+        n = Math.max(2, Math.ceil((last + 1 - from) / PLAN_DT) + 1),
+        near = new Float32Array(n),
+        lean = new Float32Array(n),
+        lift = { L: new Float32Array(n), R: new Float32Array(n) },
+        free = { L: new Float32Array(n), R: new Float32Array(n) };
+      for (let i = 0; i < n; i++) {
+        const l = limbsRaw(from + i * PLAN_DT),
           [a, b] = forearmOf('L', l.L.hand),
-          [c, d] = forearmOf('R', l.R.hand),
-          near = ease(Math.max(0, 1 - segmentsDistance(a, b, c, d) / CLEAR)) * (1 - Math.abs(dt) / 0.25);
-        k = Math.max(k, near);
+          [c, d] = forearmOf('R', l.R.hand);
+        near[i] = ease(Math.max(0, 1 - segmentsDistance(a, b, c, d) / CLEAR));
         // (> 0: the left hand reaches further across than the right one; a little towards the left going over)
-        lean += (l.L.hand.pos[0] + l.R.hand.pos[0] + 0.08) * near;
-        sum += near;
+        lean[i] = l.L.hand.pos[0] + l.R.hand.pos[0] + 0.08;
+        for (const side of ['L', 'R']) {
+          free[side][i] = freeHand(l[side]);
+          lift[side][i] = free[side][i] ? liftNeed(l, side) : 0;
+        }
       }
-      return { k, share: sum > 0 ? Math.max(-1, Math.min(1, lean / sum / 0.15)) : 0 };
+      // ready ahead, part slowly: the largest need within ±AHEAD, fading with the distance in time; then a short blur
+      const R = Math.round(AHEAD / PLAN_DT),
+        spread = (src) => {
+          const out = new Float32Array(n);
+          for (let i = 0; i < n; i++) {
+            let m = 0;
+            for (let j = Math.max(0, i - R); j <= Math.min(n - 1, i + R); j++)
+              m = Math.max(m, src[j] * (1 - Math.abs(j - i) / (R + 1)));
+            out[i] = m;
+          }
+          return blur(out, 3);
+        },
+        blur = (src, r) => {
+          const out = new Float32Array(n);
+          for (let i = 0; i < n; i++) {
+            let sum = 0,
+              c = 0;
+            for (let j = Math.max(0, i - r); j <= Math.min(n - 1, i + r); j++) ((sum += src[j]), c++);
+            out[i] = sum / c;
+          }
+          return out;
+        };
+      const k = spread(near),
+        share = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        let w = 0,
+          sum = 0;
+        for (let j = Math.max(0, i - R); j <= Math.min(n - 1, i + R); j++) {
+          const x = near[j] * (1 - Math.abs(j - i) / (R + 1));
+          ((w += x), (sum += lean[j] * x));
+        }
+        share[i] = w > 1e-6 ? Math.max(-1, Math.min(1, sum / w / 0.15)) : 1;
+      }
+      const shareSmooth = blur(share, 5);
+      plan = { from, n, k, share: shareSmooth, lift: {}, free: {} };
+      for (const side of ['L', 'R']) {
+        plan.lift[side] = spread(lift[side]);
+        // (a hand about to press lowers in time: lift only where it stays free 60 ms around, eased in and out)
+        const stays = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          let m = 1;
+          for (let j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) m = Math.min(m, free[side][j]);
+          stays[i] = m;
+        }
+        plan.free[side] = blur(stays, 2);
+      }
+      return plan;
+    }
+    function planAt(track, t) {
+      const p = planOf(),
+        x = (t - p.from) / PLAN_DT,
+        i = Math.max(0, Math.min(p.n - 2, Math.floor(x))),
+        f = Math.max(0, Math.min(1, x - i));
+      return track[i] * (1 - f) + track[i + 1] * f;
+    }
+    function yieldAt(t) {
+      const p = planOf();
+      return { k: planAt(p.k, t), share: planAt(p.share, t) };
     }
     function armsAt(limbs, body, t) {
       const y = t == null ? { k: 0 } : yieldAt(t);
@@ -595,7 +663,7 @@
         yielded: y.k,
       };
     }
-    function limbsAt(t) {
+    function limbsRaw(t) {
       const out = {};
       for (const side of ['L', 'R']) {
         const hand = handAt(tr[side], t, homeOf[side]),
@@ -603,7 +671,20 @@
           down = arm.on > 0 ? forearmAt(side, arm, hand) : null;
         out[side] = { hand, arm, down };
       }
-      makeWay(out);
+      return out;
+    }
+    function limbsAt(t) {
+      const out = limbsRaw(t),
+        p = planOf();
+      for (const side of ['L', 'R']) {
+        const up = planAt(p.lift[side], t) * planAt(p.free[side], t);
+        if (up > 1e-3)
+          out[side].hand = {
+            ...out[side].hand,
+            pos: add(out[side].hand.pos, mul(NORMAL, 0.09 * up)),
+            over: up,
+          };
+      }
       out.head = usesHead ? downAt(tr.H, t) : { on: 0 };
       out.body = usesBody ? downAt(tr.B, t) : { on: 0 };
       out.knee = usesKnee ? downAt(tr.K, t) : { on: 0 };
@@ -1063,7 +1144,13 @@
         if (power > cp) w = Math.max(0, w - (power - cp) * dt);
         else w += (reserve - w) * (1 - power / cp) * (dt / tau);
         // (focus: the work of the last ~1.5 s against what can be sustained)
-        load += (Math.min(2, power / cp) - load) * (dt / 1.5);
+        // (making way takes attention: the planned 让位 adds to the strain)
+        const way = Math.max(
+          planAt(planOf().k, spent.from + i * dt),
+          planAt(planOf().lift.L, spent.from + i * dt),
+          planAt(planOf().lift.R, spent.from + i * dt),
+        );
+        load += (Math.min(2, power / cp + way * 0.6) - load) * (dt / 1.5);
         left.push(w / reserve);
         focus.push(load);
       }

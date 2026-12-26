@@ -923,6 +923,18 @@ html:has(#boot:not([hidden])) .topbar > :not(.brand) {
   font-size: 12px;
   justify-self: start;
 }
+.token-renew-here {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 2px;
+  font-weight: 600;
+}
+.token-renew-here input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
 .token-dates {
   display: grid;
   grid-template-columns: auto 1fr;

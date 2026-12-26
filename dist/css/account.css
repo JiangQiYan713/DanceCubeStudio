@@ -2098,8 +2098,7 @@ html[data-device='phone'][data-orientation='landscape'] .account-tab-group > div
 }
 .account-confirm .account-picker-panel,
 html[data-device='pc'] .account-confirm .account-picker-panel {
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
+  /* 6.18.4: centred by the layer's grid (a translate on top moved it up and to the left) */
   width: min(360px, 88vw);
   max-height: none;
   bottom: auto;

@@ -120,6 +120,16 @@ const log = () => JSON.parse(w.localStorage.getItem('dc-studio-token-log') || '{
     doc.getElementById('accountToken').click();
     assert.match(doc.getElementById('modalBody').textContent, /登录令牌有效至/);
     assert.match(doc.getElementById('modalBody').textContent, /还没有刷新记录/);
+    // 6.18.4 唯一刷新设备: off by default — no automatic renewal on this device until it is ticked.
+    const here = doc.getElementById('tokenRenewHere');
+    assert(here && !here.checked, 'not the renewing device by default');
+    here.checked = true;
+    here.dispatchEvent(new w.Event('change'));
+    assert(Object.values(JSON.parse(w.localStorage.getItem('dc-studio-renew-here'))).includes(true));
+    here.checked = false;
+    here.dispatchEvent(new w.Event('change'));
+    assert.deepEqual(JSON.parse(w.localStorage.getItem('dc-studio-renew-here')), {});
+    assert.match(doc.getElementById('modalBody').textContent, /唯一刷新登录的设备/);
 
     // 立即刷新: the refresh token is sent, the new dates are shown and recorded.
     doc.getElementById('tokenRenew').click();

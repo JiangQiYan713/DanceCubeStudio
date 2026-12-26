@@ -130,6 +130,7 @@
     lieDown: 2, // a forearm laid along the key its hand holds
     handBelow: 5, // a hand pressing below its resting elbow: the whole shoulder has to lift (elbow 2, hand 3)
     handFirst: 2.5, // a forearm taking a hold that appears alone while the hand on that side is free
+    jackSplit: 14, // 6.18.4 同键成对: two hands taking turns on one key (they collide; the key is hard to find)
     jack: 2, // same hand, same key, faster than FAST (the second of two: still fine)
     tooFast: 12, // a third press in a row less than FAST apart by one limb
     pairFast: 4, // a forearm across two keys for a tap inside a fast run of chords
@@ -150,6 +151,7 @@
     oneArm: 3, // a double in a fast run of doubles not played by one arm's hand + elbow
     anchor: 6, // a run of doubles with one fixed key: the fixed key stays with the hand on its side
     topTwist: 3, // elbow 1 + hand 4 or elbow 4 + hand 1: 1 + 2 / 4 + 5 come first
+    handsChart: 30, // 6.18.4: an elbow in the fast doubles of a chart for two hands (they are hard-held by the hands)
     blurElbow: 10, // an elbow inside a run of single notes closer than the Perfect window (hands hard-hold it)
     conflict: 1000,
   });

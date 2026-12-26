@@ -371,6 +371,13 @@
           why.push('锁手同手');
         } else if (holder) why.push('锁手换手');
       }
+      // 同键成对: the second of a pair by the hand that took the first.
+      if ((p.limb === 'L' || p.limb === 'R') && group.jackPair === 'b') {
+        if (Math.abs(limb.used - group.list[group.index - 1].t) > EPS) {
+          c += W.jackSplit;
+          why.push('同键两手拆打');
+        } else why.push('同键成对硬抗');
+      }
       // 连打串收尾: the run's last tap by the hand that tapped it.
       if ((p.limb === 'L' || p.limb === 'R') && group.runEnd !== undefined) {
         if (Math.abs(limb.used - group.list[group.runEnd].t) > EPS) {
@@ -530,7 +537,8 @@
         if (group.blur) c += W.blurElbow;
         // (6.17.15: three or four fast doubles are the hands' alone)
         if (group.hardChords) {
-          c += W.blurElbow;
+          // (6.18.4: in a chart for two hands, not at all)
+          c += W.blurElbow + (group.handsChart ? W.handsChart : 0);
           why.push('高速双押硬抗');
         }
         // In a fast run of chords the forearm strikes one key and the hand the other; lying across two keys
@@ -788,6 +796,7 @@
     // the elbows 2 and 5, the hands 1 and 4).
     const beatOf = (g) => g.notes[0].beat;
     const splitOk = (run, chords) => {
+      if (handsOnly) return false;
       if (chords >= 5) return true;
       const pairs = new Set(
         run
@@ -803,6 +812,26 @@
       const next = groups[groups.indexOf(run.at(-1)) + 1];
       return !next || beatOf(next) === undefined || beatOf(next) - beatOf(run.at(-1)) >= 0.5 - 1e-6;
     };
+    // 6.18.4: a chart for two hands (no moment with three or more keys down — not a 多押 chart) splits fast
+    // doubles (elbows) only of 14 and 36, the pairs across the top and the bottom; if it has fast doubles of
+    // any other pair it is written for the hands, and all its fast doubles are hard-held (18172 level 20:
+    // 16 56 34 23 every 0.12 s, two hands, no elbow). 多押 charts keep the split (5867 Burn's 45 / 14 tail).
+    const SPLIT_PAIRS = new Set(['14', '36']),
+      pairKey = (g) => [...new Set(g.notes.map((n) => n.key))].sort().join(''),
+      handsOnly = (() => {
+        // (options.multi: whether the whole chart is a 多押 one, for a passage cut out of it)
+        if (options.multi ?? groups.some((g) => g.peak > 2)) return false;
+        for (let i = 0; i < groups.length;) {
+          let j = i;
+          while (j + 1 < groups.length && groups[j + 1].t - groups[j].t < FAST) j++;
+          const run = groups.slice(i, j + 1),
+            doubles = run.filter((g) => new Set(g.notes.map((n) => n.key)).size >= 2);
+          if (run.length >= 3 && doubles.length >= 3 && doubles.length * 2 >= run.length)
+            if (doubles.some((g) => !SPLIT_PAIRS.has(pairKey(g)))) return true;
+          i = j + 1;
+        }
+        return false;
+      })();
     // Fast runs: presses less than FAST apart, three or more in a row. Judged by time, not by note value
     // (a 1/16 at 100 BPM is 150 ms and needs no split; at 200 BPM it is 75 ms). A run of double chords
     // (5867 Burn's tail, 45 12 45 14 … every 75 ms) may use the elbows: the elbows take one key of each pair
@@ -818,6 +847,7 @@
         g.fastChords = many && splitOk(run, chords);
         // (the hard-held ones: the hands repeat them, no split)
         g.hardChords = many && !g.fastChords && g.notes.length >= 2;
+        g.handsChart = handsOnly;
       }
       i = j + 1;
     }
@@ -947,7 +977,7 @@
             arc: !!n.arc,
             scatter: !!g.scatter,
             rhythm: !!g.rhythm,
-            led: g.orient !== undefined || g.lockPrev !== undefined || g.runEnd !== undefined,
+            led: g.orient !== undefined || g.lockPrev !== undefined || g.runEnd !== undefined || !!g.jackPair,
             limb: p.limb,
             hand: p.limb === 'L' || p.limb === 'LE' ? 'L' : p.limb === 'R' || p.limb === 'RE' ? 'R' : '',
             hard:

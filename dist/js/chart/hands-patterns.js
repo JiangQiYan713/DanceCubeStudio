@@ -229,6 +229,39 @@
       delete g.lockOk;
     }
   }
+  /* 同键成对 */
+  function markJackPairs(groups) {
+    /*
+     * 6.18.4 同键成对: single notes in pairs on one key, the pairs changing key (11 44 55 66, two pairs or
+     * more, each press under 0.2 s after the last). Players hard-hold each pair with one hand and the hands
+     * take turns pair by pair (left 1 1, right 4 4, left 5 5, right 6 6) — not a split note by note: two
+     * hands on one key collide, and a beginner of 拆手 can hardly find the key twice in a row.
+     */
+    const tap = (g) => g && g.notes.length === 1 && !g.notes[0].hold && !g.notes[0].shortHold,
+      key = (g) => g.notes[0].key;
+    for (const g of groups) delete g.jackPair;
+    for (let i = 0; i < groups.length;) {
+      let j = i;
+      while (
+        tap(groups[j]) &&
+        tap(groups[j + 1]) &&
+        key(groups[j]) === key(groups[j + 1]) &&
+        groups[j + 1].t - groups[j].t < 0.2 &&
+        (j === i || groups[j].t - groups[j - 1].t < 0.2) &&
+        (j === i || key(groups[j - 1]) !== key(groups[j])) &&
+        (!tap(groups[j + 2]) ||
+          key(groups[j + 2]) !== key(groups[j]) ||
+          groups[j + 2].t - groups[j + 1].t >= 0.2)
+      )
+        j += 2;
+      if (j - i >= 4)
+        for (let k = i; k < j; k += 2) {
+          groups[k].jackPair = 'a';
+          groups[k + 1].jackPair = 'b';
+        }
+      i = Math.max(i + 1, j);
+    }
+  }
   /* 连打串收尾 */
   function markRunEnd(groups) {
     /*
@@ -340,6 +373,7 @@
     markOrient,
     markLock,
     markRunEnd,
+    markJackPairs,
     markPairSlide,
     markRhythm,
   ];
@@ -355,6 +389,7 @@
     markOrient,
     markLock,
     markRunEnd,
+    markJackPairs,
     markPairSlide,
     markRhythm,
   });
