@@ -37,6 +37,16 @@
   const KINDS = [
     // 6.18.13: 宝箱 first, before 恭喜您获得 (the user's rule)
     ['chest', '宝箱', (t) => t.includes('宝箱')],
+    // 6.18.15: 恭喜您获得 without 宝箱 (宝箱 came first), or a gift from the system / 舞立方基地
+    [
+      'systemGift',
+      '系统赠送',
+      (t) => t.includes('恭喜您获得') || t.includes('系统已给您赠送') || t.includes('舞立方基地给您赠送'),
+    ],
+    // 6.18.15: 天梯赛 before 段位奖励, so that its season end (“…段位，奖励已发放”) stays under 天梯赛; 段位奖励
+    // before 活动奖励, so that “第N期段位活动已结束…奖励已发放” is a 段位奖励
+    ['ladder', '天梯赛', (t) => t.includes('天梯赛')],
+    ['rankReward', '段位奖励', (t) => has(t, '段位', '奖励')],
     // 6.18.13: 活动 + 奖励, or 满足 … 条件 + 奖励 (打歌有礼), or 恭喜你 / 您获得
     [
       'award',
@@ -54,21 +64,21 @@
     ['customReview', '自制谱审核', (t) => t.includes('审核') && (t.includes('自制谱') || t.includes('曲目'))],
     ['topicReport', '话题举报', (t) => has(t, '举报', '话题圈')],
     ['topicComment', '话题评论', (t) => t.includes('评论') && !t.includes('谱面')],
+    // 6.18.15: replies about a comment on a chart (作者已回复你对谱面…的评论), before the comments themselves
+    ['chartReply', '自制谱评论回复', (t) => has(t, '回复', '谱面', '评论')],
     // comments with 谱面 are on custom charts (有人评论你的谱面 / 作者已回复你对谱面…的评论)
     ['chartComment', '自制谱评论', (t) => has(t, '评论', '谱面')],
     ['star', '全民星', (t) => t.includes('全民星')],
-    ['ladder', '天梯赛', (t) => t.includes('天梯赛')],
     ['team', '战队', (t) => t.includes('战队')],
     // likes, by where the notice leads (its link)
     ['topicLike', '话题赞', (t, to) => t.includes('赞') && ['topic', 'reply'].includes(to?.kind)],
     ['chartLike', '自制谱评论赞', (t, to) => t.includes('赞') && to?.kind === 'music'],
-    ['custom', '其他自制谱', (t) => t.includes('自制谱')],
   ];
   /* The two levels of 系统通知 (6.18.11; groups of 6.18.12 as the user decided): a first row of groups, and
      under a group its kinds; a group with one kind opens it at once. */
   const GROUPS = [
-    ['reward', '奖励与赠送', ['chest', 'award', 'gift', 'coinDouble']],
-    ['custom', '自制谱', ['customIncome', 'customReview', 'chartComment', 'chartLike', 'custom']],
+    ['reward', '奖励与赠送', ['chest', 'award', 'systemGift', 'gift', 'rankReward', 'coinDouble']],
+    ['custom', '自制谱', ['customIncome', 'customReview', 'chartComment', 'chartReply', 'chartLike']],
     ['topic', '话题圈', ['topicLike', 'topicComment', 'topicReport']],
     ['rank', '排位赛', ['star', 'ladder']],
     ['team', '战队', ['team']],

@@ -150,7 +150,7 @@ const h = (part) => ({
   const kinds = notices.map((n) => M.kindOf(n));
   assert.deepEqual(
     [...kinds],
-    ['award', 'award', 'gift', 'chartComment', 'custom', 'ladder', 'team', 'topicLike'], // 6.18.12 rules
+    ['award', 'ladder', 'gift', 'chartComment', 'other', 'ladder', 'team', 'topicLike'], // 6.18.12 rules
   );
   // new keywords, 自制谱收入 as one mark
   const m = M.marked('自制谱收入 战队 天梯赛', esc);
@@ -177,11 +177,11 @@ const h = (part) => ({
   assert.ok(!body.querySelector('.notice-subkinds').hidden);
   assert.deepEqual(
     [...body.querySelectorAll('.notice-subkinds [data-kind]')].map((b) => b.firstChild.textContent),
-    ['宝箱', '活动奖励', '用户赠送', '金币翻倍'],
+    ['宝箱', '活动奖励', '系统赠送', '用户赠送', '段位奖励', '金币翻倍'],
   );
   assert.ok(!body.querySelector('#msgNotices [data-notice]'), 'nothing until a kind is picked');
   body.querySelector('[data-kind="award"]').click();
-  assert.equal(body.querySelectorAll('#msgNotices [data-notice]').length, 2);
+  assert.equal(body.querySelectorAll('#msgNotices [data-notice]').length, 1);
   body.querySelector('[data-group="team"]').click(); // one kind: its notices at once
   assert.ok(body.querySelector('.notice-subkinds').hidden);
   assert.equal(body.querySelectorAll('#msgNotices [data-notice]').length, 1);

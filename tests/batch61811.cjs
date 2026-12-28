@@ -49,8 +49,8 @@ const read = (f) => fs.readFileSync(distFile(f), 'utf8');
   assert.deepEqual(
     JSON.parse(JSON.stringify(M.GROUPS.map((g) => [g[1], g[2]]))),
     [
-      ['奖励与赠送', ['chest', 'award', 'gift', 'coinDouble']],
-      ['自制谱', ['customIncome', 'customReview', 'chartComment', 'chartLike', 'custom']],
+      ['奖励与赠送', ['chest', 'award', 'systemGift', 'gift', 'rankReward', 'coinDouble']],
+      ['自制谱', ['customIncome', 'customReview', 'chartComment', 'chartReply', 'chartLike']],
       ['话题圈', ['topicLike', 'topicComment', 'topicReport']],
       ['排位赛', ['star', 'ladder']],
       ['战队', ['team']],

@@ -33,7 +33,8 @@ const PIC = 'https://dance-user-file.oss-cn-shanghai.aliyuncs.com/topic/1_2.jpg'
 
 // the rules, in order
 const kind = (Content, Url = '') => M.kindOf({ Content, Url });
-assert.equal(kind('恭喜您获得 头像框'), 'award');
+assert.equal(kind('恭喜您获得 头像框'), 'systemGift'); // 6.18.15
+assert.equal(kind('恭喜你获得 头像框'), 'award');
 assert.equal(kind('恭喜您获得福运新春宝箱+1'), 'chest');
 assert.equal(kind('【RYC联动】游玩有礼-活动一：恭喜您完成联动曲，获得S3高级宝箱×1'), 'chest');
 assert.equal(kind('有人赞了你啦，去看看吧~', 'pages/home/topicDetail?id=1'), 'topicLike');
@@ -43,15 +44,18 @@ assert.equal(kind('有人赞了你啦，去看看吧~'), 'other');
 assert.equal(kind('有人评论你啦，去看看吧~', 'pages/home/repliesDetail?id=400002'), 'topicComment');
 // 6.18.12, the user's rules
 assert.equal(kind('沐沐给您赠送了“歌”'), 'gift');
-assert.equal(kind('系统已给您赠送了“歌”'), 'other');
-assert.equal(kind('舞立方基地给您赠送了“歌”'), 'other');
 assert.equal(kind('您上个月的自制谱收入已到账，共10金币，请注意查收。'), 'customIncome');
 assert.equal(kind('您的曲目申请已于2025-07-13完成审核，结果为已通过'), 'customReview');
 assert.equal(kind('您的自制谱未通过审核'), 'customReview');
 assert.equal(kind('经举报核实，您因为发表引战内容，现已禁止发送、回复话题圈内容'), 'topicReport');
 assert.equal(kind('有人评论你的谱面《A》啦，去看看吧~'), 'chartComment');
-assert.equal(kind('作者已回复你对谱面《A》的评论啦'), 'chartComment');
-assert.equal(kind('自制谱活动说明'), 'custom');
+assert.equal(kind('自制谱活动说明'), 'other'); // 6.18.15: no 其他自制谱
+assert.equal(kind('作者已回复你对谱面《A》的评论啦，去看看吧~'), 'chartReply');
+assert.equal(kind('系统已给您赠送了“歌”'), 'systemGift');
+assert.equal(kind('系统已给您赠送了“宝箱”'), 'chest');
+assert.equal(kind('舞立方基地给您赠送了“歌”'), 'systemGift');
+assert.equal(kind('恭喜您获得高级宝箱+1'), 'chest');
+assert.equal(kind('第1期段位活动已结束，您通过了第4段位，奖励已发放。'), 'rankReward');
 // 6.18.13
 assert.equal(kind('尊敬的“某人”，距您上次使用APP至今，您已累计获得了86金币！'), 'coinGain');
 assert.equal(kind('您在[2025春节金币翻倍]中获得了“100金币”。'), 'coinDouble');
@@ -67,6 +71,9 @@ assert.deepEqual(
   [...M.KINDS.map((k) => k[0])],
   [
     'chest',
+    'systemGift',
+    'ladder',
+    'rankReward',
     'award',
     'coinDouble',
     'coinGain',
@@ -75,13 +82,12 @@ assert.deepEqual(
     'customReview',
     'topicReport',
     'topicComment',
+    'chartReply',
     'chartComment',
     'star',
-    'ladder',
     'team',
     'topicLike',
     'chartLike',
-    'custom',
   ],
 );
 // every kind in exactly one group
