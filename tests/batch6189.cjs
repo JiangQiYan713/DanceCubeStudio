@@ -150,7 +150,7 @@ const h = (part) => ({
   const kinds = notices.map((n) => M.kindOf(n));
   assert.deepEqual(
     [...kinds],
-    ['award', 'award', 'gift', 'comment', 'custom', 'ladder', 'team', 'topicLike'],
+    ['award', 'award', 'gift', 'chartComment', 'custom', 'ladder', 'team', 'topicLike'], // 6.18.12 rules
   );
   // new keywords, 自制谱收入 as one mark
   const m = M.marked('自制谱收入 战队 天梯赛', esc);
@@ -165,7 +165,7 @@ const h = (part) => ({
   await M.render(h('notices'));
   // 6.18.11: two levels — groups first, kinds under a group of several
   const tabs = [...body.querySelectorAll('[data-group]')].map((b) => b.firstChild.textContent);
-  assert.deepEqual(tabs, ['全部', '奖励与赠送', '评论和回复', '赞', '自制谱', '天梯赛', '战队', '未分类']);
+  assert.deepEqual(tabs, ['全部', '奖励与赠送', '自制谱', '话题圈', '天梯赛', '战队', '未分类']);
   assert.equal(body.querySelector('[data-group="all"]').getAttribute('aria-selected'), 'true');
   assert.ok(body.querySelector('.notice-subkinds').hidden);
   assert.equal(body.querySelectorAll('#msgNotices [data-notice]').length, notices.length);
@@ -182,7 +182,10 @@ const h = (part) => ({
   assert.ok(!body.querySelector('#msgNotices [data-notice]'), 'nothing until a kind is picked');
   body.querySelector('[data-kind="award"]').click();
   assert.equal(body.querySelectorAll('#msgNotices [data-notice]').length, 2);
-  body.querySelector('[data-group="like"]').click();
+  body.querySelector('[data-group="ladder"]').click(); // one kind: its notices at once
+  assert.ok(body.querySelector('.notice-subkinds').hidden);
+  assert.equal(body.querySelectorAll('#msgNotices [data-notice]').length, 1);
+  body.querySelector('[data-group="topic"]').click();
   body.querySelector('[data-kind="topicLike"]').click();
   assert.equal(body.querySelectorAll('#msgNotices [data-notice]').length, 1);
   body.querySelector('#msgNotices [data-notice]').click(); // 赞 → its topic
@@ -191,8 +194,8 @@ const h = (part) => ({
     calls.find((c) => c[0] === 'topic'),
     ['topic', 777],
   );
-  body.querySelector('[data-group="talk"]').click(); // one kind: its notices at once
-  assert.ok(body.querySelector('.notice-subkinds').hidden);
+  body.querySelector('[data-group="custom"]').click();
+  body.querySelector('[data-kind="chartComment"]').click();
   body.querySelector('#msgNotices [data-notice]').click(); // unread: read first, then the chart
   await until(() => calls.some((c) => c[0] === 'music'), 'chart jump');
   assert.ok(calls.some((c) => c[1] === '/api/Message/GetMessageInfo' && c[2].messageId === 4));

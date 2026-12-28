@@ -38,22 +38,44 @@ assert.equal(kind('有人赞了你啦，去看看吧~', 'pages/home/topicDetail?
 assert.equal(kind('有人赞了你啦，去看看吧~', 'pages/home/repliesDetail?id=2'), 'topicLike');
 assert.equal(kind('有人赞了你啦，去看看吧~', 'pages/mall/detail?id=3&type=2'), 'chartLike');
 assert.equal(kind('有人赞了你啦，去看看吧~'), 'other');
-assert.equal(kind('有人评论你啦，去看看吧~', 'pages/home/repliesDetail?id=400002'), 'comment');
+assert.equal(kind('有人评论你啦，去看看吧~', 'pages/home/repliesDetail?id=400002'), 'topicComment');
+// 6.18.12, the user's rules
+assert.equal(kind('沐沐给您赠送了“歌”'), 'gift');
+assert.equal(kind('系统已给您赠送了“歌”'), 'other');
+assert.equal(kind('舞立方基地给您赠送了“歌”'), 'other');
+assert.equal(kind('您上个月的自制谱收入已到账，共10金币，请注意查收。'), 'customIncome');
+assert.equal(kind('您的曲目申请已于2025-07-13完成审核，结果为已通过'), 'customReview');
+assert.equal(kind('您的自制谱未通过审核'), 'customReview');
+assert.equal(kind('经举报核实，您因为发表引战内容，现已禁止发送、回复话题圈内容'), 'topicReport');
+assert.equal(kind('有人评论你的谱面《A》啦，去看看吧~'), 'chartComment');
+assert.equal(kind('作者已回复你对谱面《A》的评论啦'), 'chartComment');
+assert.equal(kind('自制谱活动说明'), 'custom');
 assert.deepEqual(
   { ...M.targetOf({ Url: 'pages/home/repliesDetail?id=400002' }) },
   { kind: 'reply', id: 400002 },
 );
 assert.deepEqual(
   [...M.KINDS.map((k) => k[0])],
-  ['award', 'gift', 'comment', 'custom', 'ladder', 'team', 'topicLike', 'chartLike'],
+  [
+    'award',
+    'gift',
+    'customIncome',
+    'customReview',
+    'topicReport',
+    'topicComment',
+    'chartComment',
+    'ladder',
+    'team',
+    'topicLike',
+    'chartLike',
+    'custom',
+  ],
 );
-// draft of the two levels: every kind in one group
+// every kind in exactly one group
 for (const [k] of [...M.KINDS, ['other']])
-  assert.ok(
-    M.GROUPS.some((g) => g[2].includes(k)),
-    k,
-  );
-assert.equal(M.groupOf('chartLike'), 'like');
+  assert.ok(M.GROUPS.filter((g) => g[2].includes(k)).length === 1, k);
+assert.equal(M.groupOf('chartLike'), 'custom');
+assert.equal(M.groupOf('topicLike'), 'topic');
 
 const calls = [];
 const posts = {

@@ -50,9 +50,8 @@ const read = (f) => fs.readFileSync(distFile(f), 'utf8');
     JSON.parse(JSON.stringify(M.GROUPS.map((g) => [g[1], g[2]]))),
     [
       ['奖励与赠送', ['award', 'gift']],
-      ['评论和回复', ['comment']],
-      ['赞', ['topicLike', 'chartLike']],
-      ['自制谱', ['custom']],
+      ['自制谱', ['customIncome', 'customReview', 'chartComment', 'chartLike', 'custom']],
+      ['话题圈', ['topicLike', 'topicComment', 'topicReport']],
       ['天梯赛', ['ladder']],
       ['战队', ['team']],
       ['未分类', ['other']],

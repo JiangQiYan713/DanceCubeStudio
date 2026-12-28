@@ -1,11 +1,11 @@
 {
  "format": "dc-files-1",
- "version": "6.18.11",
+ "version": "6.18.12",
  "files": [
   {
    "path": "DEVELOPMENT.md",
-   "size": 80910,
-   "sha256": "b92f62d3346158b73d55c47b1d79e63ca27f97168ee3071b4846a7d1cda804e9"
+   "size": 81500,
+   "sha256": "7c78c5ecfca19fd35788c3c0f3881f6309cfdd0efa3f1b1c7942f585f40bb96c"
   },
   {
    "path": "HANDS.md",
@@ -19,8 +19,8 @@
   },
   {
    "path": "README.md",
-   "size": 68224,
-   "sha256": "1e0cd3cf2404e3248306836340fe6ef40948e88d59b8dfb498d1281ace810f10"
+   "size": 68640,
+   "sha256": "c4d67edf7f87d42754227ecb9f0236f9868b72c0bc829ad930633ebe1f4df42f"
   },
   {
    "path": "THANKS.md",
@@ -35,7 +35,7 @@
   {
    "path": "app/analysis.js",
    "size": 14108,
-   "sha256": "d761be79c2aa22838be20f03543d8c74a31c59ac3852fce4fb98fc8eedac319c"
+   "sha256": "7d82627232d8e287056f8fa55861d63714598d3731bb936cb5341dbdfa4bb8ea"
   },
   {
    "path": "app/background-dialog.js",
@@ -65,7 +65,7 @@
   {
    "path": "app/convert.js",
    "size": 19820,
-   "sha256": "d312adec22f2e1f064caaa67efa0cfcea57034097c4ea5fccf7fff2012de2523"
+   "sha256": "31225c3c5339e4be54166413706c6c03c5b4a12d02ba6dfe5588fb3a495c6c0e"
   },
   {
    "path": "app/covers.js",
@@ -125,7 +125,7 @@
   {
    "path": "app/library.js",
    "size": 42140,
-   "sha256": "f67f7994afe8929e0dd83ee40e563ae733a48257e6d25ffe3f1848d023f15668"
+   "sha256": "4145034ec210a43f348a51787d655022e70e63f10c78ddbdfb6b8629c0211252"
   },
   {
    "path": "app/media.js",
@@ -180,7 +180,7 @@
   {
    "path": "app/tempo.js",
    "size": 23732,
-   "sha256": "28f23a7f564f689d8c236409cfa9c655f18b610ffc1937bedc27c8b2621d74e8"
+   "sha256": "bfb1cfc46fa8377576ce254b6ba07265c5dcfdca9355dbcab1fe4988248aaac2"
   },
   {
    "path": "app/transfer.js",
@@ -1595,7 +1595,7 @@
   {
    "path": "index.html",
    "size": 52942,
-   "sha256": "5681a2e665ed2c07d50012885401b92493881169006a03b8ecba6a02e5f283a8"
+   "sha256": "4b3259c9101a8bbe379dcd2e3864182d0c7e71f44b65ecc45c6bfe86da396970"
   },
   {
    "path": "js/account/account-avatar.js",
@@ -1639,8 +1639,8 @@
   },
   {
    "path": "js/account/account-messages.js",
-   "size": 42094,
-   "sha256": "c824c8aaa0dde1969633a86d8c29cfa60d013582cad2bccc490e11fb84b27907"
+   "size": 42939,
+   "sha256": "972a54a6f306982bd84127c152c56caa9a0ed7000d448a5a35175c487c85beff"
   },
   {
    "path": "js/account/account-page.js",
@@ -1675,7 +1675,7 @@
   {
    "path": "js/account/account-scan.js",
    "size": 7144,
-   "sha256": "183bee521dce7f98178bf0ca8a2a0be6967b0c026806fffd45a07721e1977f91"
+   "sha256": "1468e06a5e92be0bae0fd5c86fa04d9478f0ba13421b04406d5eb0cf95f94776"
   },
   {
    "path": "js/account/account-snapshots.js",
@@ -1710,12 +1710,12 @@
   {
    "path": "js/chart/align-worker.js",
    "size": 599,
-   "sha256": "b81ea270e975ecd57724bbaad7861b7d23173ca93b6ac4612bb96302023b4dc1"
+   "sha256": "5e5d408fa4c467fef8c453031e2b5c2e340035a968602c4eaad0718bae94d4c5"
   },
   {
    "path": "js/chart/analysis-worker.js",
    "size": 9039,
-   "sha256": "8656aa383ace2e270bda2fc9d953d4e6a1aeec4791cd4fa373aae5b5c550f4a8"
+   "sha256": "fc1c45e8f158fd411ee33b38656f7743fdbbca7e8865007746d8004a0fdcd457"
   },
   {
    "path": "js/chart/fenglv-hands.js",
@@ -1744,13 +1744,13 @@
   {
    "path": "js/chart/hands-view.js",
    "size": 11070,
-   "sha256": "2a65c2180f6ca2dd6a24306250f22fc0a69a83c7f3806723ac51274201f807ff",
+   "sha256": "7842e4d54e24509f6082a8525106ffdb1347833807ef0e99b7877e4faf3b222a",
    "optional": true
   },
   {
    "path": "js/chart/hands-worker.js",
    "size": 1111,
-   "sha256": "5021fd0f20d3764656a96caa8be633a63933aea657524a551b549489daa23d99",
+   "sha256": "75c557c2bf31c1f3c679646018b9b9bda9f798884ee1c38e6a788be537546978",
    "optional": true
   },
   {
@@ -1985,7 +1985,7 @@
   {
    "path": "optional/rec/rec-lab.js",
    "size": 54720,
-   "sha256": "f0012d694383de9acd4c577308a7bed3db4798d788d7f25ce265f1aa8643ab88",
+   "sha256": "f0b2e14f677922d72e2c606e4918b3e04f3bcef411d49d50ef1aa4487cefdcbe",
    "optional": true
   },
   {
@@ -2009,7 +2009,7 @@
   {
    "path": "optional/rec/rec-worker.js",
    "size": 2403,
-   "sha256": "3633f9d0087b093aa817eb34c457ac5b7fdb569d42fdf076b1304e4de7218a88",
+   "sha256": "cce553c598748a173d04799069f021d6d05ea3fece4660840ba997f74098cb2d",
    "optional": true
   },
   {

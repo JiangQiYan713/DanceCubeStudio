@@ -31,39 +31,45 @@
   // 系统通知: words shown in the theme's accent colour
   const KEYWORDS = ['活动', '赠送', '赞', '回复', '评论', '奖励', '金币', '战队', '自制谱收入', '天梯赛'];
   // 系统通知 categories, by priority (the first that matches); everything else is 未分类
+  // 6.18.12 (the user's rules): checked in this order, the first that matches; the text is trimmed, so
+  // “starts with” means the notice itself
+  const has = (t, ...words) => words.every((w) => t.includes(w));
   const KINDS = [
     [
       'award',
       '活动奖励',
-      (t) =>
-        (t.includes('活动') && t.includes('奖励')) || t.includes('恭喜你获得') || t.includes('恭喜您获得'),
+      (t) => has(t, '活动', '奖励') || t.includes('恭喜你获得') || t.includes('恭喜您获得'),
     ],
-    ['gift', '用户赠送', (t) => t.includes('赠送')],
-    ['comment', '评论和回复', (t) => t.includes('评论')],
-    ['custom', '自制谱', (t) => t.includes('自制谱')],
+    // from a player, not from the system or 舞立方基地
+    ['gift', '用户赠送', (t) => t.includes('赠送') && !/^(系统|舞立方基地)/.test(t)],
+    ['customIncome', '自制谱收益', (t) => has(t, '自制谱', '金币')],
+    ['customReview', '自制谱审核', (t) => t.includes('审核') && (t.includes('自制谱') || t.includes('曲目'))],
+    ['topicReport', '话题举报', (t) => has(t, '举报', '话题圈')],
+    ['topicComment', '话题评论', (t) => t.includes('评论') && !t.includes('谱面')],
+    // comments with 谱面 are on custom charts (有人评论你的谱面 / 作者已回复你对谱面…的评论)
+    ['chartComment', '自制谱评论', (t) => has(t, '评论', '谱面')],
     ['ladder', '天梯赛', (t) => t.includes('天梯赛')],
     ['team', '战队', (t) => t.includes('战队')],
-    // 6.18.10: likes, by where the notice leads (its link)
+    // likes, by where the notice leads (its link)
     ['topicLike', '话题赞', (t, to) => t.includes('赞') && ['topic', 'reply'].includes(to?.kind)],
     ['chartLike', '自制谱评论赞', (t, to) => t.includes('赞') && to?.kind === 'music'],
+    ['custom', '其他自制谱', (t) => t.includes('自制谱')],
   ];
-  /* The two levels of 系统通知 (6.18.11, as the user decided): a first row of groups, and under a group its
-     kinds; a group with one kind opens it at once. */
+  /* The two levels of 系统通知 (6.18.11; groups of 6.18.12 as the user decided): a first row of groups, and
+     under a group its kinds; a group with one kind opens it at once. */
   const GROUPS = [
     ['reward', '奖励与赠送', ['award', 'gift']],
-    ['talk', '评论和回复', ['comment']],
-    ['like', '赞', ['topicLike', 'chartLike']],
-    ['custom', '自制谱', ['custom']],
+    ['custom', '自制谱', ['customIncome', 'customReview', 'chartComment', 'chartLike', 'custom']],
+    ['topic', '话题圈', ['topicLike', 'topicComment', 'topicReport']],
     ['ladder', '天梯赛', ['ladder']],
     ['team', '战队', ['team']],
     ['other', '未分类', ['other']],
   ];
   const groupOf = (kind) => (GROUPS.find(([, , kinds]) => kinds.includes(kind)) || GROUPS.at(-1))[0];
   const kindOf = (row) => {
-    const text = [
-      pick(row, 'Title', 'MessageTitle', 'ResourceName'),
-      plain(pick(row, 'Content', 'Message')),
-    ].join(' ');
+    const text = [pick(row, 'Title', 'MessageTitle', 'ResourceName'), plain(pick(row, 'Content', 'Message'))]
+      .join(' ')
+      .trim();
     const to = targetOf(row);
     return (KINDS.find(([, , test]) => test(text, to)) || ['other'])[0];
   };
