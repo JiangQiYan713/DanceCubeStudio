@@ -148,7 +148,10 @@ const h = (part) => ({
 (async () => {
   // categories by priority
   const kinds = notices.map((n) => M.kindOf(n));
-  assert.deepEqual([...kinds], ['award', 'award', 'gift', 'comment', 'custom', 'ladder', 'team', 'other']);
+  assert.deepEqual(
+    [...kinds],
+    ['award', 'award', 'gift', 'comment', 'custom', 'ladder', 'team', 'topicLike'],
+  );
   // new keywords, 自制谱收入 as one mark
   const m = M.marked('自制谱收入 战队 天梯赛', esc);
   assert.equal(
@@ -169,6 +172,8 @@ const h = (part) => ({
     '自制谱',
     '天梯赛',
     '战队',
+    '话题赞',
+    '自制谱评论赞',
     '未分类',
   ]);
   assert.equal(body.querySelector('[data-kind="all"]').getAttribute('aria-selected'), 'true');
@@ -178,7 +183,7 @@ const h = (part) => ({
   assert.equal(d.querySelector('[data-account-tab="notices"] .tab-badge').textContent, '');
   body.querySelector('[data-kind="award"]').click();
   assert.equal(body.querySelectorAll('#msgNotices [data-notice]').length, 2);
-  body.querySelector('[data-kind="other"]').click();
+  body.querySelector('[data-kind="topicLike"]').click();
   assert.equal(body.querySelectorAll('#msgNotices [data-notice]').length, 1);
   body.querySelector('#msgNotices [data-notice]').click(); // 赞 → its topic
   await until(() => calls.some((c) => c[0] === 'topic'), 'topic jump');

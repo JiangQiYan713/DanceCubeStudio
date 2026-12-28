@@ -32,26 +32,49 @@
   const KEYWORDS = ['活动', '赠送', '赞', '回复', '评论', '奖励', '金币', '战队', '自制谱收入', '天梯赛'];
   // 系统通知 categories, by priority (the first that matches); everything else is 未分类
   const KINDS = [
-    ['award', '活动奖励', (t) => (t.includes('活动') && t.includes('奖励')) || t.includes('恭喜你获得')],
+    [
+      'award',
+      '活动奖励',
+      (t) =>
+        (t.includes('活动') && t.includes('奖励')) || t.includes('恭喜你获得') || t.includes('恭喜您获得'),
+    ],
     ['gift', '用户赠送', (t) => t.includes('赠送')],
     ['comment', '评论和回复', (t) => t.includes('评论')],
     ['custom', '自制谱', (t) => t.includes('自制谱')],
     ['ladder', '天梯赛', (t) => t.includes('天梯赛')],
     ['team', '战队', (t) => t.includes('战队')],
+    // 6.18.10: likes, by where the notice leads (its link)
+    ['topicLike', '话题赞', (t, to) => t.includes('赞') && ['topic', 'reply'].includes(to?.kind)],
+    ['chartLike', '自制谱评论赞', (t, to) => t.includes('赞') && to?.kind === 'music'],
   ];
+  /* Draft (6.18.10) of the two levels asked for next: a first row of groups, and under a group its kinds;
+     a group with one kind opens it at once. Not shown yet: the groups are for the user to decide. */
+  const GROUPS = [
+    ['reward', '奖励与赠送', ['award', 'gift']],
+    ['talk', '评论和回复', ['comment']],
+    ['like', '赞', ['topicLike', 'chartLike']],
+    ['custom', '自制谱', ['custom']],
+    ['ladder', '天梯赛', ['ladder']],
+    ['team', '战队', ['team']],
+    ['other', '未分类', ['other']],
+  ];
+  const groupOf = (kind) => (GROUPS.find(([, , kinds]) => kinds.includes(kind)) || GROUPS.at(-1))[0];
   const kindOf = (row) => {
     const text = [
       pick(row, 'Title', 'MessageTitle', 'ResourceName'),
       plain(pick(row, 'Content', 'Message')),
     ].join(' ');
-    return (KINDS.find(([, , test]) => test(text)) || ['other'])[0];
+    const to = targetOf(row);
+    return (KINDS.find(([, , test]) => test(text, to)) || ['other'])[0];
   };
-  /** Where a notice leads in the official app (its Url): a topic or a custom chart's page, or null. */
+  /** Where a notice leads in the official app (its Url): a topic, a reply (its 楼中楼, repliesDetail) or a
+      custom chart's page, or null. The id is kept even when the post itself is gone. */
   function targetOf(row) {
     const url = String(pick(row, 'Url') || '');
     const id = num(/[?&]id=(\d+)/.exec(url)?.[1]);
     if (!id) return null;
     if (/topicDetail/.test(url)) return { kind: 'topic', id };
+    if (/repliesDetail/.test(url)) return { kind: 'reply', id };
     if (/mall\/detail/.test(url)) return { kind: 'music', id };
     return null;
   }
@@ -169,7 +192,7 @@
                 text = plain(pick(r, 'Content', 'Message', 'MessageContent')),
                 unread = pick(r, 'IsRead') !== '' && !truthy(r.IsRead),
                 target = targetOf(r);
-              return `<li class="${unread ? 'unread' : ''}"><button type="button" class="notice-row${target ? ' has-target' : ''}" data-notice="${i}"><span class="msg-line"><b>${marked(title || '系统通知', e)}</b><time>${e(when(pick(r, 'SendTime', 'AddTime', 'CreateTime', 'Time')))}</time></span>${text ? `<span class="msg-text">${marked(text, e)}</span>` : ''}${target ? `<small class="notice-go">${target.kind === 'topic' ? '打开话题' : '打开自制谱'} ↗</small>` : ''}${unread ? '<i class="msg-dot" aria-label="未读"></i>' : ''}</button></li>`;
+              return `<li class="${unread ? 'unread' : ''}"><button type="button" class="notice-row${target ? ' has-target' : ''}" data-notice="${i}"><span class="msg-line"><b>${marked(title || '系统通知', e)}</b><time>${e(when(pick(r, 'SendTime', 'AddTime', 'CreateTime', 'Time')))}</time></span>${text ? `<span class="msg-text">${marked(text, e)}</span>` : ''}${target ? `<small class="notice-go">${{ topic: '打开话题', reply: '打开回复', music: '打开自制谱' }[target.kind]} #${target.id} ↗</small>` : ''}${unread ? '<i class="msg-dot" aria-label="未读"></i>' : ''}</button></li>`;
             })
             .join('')
         : `<li class="empty-state">${rows.length ? '已读取的通知里没有这一类' : '没有系统通知'}</li>`;
@@ -200,7 +223,7 @@
         }
       }
       const target = targetOf(r);
-      if (target?.kind === 'topic') h.openTopic?.(target.id);
+      if (target?.kind === 'topic' || target?.kind === 'reply') h.openTopic?.(target.id);
       else if (target?.kind === 'music') h.openMusic?.(target.id);
     }
     box.querySelector('#msgAllRead').onclick = async (event) => {
@@ -453,16 +476,23 @@
       .catch(() => {});
     const mine = (r) => truthy(r.IsAuthor) || (me() && num(r.UserID) === me());
     const author = (r) =>
-      `${faceHtml(faceOf(r), e)}<span class="topic-who"><b>${e(pick(r, 'UserName', 'NickName') || '玩家')}</b>${num(r.UserID) ? `<button type="button" class="link-button" data-player="${num(r.UserID)}">ID ${num(r.UserID)}</button>` : ''}${mine(r) ? '<em class="tiny-tag">我</em>' : ''}</span><time>${e(pick(r, 'AddTimeText') || when(pick(r, 'AddTime', 'CreateTime')))}</time>`;
+      `${faceHtml(faceOf(r), e)}<span class="topic-who"><b>${e(pick(r, 'UserName', 'NickName') || '玩家')}</b>${num(r.UserID) ? `<button type="button" class="link-button" data-player="${num(r.UserID)}">ID ${num(r.UserID)}</button>` : ''}${mine(r) ? '<em class="tiny-tag">我</em>' : ''}</span><span class="topic-when"><time>${e(pick(r, 'AddTimeText') || when(pick(r, 'AddTime', 'CreateTime')))}</time>${num(r.TopicID) ? `<small class="topic-code" title="话题编号">#${num(r.TopicID)}</small>` : ''}</span>`;
     const photos = (r, all) => {
       const list = (Array.isArray(r.PhotoList) ? r.PhotoList : [])
         .map((p) => ({ thumb: A.mediaURL(p.Thumbnail || p.Url), full: A.mediaURL(p.Url || p.Thumbnail) }))
         .filter((p) => p.thumb);
       const shown = all ? list : list.slice(0, 3);
       return shown.length
-        ? `<span class="topic-photos">${shown.map((p) => `<a href="${e(p.full)}" target="_blank" rel="noopener noreferrer"><img src="${e(p.thumb)}" alt="话题图片" loading="lazy" referrerpolicy="no-referrer"></a>`).join('')}${!all && list.length > 3 ? `<small>共 ${list.length} 张</small>` : ''}</span>`
+        ? `<span class="topic-photos">${shown.map((p) => `<button type="button" class="topic-photo" data-image="${e(p.full)}" aria-label="查看图片"><img src="${e(p.thumb)}" alt="话题图片" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}${!all && list.length > 3 ? `<small>共 ${list.length} 张</small>` : ''}</span>`
         : '';
     };
+    // pictures open in the viewer (the storage would download them)
+    box.addEventListener('click', (event) => {
+      const b = event.target.closest('[data-image]');
+      if (!b || !root.DCImageView) return;
+      event.stopPropagation();
+      root.DCImageView.open(b.dataset.image, e);
+    });
     const bindPlayers = (el) => {
       for (const b of el.querySelectorAll('[data-player]'))
         b.onclick = (event) => {
@@ -538,7 +568,7 @@
         return false;
       }
     };
-    async function openTopic(r) {
+    async function openTopic(r, focus = 0) {
       const id = num(pick(r, 'TopicID', 'ID'));
       const view = box.querySelector('#topicView');
       view.hidden = false;
@@ -550,18 +580,54 @@
       };
       view.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
       let replyTo = null;
-      const [topic, replies] = await Promise.all([
+      const [topic, replies, focused, under] = await Promise.all([
         request('/api/Topic/GetTopic', { params: { topicId: id } }).catch(() => r),
         request('/api/Topic/GetReplies', { params: { topicId: id, page: 1, pagesize: 50 } }).catch(() => []),
+        focus ? request('/api/Topic/GetTopic', { params: { topicId: focus } }).catch(() => null) : null,
+        focus
+          ? request('/api/Topic/GetReplies', { params: { topicId: focus, page: 1, pagesize: 50 } }).catch(
+              () => [],
+            )
+          : [],
       ]);
       if (!isCurrent()) return;
       const t = topic && typeof topic === 'object' && !Array.isArray(topic) ? { ...r, ...topic } : r;
       const list = A.list(replies);
+      const sub = (x) =>
+        `<li class="topic-sub"><div class="topic-author">${author(x)}</div><div class="topic-text">${rich(x.Content, e) || '（没有文字）'}</div>${photos(x, true)}</li>`;
+      // the reply a 系统通知 points at, with the replies under it (楼中楼)
+      const focusCard = !focus
+        ? ''
+        : focused && typeof focused === 'object' && num(focused.TopicID)
+          ? `<section class="topic-focus"><h5>通知所指的回复</h5><div class="topic-author">${author(focused)}</div><div class="topic-text">${rich(focused.Content, e) || '（没有文字）'}</div>${photos(focused, true)}<ul class="msg-list topic-subs">${A.list(under).map(sub).join('') || '<li class="empty-state">这条回复下没有回复</li>'}</ul></section>`
+          : `<section class="topic-focus"><h5>通知所指的回复 #${focus}</h5><p class="field-hint">这条回复可能已被删除。</p></section>`;
       const replyCard = (x, i) =>
-        `<li data-reply="${i}"><div class="topic-author">${author(x)}</div><div class="topic-text">${rich(x.Content, e) || '（没有文字）'}</div>${photos(x, true)}<footer class="topic-tools"><button type="button" class="comment-tool ${truthy(x.IsLiked) ? 'on' : ''}" data-like-reply="${i}">${truthy(x.IsLiked) ? '已赞' : '赞'} ${num(x.LikeCount)}</button>${t.ReplyForbidden ? '' : `<button type="button" class="comment-tool" data-reply-to="${i}">回复</button>`}${mine(x) ? `<button type="button" class="comment-tool danger-text" data-delete-reply="${i}">删除</button>` : ''}</footer></li>`;
+        `<li data-reply="${i}" data-topic-id="${num(x.TopicID)}"><div class="topic-author">${author(x)}</div><div class="topic-text">${rich(x.Content, e) || '（没有文字）'}</div>${photos(x, true)}<footer class="topic-tools"><button type="button" class="comment-tool ${truthy(x.IsLiked) ? 'on' : ''}" data-like-reply="${i}">${truthy(x.IsLiked) ? '已赞' : '赞'} ${num(x.LikeCount)}</button>${t.ReplyForbidden ? '' : `<button type="button" class="comment-tool" data-reply-to="${i}">回复</button>`}${mine(x) ? `<button type="button" class="comment-tool danger-text" data-delete-reply="${i}">删除</button>` : ''}${num(x.ReplyCount) ? `<button type="button" class="comment-tool" data-subs="${i}" aria-expanded="false">${num(x.ReplyCount)} 条回复 ▾</button>` : ''}</footer><ul class="msg-list topic-subs" hidden></ul></li>`;
       view.querySelector('.empty-state').outerHTML =
-        `<article class="topic-body"><div class="topic-author">${author(t)}</div><div class="topic-text">${rich(t.Content, e) || '（没有文字）'}</div>${photos(t, true)}${t.VideoCover ? '<p class="field-hint">这条话题含视频，请在官方 App 里观看。</p>' : ''}<footer class="topic-tools"><button type="button" class="comment-tool ${truthy(t.IsLiked) ? 'on' : ''}" id="topicLike">${truthy(t.IsLiked) ? '已赞' : '赞'} ${num(t.LikeCount)}</button><small>浏览 ${num(t.VisitCount)}</small>${mine(t) ? '<button type="button" class="comment-tool danger-text" id="topicDelete">删除我的话题</button>' : ''}</footer></article><h5>回复 ${list.length}${num(t.ReplyCount) > list.length ? ' / ' + num(t.ReplyCount) : ''}</h5><ul class="msg-list topic-replies">${list.map(replyCard).join('') || '<li class="empty-state">还没有回复</li>'}</ul>${t.ReplyForbidden ? '<p class="field-hint">作者关闭了回复。</p>' : `<div id="topicReplyBox"><p class="field-hint" id="topicReplyTo">回复楼主</p>${F() ? F().editorView(e, { tips: '写下回复…', starsWanted: false, note: '回复以当前账号公开发表在话题圈。' }) : ''}</div>`}`;
+        `${focusCard}<article class="topic-body"><div class="topic-author">${author(t)}</div><div class="topic-text">${rich(t.Content, e) || '（没有文字）'}</div>${photos(t, true)}${t.VideoCover ? '<p class="field-hint">这条话题含视频，请在官方 App 里观看。</p>' : ''}<footer class="topic-tools"><button type="button" class="comment-tool ${truthy(t.IsLiked) ? 'on' : ''}" id="topicLike">${truthy(t.IsLiked) ? '已赞' : '赞'} ${num(t.LikeCount)}</button><small>浏览 ${num(t.VisitCount)}</small>${mine(t) ? '<button type="button" class="comment-tool danger-text" id="topicDelete">删除我的话题</button>' : ''}</footer></article><h5>回复 ${list.length}${num(t.ReplyCount) > list.length ? ' / ' + num(t.ReplyCount) : ''}</h5><ul class="msg-list topic-replies">${list.map(replyCard).join('') || '<li class="empty-state">还没有回复</li>'}</ul>${t.ReplyForbidden ? '<p class="field-hint">作者关闭了回复。</p>' : `<div id="topicReplyBox"><p class="field-hint" id="topicReplyTo">回复楼主</p>${F() ? F().editorView(e, { tips: '写下回复…', starsWanted: false, note: '回复以当前账号公开发表在话题圈。' }) : ''}</div>`}`;
       bindPlayers(view);
+      for (const b of view.querySelectorAll('[data-subs]'))
+        b.onclick = async () => {
+          const card = b.closest('li'),
+            box2 = card.querySelector('.topic-subs');
+          const open = b.getAttribute('aria-expanded') !== 'true';
+          b.setAttribute('aria-expanded', String(open));
+          box2.hidden = !open;
+          if (!open || box2.childElementCount) return;
+          box2.innerHTML = '<li class="empty-state">正在读取…</li>';
+          try {
+            const subs = A.list(
+              await request('/api/Topic/GetReplies', {
+                params: { topicId: num(list[+b.dataset.subs].TopicID), page: 1, pagesize: 50 },
+              }),
+            );
+            box2.innerHTML = subs.map(sub).join('') || '<li class="empty-state">没有回复</li>';
+            bindPlayers(box2);
+          } catch (err) {
+            box2.innerHTML = `<li class="empty-state">${e(err.message)}</li>`;
+          }
+        };
+      if (focus) view.querySelector('.topic-focus')?.scrollIntoView?.({ block: 'start' });
       view.querySelector('#topicLike').onclick = (event) => like(t, event.currentTarget);
       view.querySelector('#topicDelete')?.addEventListener('click', async () => {
         if (!(await remove(t, '话题'))) return;
@@ -653,8 +719,25 @@
     box.querySelector('#topicMore').onclick = () => load(false).catch((err) => status(err.message));
     await load(true);
     // from a 系统通知 that leads to a topic
+    // (a reply is shown in its topic: GetTopic tells its RootID; a post that is gone still shows its number)
     const start = num(h.topicStart?.());
-    if (start && isCurrent()) openTopic({ TopicID: start });
+    if (start && isCurrent()) {
+      const post = await request('/api/Topic/GetTopic', { params: { topicId: start } }).catch(() => null);
+      if (!isCurrent()) return;
+      const rootId = num(post?.RootID) || num(post?.ParentID);
+      if (post && rootId && rootId !== start && num(post.Lev) !== 1) openTopic({ TopicID: rootId }, start);
+      else if (post) openTopic({ ...post, TopicID: start });
+      else {
+        const view = box.querySelector('#topicView');
+        view.hidden = false;
+        box.classList.add('topic-open');
+        view.innerHTML = `<header class="msg-head"><button type="button" class="chat-back" aria-label="返回话题列表">‹</button><h4>话题 #${start}</h4></header><p class="empty-state">没有读到这条帖子，可能已被删除。帖子编号 #${start}。</p>`;
+        view.querySelector('.chat-back').onclick = () => {
+          view.hidden = true;
+          box.classList.remove('topic-open');
+        };
+      }
+    }
   }
 
   /* 私信提醒: unread counts as badges on the 系统通知 / 私信 tabs (at most every 5 minutes). */
@@ -694,6 +777,8 @@
     ORDERS,
     KEYWORDS,
     KINDS,
+    GROUPS,
+    groupOf,
     plain,
     when,
   };

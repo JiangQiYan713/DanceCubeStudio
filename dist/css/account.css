@@ -3364,3 +3364,118 @@ html[data-device='phone'] .guest-entries {
 .player-best {
   margin-top: 8px;
 }
+
+/* 6.18.10 picture viewer, topic numbers, replies under replies, long chat previews */
+.image-view {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  background: rgb(0 0 0 / 0.88);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.image-view-stage {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+.image-view-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transform-origin: center;
+  user-select: none;
+  cursor: zoom-in;
+}
+.image-view-close {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 22px;
+  background: rgb(0 0 0 / 0.5);
+  color: #fff;
+  border: 1px solid rgb(255 255 255 / 0.3);
+}
+.image-view-info {
+  display: grid;
+  gap: 2px;
+  padding: 10px 16px max(12px, env(safe-area-inset-bottom));
+  color: #eee;
+  background: rgb(0 0 0 / 0.6);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.image-view-info small {
+  color: #aaa;
+}
+.topic-photo {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  min-height: 0;
+}
+.topic-when {
+  display: grid;
+  justify-items: end;
+  flex: none;
+}
+.topic-when time {
+  color: var(--muted);
+  font-size: 12px;
+}
+.topic-code {
+  color: var(--muted);
+  opacity: 0.75;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.topic-subs {
+  margin: 8px 0 0 14px;
+  padding-left: 10px;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+.topic-subs > li {
+  display: grid;
+  gap: 4px;
+}
+.topic-focus {
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--border));
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  display: grid;
+  gap: 6px;
+}
+.topic-focus h5 {
+  margin: 0;
+  color: var(--accent);
+}
+/* a very long last message wraps in its row instead of widening the list */
+.msg-chats > * {
+  min-width: 0;
+}
+.chat-row {
+  min-width: 0;
+}
+.chat-row .chat-text {
+  min-width: 0;
+  flex: 1;
+}
+.chat-row .chat-text small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.chat-bubble {
+  overflow-wrap: anywhere;
+}
