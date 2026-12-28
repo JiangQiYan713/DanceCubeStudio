@@ -3647,3 +3647,38 @@ html[data-device='phone'] .bag-filters select {
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
 }
+/* 6.18.14: “名字 | ID”: the ID grey, not bold */
+.row-id {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.9em;
+}
+.chat-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-years {
+  margin-bottom: 8px;
+}
+/* the name gives way, the ID always shows */
+.play-main h5.id-title,
+.chat-name {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+.play-main h5.id-title > span,
+.chat-name > b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.id-title .row-id,
+.chat-name .row-id {
+  flex: none;
+  white-space: nowrap;
+  margin-left: 0.3em;
+}

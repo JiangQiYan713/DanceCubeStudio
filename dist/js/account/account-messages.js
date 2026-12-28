@@ -100,6 +100,16 @@
   };
   const truthy = (v) => [true, 1, '1', 'true', 'True'].includes(v);
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  /** The year (China time) of an official time, 0 when there is none. */
+  function yearOf(value) {
+    if (!value) return 0;
+    const text = String(value),
+      ms = /^\/Date\((\d+)/.exec(text)?.[1],
+      date = ms
+        ? new Date(+ms)
+        : new Date(text.replace(' ', 'T') + (/[+Z]/.test(text.slice(10)) ? '' : '+08:00'));
+    return Number.isNaN(date.getTime()) ? 0 : new Date(date.getTime() + 8 * 3600e3).getUTCFullYear();
+  }
   function when(value) {
     if (!value) return '';
     const text = String(value);
@@ -343,9 +353,10 @@
       const p = person(r),
         n = unreadOfRow(r),
         seen = previews.get(p.id);
-      return `<span class="chat-text"><b>${e(p.name || '玩家')}</b><small>${n ? `${n} 条未读 · 打开查看` : seen ? e(seen.text.slice(0, 60)) || '（表情）' : 'ID ' + p.id}</small></span><span class="chat-side"><time>${seen ? e(when(seen.time)) : ''}</time>${n ? `<i class="badge">${n}</i>` : ''}</span>`;
+      // 6.18.14: the ID stays on the first line (it used to be the placeholder the preview replaced)
+      return `<span class="chat-text"><span class="chat-name"><b>${e(p.name || '玩家')}</b>${p.id ? `<span class="row-id"> | ${p.id}</span>` : ''}</span><small>${n ? `${n} 条未读 · 打开查看` : seen ? e(seen.text.slice(0, 60)) || '（表情）' : '…'}</small></span><span class="chat-side"><time>${seen ? e(when(seen.time)) : ''}</time>${n ? `<i class="badge">${n}</i>` : ''}</span>`;
     };
-    box.innerHTML = `<header class="msg-head"><h3>私信</h3><span class="msg-unread ${anyUnread ? 'on' : ''}">${anyUnread ? '有未读私信' : rows.length ? '没有未读' : ''}</span></header><p class="field-hint">会话按最近联系排列。打开会话时官方会把其中的消息记为已读；没有未读的会话在列表里显示最后一条。</p><div class="msg-chats"><ul class="msg-list chat-list">${
+    box.innerHTML = `<header class="msg-head"><h3>私信</h3><span class="msg-unread ${anyUnread ? 'on' : ''}">${anyUnread ? '有未读私信' : rows.length ? '没有未读' : ''}</span></header><div class="notice-kinds chat-years" role="tablist" aria-label="按年份" hidden></div><p class="field-hint">会话按最近联系排列，按最后一条消息的年份分组。打开会话时官方会把其中的消息记为已读；没有未读的会话在列表里显示最后一条。<span id="chatYearsLoad"></span></p><div class="msg-chats"><ul class="msg-list chat-list">${
       rows.length
         ? rows
             .map(
@@ -363,50 +374,81 @@
       b.querySelector('.chat-side').remove();
       b.insertAdjacentHTML('beforeend', line(rows[i]));
     };
-    // previews for the rows on screen, a few at a time
-    const queue = [],
-      asked = new Set();
+    /* 6.18.14: tabs by year, this year first, a year only when it has conversations. The official list has no
+       time, so the last message of every conversation is read (a few at a time, top first). A conversation with
+       unread messages is not read (that would mark it read): the list is newest first, so it takes the year of
+       the nearest conversation above it, or this year at the top. */
+    const thisYear = yearOf(new Date().toISOString());
+    let year = 0,
+      chosen = false;
+    const known = (i) => {
+      const p = previews.get(person(rows[i]).id);
+      return p ? yearOf(p.time) || -1 : 0;
+    };
+    // > 0 a year; 0 not read yet; a conversation with unread messages, or whose last message has no time,
+    // takes the year of the nearest one above it that has one
+    const yearOfRow = (i) => {
+      for (let j = i; j >= 0; j--) {
+        const y = known(j);
+        if (y > 0) return y;
+        if (y === 0 && !unreadOfRow(rows[j])) return 0;
+      }
+      return thisYear;
+    };
+    const paintYears = () => {
+      const years = [...new Set(rows.map((_, i) => yearOfRow(i)).filter((y) => y > 0))].sort((a, b) => b - a);
+      if (!chosen || !years.includes(year)) year = years[0] || 0;
+      const tabs = box.querySelector('.chat-years');
+      tabs.hidden = !years.length;
+      tabs.innerHTML = years
+        .map(
+          (y) =>
+            `<button type="button" role="tab" data-year="${y}" aria-selected="${y === year}">${y}</button>`,
+        )
+        .join('');
+      for (const t of tabs.querySelectorAll('[data-year]'))
+        t.onclick = () => {
+          year = +t.dataset.year;
+          chosen = true;
+          paintYears();
+        };
+      box.querySelectorAll('.chat-list > li').forEach((li, i) => {
+        if (li.querySelector('[data-chat]')) li.hidden = yearOfRow(i) !== year;
+      });
+      const left = rows.filter((_, i) => !yearOfRow(i)).length;
+      box.querySelector('#chatYearsLoad').textContent = left ? ` 正在读取各会话的时间，还剩 ${left} 个…` : '';
+    };
+    const queue = rows
+      .map((_, i) => i)
+      .filter((i) => !unreadOfRow(rows[i]) && !previews.has(person(rows[i]).id));
     let running = 0;
     const pump = () => {
-      while (running < 3 && queue.length) {
+      while (running < 4 && queue.length && isCurrent()) {
         const i = queue.shift(),
-          r = rows[i],
-          p = person(r);
-        if (unreadOfRow(r) || previews.has(p.id)) continue;
+          p = person(rows[i]);
         running++;
         request('/api/Message/GetMessageListByOtherID', { params: { otherId: p.id, page: 1, pagesize: 1 } })
           .then((data) => {
             const m = (Array.isArray(data?.MessageList) ? data.MessageList : A.list(data))[0];
-            if (m)
-              previews.set(p.id, {
-                time: pick(m, 'SendTime', 'AddTime'),
-                text: plain(pick(m, 'Content', 'Message')),
-              });
-            if (isCurrent()) repaintRow(i);
+            previews.set(
+              p.id,
+              m
+                ? { time: pick(m, 'SendTime', 'AddTime'), text: plain(pick(m, 'Content', 'Message')) }
+                : { time: '', text: '' },
+            );
           })
-          .catch(() => {})
+          .catch(() => previews.set(p.id, { time: '', text: '' }))
           .finally(() => {
             running--;
+            if (!isCurrent()) return;
+            repaintRow(i);
+            paintYears();
             pump();
           });
       }
     };
-    const want = (i) => {
-      if (asked.has(i)) return;
-      asked.add(i);
-      queue.push(i);
-      pump();
-    };
-    if (root.IntersectionObserver) {
-      const seen = new IntersectionObserver((items) => {
-        for (const it of items)
-          if (it.isIntersecting) {
-            seen.unobserve(it.target);
-            want(+it.target.dataset.chat);
-          }
-      });
-      for (const b of box.querySelectorAll('[data-chat]')) seen.observe(b);
-    } else rows.slice(0, 12).forEach((_, i) => want(i));
+    paintYears();
+    pump();
 
     for (const b of box.querySelectorAll('[data-chat]')) b.onclick = () => openChat(+b.dataset.chat);
     async function openChat(i) {

@@ -83,13 +83,16 @@
       const tag = oldTag(item);
       return tag ? `<b class="tier-chip old" style="--tier:${tag[2]}">${tag[1]}</b>` : '';
     };
+  // 6.18.14: “曲名 | 歌曲 ID”, the ID grey and not bold, as in the chat list
+  const songId = (row) =>
+    Number(row.MusicID) > 0 ? `<span class="row-id"> | ${Number(row.MusicID)}</span>` : '';
   /* h: { esc } */
   function playRow(row, index, h) {
     const e = h.esc,
       s = score(row),
       t = tier(row),
       total = s.judge.reduce((sum, [, v]) => sum + v, 0);
-    return `<article class="play-row" data-card-index="${index}">${badge(row, h, t.level || '♫', t.color)}<div class="play-main"><h5>${e(s.title)}</h5><p>${chip(t)}<small>${e([s.time.slice(5, 16), sourceText(row)].filter(Boolean).join(' · '))}</small></p>${total ? `<div class="judge-bar">${s.judge.map(([name, v]) => (v ? `<i class="${name.toLowerCase()}" style="flex:${v}"></i>` : '')).join('')}</div><dl class="score-judge">${s.judge.map(([name, v]) => `<div class="${name.toLowerCase()}"><dt>${name}</dt><dd>${shown(v)}</dd></div>`).join('')}</dl>` : ''}</div><div class="score-result"><b>${accuracy(s)}</b><span>${shown(s.score)} 分</span><span>${shown(s.combo)} 连击</span>${resultTag(s)}</div></article>`;
+    return `<article class="play-row" data-card-index="${index}">${badge(row, h, t.level || '♫', t.color)}<div class="play-main"><h5 class="id-title"><span>${e(s.title)}</span>${songId(row)}</h5><p>${chip(t)}<small>${e([s.time.slice(5, 16), sourceText(row)].filter(Boolean).join(' · '))}</small></p>${total ? `<div class="judge-bar">${s.judge.map(([name, v]) => (v ? `<i class="${name.toLowerCase()}" style="flex:${v}"></i>` : '')).join('')}</div><dl class="score-judge">${s.judge.map(([name, v]) => `<div class="${name.toLowerCase()}"><dt>${name}</dt><dd>${shown(v)}</dd></div>`).join('')}</dl>` : ''}</div><div class="score-result"><b>${accuracy(s)}</b><span>${shown(s.score)} 分</span><span>${shown(s.combo)} 连击</span>${resultTag(s)}</div></article>`;
   }
   /* One best score: a song at one difficulty. The official list gives combo and miss, no judgements. */
   function bestRow(row, index, h) {
@@ -97,7 +100,7 @@
       s = score(row),
       t = tier(row),
       when = s.time ? '达成 ' + s.time.slice(0, 16) : '';
-    return `<article class="play-row best-row" data-card-index="${index}">${badge(row, h, t.level || '♫', t.color)}<div class="play-main"><h5>${e(s.title)}</h5><p>${chip(t)}${oldChip(row)}<small>${e([when, sourceText(row)].filter(Boolean).join(' · '))}</small></p>${s.combo !== null && s.miss !== null && s.combo + s.miss > 0 ? `<div class="judge-bar" title="最大连击与 Miss 的比例">${s.combo ? `<i class="perfect" style="flex:${s.combo}"></i>` : ''}${s.miss ? `<i class="miss" style="flex:${s.miss}"></i>` : ''}</div><dl class="score-judge"><div class="perfect"><dt>最大连击</dt><dd>${shown(s.combo)}</dd></div><div class="miss"><dt>Miss</dt><dd>${shown(s.miss)}</dd></div>${s.rank > 0 ? `<div><dt>全国</dt><dd>第 ${shown(s.rank)}</dd></div>` : ''}</dl>` : ''}</div><div class="score-result"><b>${accuracy(s)}</b><span>${shown(s.score)} 分</span>${resultTag(s)}</div></article>`;
+    return `<article class="play-row best-row" data-card-index="${index}">${badge(row, h, t.level || '♫', t.color)}<div class="play-main"><h5 class="id-title"><span>${e(s.title)}</span>${songId(row)}</h5><p>${chip(t)}${oldChip(row)}<small>${e([when, sourceText(row)].filter(Boolean).join(' · '))}</small></p>${s.combo !== null && s.miss !== null && s.combo + s.miss > 0 ? `<div class="judge-bar" title="最大连击与 Miss 的比例">${s.combo ? `<i class="perfect" style="flex:${s.combo}"></i>` : ''}${s.miss ? `<i class="miss" style="flex:${s.miss}"></i>` : ''}</div><dl class="score-judge"><div class="perfect"><dt>最大连击</dt><dd>${shown(s.combo)}</dd></div><div class="miss"><dt>Miss</dt><dd>${shown(s.miss)}</dd></div>${s.rank > 0 ? `<div><dt>全国</dt><dd>第 ${shown(s.rank)}</dd></div>` : ''}</dl>` : ''}</div><div class="score-result"><b>${accuracy(s)}</b><span>${shown(s.score)} 分</span>${resultTag(s)}</div></article>`;
   }
   /** Every record of GetMyRankNew answers as one row each, with its song; the same song and slot once. */
   function bestRecords(groups) {
