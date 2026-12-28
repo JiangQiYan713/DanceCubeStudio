@@ -503,6 +503,7 @@
         esc: hooks.esc,
         toast: hooks.toast,
         me: active()?.user?.id,
+        covers: (rows, view, box, signal) => coverInto(rows, view, box, signal).catch(() => {}),
         openTeam(teamId) {
           my.peopleStart = { type: 'team', id: Number(teamId) };
           go('people');
@@ -641,6 +642,17 @@
           request,
           openPlayer,
           me: () => active()?.user?.id,
+          // 6.18.9: a 系统通知 leads to its topic or custom chart, as in the official app
+          openTopic: (topicId) => {
+            my.topicStart = Number(topicId);
+            go('topics');
+          },
+          topicStart: () => {
+            const id = my.topicStart;
+            my.topicStart = null;
+            return id;
+          },
+          openMusic: (musicId) => musicDetail({ MusicID: Number(musicId) }),
           esc: hooks.esc,
           body: content,
           status,
@@ -1511,9 +1523,12 @@
   /* Covers of custom charts, one song after the other. Official songs have none, so they are not asked for. */
   async function fillCovers(rows, view) {
     stopEnrichment();
-    const controller = (enrichmentController = new AbortController()),
-      { signal } = controller,
-      box = $('recordRows');
+    const controller = (enrichmentController = new AbortController());
+    await coverInto(rows, view, $('recordRows'), controller.signal);
+    if (enrichmentController === controller) enrichmentController = null;
+  }
+  /* 6.18.9: the same for any list of record cards (the player page too). */
+  async function coverInto(rows, view, box, signal) {
     for (const [index, row] of rows.entries()) {
       const id = A.musicId(row);
       if (!id || row.__cover) continue;
@@ -1539,7 +1554,6 @@
       const old = box.querySelector(`[data-card-index="${index}"]`);
       if (old) swapCard(old, view(row, index));
     }
-    if (enrichmentController === controller) enrichmentController = null;
   }
   function renderDataView(data, kind) {
     const items = A.list(data);

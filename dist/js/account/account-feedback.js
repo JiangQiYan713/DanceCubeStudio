@@ -208,13 +208,17 @@
       starsWanted = true,
       mine = 0,
       note = '评论以当前账号公开发表，每人每张谱面只能评论一次，删除后可以重写。',
+      formats = '格式（加粗、斜体、颜色、字号、表情）在官方 App 里同样显示。',
+      max = MAX_TEXT,
+      send = '发表',
     } = {},
   ) {
-    return `<form class="comment-editor" data-comment-form>${starsWanted ? `<div class="star-pick" role="radiogroup" aria-label="评分">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" data-star="${n}" aria-checked="${n === mine}" aria-label="${n} 星">★</button>`).join('')}<small data-star-text>${mine ? mine + ' 星' : '请选择评分（必选）'}</small></div>` : ''}<div class="comment-toolbar" role="toolbar" aria-label="文字格式"><button type="button" data-format="bold" title="加粗"><b>B</b></button><button type="button" data-format="italic" title="斜体"><i>I</i></button><button type="button" data-format="underline" title="下划线"><u>U</u></button><button type="button" data-format="strikeThrough" title="删除线"><s>S</s></button><select data-format-color aria-label="文字颜色">${COLORS.map(([n, v]) => `<option value="${v}">${v ? '● ' : ''}${n}</option>`).join('')}</select><select data-format-size aria-label="文字大小">${SIZES.map(([n, v]) => `<option value="${v}" ${v ? '' : 'selected'}>${n}</option>`).join('')}</select><button type="button" data-emoji-open aria-expanded="false" title="官方表情">☺ 表情</button></div><div class="emoji-grid" data-emoji-grid hidden></div><div class="comment-input" contenteditable="true" role="textbox" aria-multiline="true" aria-label="评论内容" data-placeholder="${e(tips)}"></div><div class="comment-preview-line"><small data-comment-count>0 / ${MAX_TEXT}</small><span class="comment-actions"><button type="button" data-comment-cancel>取消</button><button type="submit" class="primary" data-comment-send>发表</button></span></div><p class="field-hint">格式（加粗、斜体、颜色、字号、表情）在官方 App 里同样显示。${e(note)}</p></form>`;
+    return `<form class="comment-editor" data-comment-form data-max="${max}">${starsWanted ? `<div class="star-pick" role="radiogroup" aria-label="评分">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" data-star="${n}" aria-checked="${n === mine}" aria-label="${n} 星">★</button>`).join('')}<small data-star-text>${mine ? mine + ' 星' : '请选择评分（必选）'}</small></div>` : ''}<div class="comment-toolbar" role="toolbar" aria-label="文字格式"><button type="button" data-format="bold" title="加粗"><b>B</b></button><button type="button" data-format="italic" title="斜体"><i>I</i></button><button type="button" data-format="underline" title="下划线"><u>U</u></button><button type="button" data-format="strikeThrough" title="删除线"><s>S</s></button><select data-format-color aria-label="文字颜色">${COLORS.map(([n, v]) => `<option value="${v}">${v ? '● ' : ''}${n}</option>`).join('')}</select><select data-format-size aria-label="文字大小">${SIZES.map(([n, v]) => `<option value="${v}" ${v ? '' : 'selected'}>${n}</option>`).join('')}</select><button type="button" data-emoji-open aria-expanded="false" title="官方表情">☺ 表情</button></div><div class="emoji-grid" data-emoji-grid hidden></div><div class="comment-input" contenteditable="true" role="textbox" aria-multiline="true" aria-label="评论内容" data-placeholder="${e(tips)}"></div><div class="comment-preview-line"><small data-comment-count>0 / ${max}</small><span class="comment-actions"><button type="button" data-comment-cancel>取消</button><button type="submit" class="primary" data-comment-send>${e(send)}</button></span></div><p class="field-hint">${e(formats)}${e(note)}</p></form>`;
   }
   function bindEditor(form, { onSend, onCancel }) {
     const input = form.querySelector('.comment-input'),
-      count = form.querySelector('[data-comment-count]');
+      count = form.querySelector('[data-comment-count]'),
+      max = number(form.dataset.max) || MAX_TEXT;
     let starValue = number(form.querySelector('[aria-checked="true"]')?.dataset.star);
     const exec = (command, value) => {
       input.focus();
@@ -228,8 +232,8 @@
     };
     const update = () => {
       const n = plain(input.innerHTML).length;
-      count.textContent = n + ' / ' + MAX_TEXT;
-      count.classList.toggle('over', n > MAX_TEXT);
+      count.textContent = n + ' / ' + max;
+      count.classList.toggle('over', n > max);
     };
     input.addEventListener('input', update);
     // Pasted text arrives without its formatting, so only the list's own formats are ever in the box.
@@ -298,7 +302,7 @@
       const html = outgoing(input.innerHTML),
         text = plain(html);
       if (!text && !/<img /.test(html)) return onSend.error('请先写下评论内容');
-      if (text.length > MAX_TEXT) return onSend.error(`评论最多 ${MAX_TEXT} 字`);
+      if (text.length > max) return onSend.error(`最多 ${max} 字`);
       if (form.querySelector('[data-star]') && !starValue) return onSend.error('请选择评分');
       const send = form.querySelector('[data-comment-send]');
       send.disabled = true;

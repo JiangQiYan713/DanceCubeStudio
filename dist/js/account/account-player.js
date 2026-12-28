@@ -48,6 +48,7 @@
       current = () => run === opened && !!layer,
       cache = new Map();
     let info = null,
+      coverController = null,
       tab = 0,
       shown = PAGE,
       busy = false;
@@ -106,7 +107,13 @@
           const data = await h.request('/api/User/GetMyRankNew', {
             params: { musicIndex: at + 1, userId: id },
           });
-          cache.set(at, root.DCAccountRecords.songs(A.list(data)));
+          // 6.18.9: one row per chart, newest first, drawn like the own best scores (cover, difficulty, time)
+          cache.set(
+            at,
+            root.DCAccountRecords.bestRecords([A.list(data)]).sort((a, b) =>
+              String(b.RecordTime || '').localeCompare(String(a.RecordTime || '')),
+            ),
+          );
         } catch (err) {
           if (current() && tab === at)
             box.innerHTML = `<p class="account-note">成绩读取未完成：${e(err.message)}</p>`;
@@ -117,13 +124,21 @@
       const list = cache.get(at),
         target = layer.querySelector('#playerScores');
       target.innerHTML = list.length
-        ? `<p class="field-hint">${list.length} 首</p><div class="account-records best-grid">${list
+        ? `<p class="field-hint">${list.length} 条成绩 · ${new Set(list.map((r) => r.MusicID)).size} 首</p><div class="play-list player-best">${list
             .slice(0, shown)
-            .map((song, i) => root.DCAccountRecords.songCard(song, i, { esc: e }))
+            .map((row, i) => root.DCAccountRecords.bestRow(row, i, { esc: e }))
             .join(
               '',
-            )}</div>${list.length > shown ? `<button type="button" data-player-more>再显示 ${Math.min(PAGE, list.length - shown)} 首</button>` : ''}`
+            )}</div>${list.length > shown ? `<button type="button" data-player-more>再显示 ${Math.min(PAGE, list.length - shown)} 条</button>` : ''}`
         : '<p class="empty-state">无数据返回</p>';
+      coverController?.abort();
+      coverController = new AbortController();
+      h.covers?.(
+        list.slice(0, shown),
+        (row, i) => root.DCAccountRecords.bestRow(row, i, { esc: e }),
+        target.querySelector('.player-best'),
+        coverController.signal,
+      );
       const more = target.querySelector('[data-player-more]');
       if (more)
         more.onclick = () => {

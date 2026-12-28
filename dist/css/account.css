@@ -3287,3 +3287,80 @@ html[data-device='phone'] .guest-entries {
 .account-messages.topic-open :is(.topic-boards, .topic-order, #topicList, .msg-more) {
   display: none;
 }
+
+/* 6.18.9 系统通知 categories, jumps, unread state; 私信 send box; 发布话题 */
+.notice-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 4px;
+}
+.notice-kinds button {
+  border-radius: 999px;
+  min-height: 32px;
+  padding: 0 12px;
+}
+.notice-kinds button small {
+  color: var(--muted);
+  margin-left: 2px;
+}
+.notice-kinds button[aria-selected='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.notice-go {
+  color: var(--accent);
+  font-size: 12px;
+}
+.msg-unread:not(.on) {
+  color: var(--muted);
+}
+.msg-head #msgAllRead,
+.msg-head #topicNew {
+  margin-left: auto;
+}
+.msg-head .msg-unread + #msgAllRead {
+  margin-left: 8px;
+}
+.tab-badge.dot {
+  min-width: 10px;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border-radius: 50%;
+}
+.chat-send {
+  margin-top: 8px;
+}
+.chat-rich {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.chat-row .chat-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+.topic-compose {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px;
+  margin: 8px 0;
+  display: grid;
+  gap: 8px;
+}
+.topic-compose h4 {
+  margin: 0;
+}
+.topic-compose .field {
+  max-width: 220px;
+}
+.player-best {
+  margin-top: 8px;
+}

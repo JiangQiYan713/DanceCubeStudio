@@ -29,7 +29,32 @@
     [4, '最新回复'],
   ];
   // 系统通知: words shown in the theme's accent colour
-  const KEYWORDS = ['活动', '赠送', '赞', '回复', '评论', '奖励', '金币'];
+  const KEYWORDS = ['活动', '赠送', '赞', '回复', '评论', '奖励', '金币', '战队', '自制谱收入', '天梯赛'];
+  // 系统通知 categories, by priority (the first that matches); everything else is 未分类
+  const KINDS = [
+    ['award', '活动奖励', (t) => (t.includes('活动') && t.includes('奖励')) || t.includes('恭喜你获得')],
+    ['gift', '用户赠送', (t) => t.includes('赠送')],
+    ['comment', '评论和回复', (t) => t.includes('评论')],
+    ['custom', '自制谱', (t) => t.includes('自制谱')],
+    ['ladder', '天梯赛', (t) => t.includes('天梯赛')],
+    ['team', '战队', (t) => t.includes('战队')],
+  ];
+  const kindOf = (row) => {
+    const text = [
+      pick(row, 'Title', 'MessageTitle', 'ResourceName'),
+      plain(pick(row, 'Content', 'Message')),
+    ].join(' ');
+    return (KINDS.find(([, , test]) => test(text)) || ['other'])[0];
+  };
+  /** Where a notice leads in the official app (its Url): a topic or a custom chart's page, or null. */
+  function targetOf(row) {
+    const url = String(pick(row, 'Url') || '');
+    const id = num(/[?&]id=(\d+)/.exec(url)?.[1]);
+    if (!id) return null;
+    if (/topicDetail/.test(url)) return { kind: 'topic', id };
+    if (/mall\/detail/.test(url)) return { kind: 'music', id };
+    return null;
+  }
   const pick = (row, ...keys) => {
     for (const k of keys) if (row?.[k] !== undefined && row[k] !== null && row[k] !== '') return row[k];
     return '';
@@ -60,9 +85,15 @@
   /** The keywords of a notice marked; the text is escaped first, the words have no markup of their own. */
   function marked(text, e) {
     let out = e(text);
-    for (const k of KEYWORDS) out = out.split(k).join(`<mark class="msg-key">${k}</mark>`);
+    // longest first, so 自制谱收入 is one mark; a word inside a mark is not marked again
+    const words = [...KEYWORDS].sort((a, b) => b.length - a.length);
+    const re = new RegExp(words.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+    out = out.replace(re, (k) => `<mark class="msg-key">${k}</mark>`);
     return out;
   }
+  /** HTML for 话题圈 as the official topic editor sends it: emoji as src="static/emoji/…". */
+  const topicHtml = (html) => String(html).replace(/src="\/static\//g, 'src="static/');
+  const POST_BOARDS = BOARDS.filter(([v]) => v !== 1); // 公告 is the official team's
   const total = (data) => Number(data?.RecordCount ?? data?.TotalCount ?? data?.Total ?? NaN);
   const faceOf = (row) => A.mediaURL(pick(row, 'HeadimgURL', 'HeadImgUrl', 'SenderHeadimgURL')) || '';
   const faceHtml = (url, e) =>
@@ -90,66 +121,118 @@
     return topics(h, box);
   }
 
-  /* 系统通知: GetMessageList?msgType=1, newest first, page by page. Opening an unread one reads it with
-     GetMessageInfo (as the official app's detail page does) and shows whether the service now counts it read. */
+  /* 系统通知: GetMessageList?msgType=1, newest first, page by page, with category tabs (KINDS, 全部 first).
+     The service's unread number (GetUnreadCount[1]) did not match the notices marked unread, so only whether
+     there are unread notices is shown. Opening an unread one reads it with GetMessageInfo (as the official
+     detail page does); a notice with a Url leads to its topic or custom chart, as in the official app. */
   async function notices(h, box) {
     const { request, esc: e, status, isCurrent } = h;
     let page = 1,
-      rows = [];
-    box.innerHTML = `<header class="msg-head"><h3>系统通知</h3><span id="msgUnread" class="msg-unread"></span></header><p class="field-hint">点一条未读通知即打开它，官方会把它记为已读。关键词：${KEYWORDS.map((k) => `<mark class="msg-key">${k}</mark>`).join(' ')}</p><ul class="msg-list" id="msgNotices"></ul><div class="msg-more"><button type="button" id="msgMore" hidden>更多</button></div>`;
-    const showUnread = () =>
+      rows = [],
+      kind = 'all',
+      count = NaN,
+      serverUnread = false;
+    const tabs = [['all', '全部'], ...KINDS.map(([k, n]) => [k, n]), ['other', '未分类']];
+    box.innerHTML = `<header class="msg-head"><h3>系统通知</h3><span id="msgUnread" class="msg-unread"></span><button type="button" id="msgAllRead" class="comment-tool" hidden>全部标为已读</button></header><div class="notice-kinds" role="tablist" aria-label="通知分类">${tabs.map(([k, n]) => `<button type="button" role="tab" data-kind="${k}">${n}<small data-kind-count="${k}"></small></button>`).join('')}</div><p class="field-hint">点未读通知即打开它，官方会把它记为已读；带 ↗ 的通知可以跳到对应的话题或自制谱。分类只按已读取的通知统计。</p><ul class="msg-list" id="msgNotices"></ul><div class="msg-more"><button type="button" id="msgMore" hidden>更多</button></div>`;
+    const unreadRows = () => rows.some((r) => pick(r, 'IsRead') !== '' && !truthy(r.IsRead));
+    const showUnread = () => {
+      const label = box.querySelector('#msgUnread');
+      if (!label) return;
+      const any = serverUnread || unreadRows();
+      label.textContent = any ? '有未读通知' : '没有未读';
+      label.classList.toggle('on', any);
+      box.querySelector('#msgAllRead').hidden = !any;
+    };
+    const askUnread = () =>
       request('/api/Message/GetUnreadCount', { params: { onlyTotal: false } })
         .then((data) => {
-          const n = unreadOf(data).notices;
-          if (isCurrent() && Number.isFinite(n) && box.querySelector('#msgUnread'))
-            box.querySelector('#msgUnread').textContent = n > 0 ? n + ' 条未读' : '没有未读';
+          if (!isCurrent()) return;
+          serverUnread = unreadOf(data).notices > 0;
+          showUnread();
           badges(request, true);
         })
         .catch(() => {});
-    showUnread();
+    askUnread();
     const paint = () => {
+      for (const b of box.querySelectorAll('[data-kind]'))
+        b.setAttribute('aria-selected', String(b.dataset.kind === kind));
+      const counts = { all: rows.length };
+      for (const r of rows) counts[(r.__kind ??= kindOf(r))] = (counts[r.__kind] || 0) + 1;
+      for (const c of box.querySelectorAll('[data-kind-count]'))
+        c.textContent = counts[c.dataset.kindCount] ? ' ' + counts[c.dataset.kindCount] : '';
       const list = box.querySelector('#msgNotices');
-      list.innerHTML = rows.length
-        ? rows
-            .map((r, i) => {
+      const shown = rows.map((r, i) => [r, i]).filter(([r]) => kind === 'all' || r.__kind === kind);
+      list.innerHTML = shown.length
+        ? shown
+            .map(([r, i]) => {
               const title = pick(r, 'Title', 'MessageTitle', 'ResourceName'),
                 text = plain(pick(r, 'Content', 'Message', 'MessageContent')),
-                unread = pick(r, 'IsRead') !== '' && !truthy(r.IsRead);
-              return `<li class="${unread ? 'unread' : ''}"><button type="button" class="notice-row" data-notice="${i}"><span class="msg-line"><b>${marked(title || '系统通知', e)}</b><time>${e(when(pick(r, 'SendTime', 'AddTime', 'CreateTime', 'Time')))}</time></span>${text ? `<span class="msg-text">${marked(text, e)}</span>` : ''}${unread ? '<i class="msg-dot" aria-label="未读"></i>' : ''}</button></li>`;
+                unread = pick(r, 'IsRead') !== '' && !truthy(r.IsRead),
+                target = targetOf(r);
+              return `<li class="${unread ? 'unread' : ''}"><button type="button" class="notice-row${target ? ' has-target' : ''}" data-notice="${i}"><span class="msg-line"><b>${marked(title || '系统通知', e)}</b><time>${e(when(pick(r, 'SendTime', 'AddTime', 'CreateTime', 'Time')))}</time></span>${text ? `<span class="msg-text">${marked(text, e)}</span>` : ''}${target ? `<small class="notice-go">${target.kind === 'topic' ? '打开话题' : '打开自制谱'} ↗</small>` : ''}${unread ? '<i class="msg-dot" aria-label="未读"></i>' : ''}</button></li>`;
             })
             .join('')
-        : '<li class="empty-state">没有系统通知</li>';
+        : `<li class="empty-state">${rows.length ? '已读取的通知里没有这一类' : '没有系统通知'}</li>`;
       for (const b of list.querySelectorAll('[data-notice]')) b.onclick = () => openNotice(+b.dataset.notice);
+      showUnread();
     };
     async function openNotice(i) {
       const r = rows[i];
-      if (!r || pick(r, 'IsRead') === '' || truthy(r.IsRead)) return;
+      if (!r) return;
+      if (pick(r, 'IsRead') !== '' && !truthy(r.IsRead)) {
+        try {
+          const info = await request('/api/Message/GetMessageInfo', {
+            params: { messageId: pick(r, 'MessageID') },
+          });
+          if (!isCurrent()) return;
+          Object.assign(r, info && typeof info === 'object' ? info : {});
+          // the detail itself may still say unread; the list is asked again
+          const again = A.list(
+            await request('/api/Message/GetMessageList', { params: { msgType: 1, page: 1, pagesize: 20 } }),
+          ).find((x) => pick(x, 'MessageID') === pick(r, 'MessageID'));
+          if (again) r.IsRead = again.IsRead;
+          status(truthy(r.IsRead) ? '已标为已读' : '官方仍记为未读');
+          paint();
+          askUnread();
+        } catch (err) {
+          status(err.message);
+          return;
+        }
+      }
+      const target = targetOf(r);
+      if (target?.kind === 'topic') h.openTopic?.(target.id);
+      else if (target?.kind === 'music') h.openMusic?.(target.id);
+    }
+    box.querySelector('#msgAllRead').onclick = async (event) => {
+      if (!root.confirm?.('把全部系统通知标为已读？')) return;
+      const button = event.currentTarget;
+      button.disabled = true;
       try {
-        const info = await request('/api/Message/GetMessageInfo', {
-          params: { messageId: pick(r, 'MessageID') },
-        });
-        if (!isCurrent()) return;
-        Object.assign(r, info && typeof info === 'object' ? info : {});
-        // the detail itself may still say unread; the list is asked again
-        const again = A.list(
-          await request('/api/Message/GetMessageList', { params: { msgType: 1, page: 1, pagesize: 20 } }),
-        ).find((x) => pick(x, 'MessageID') === pick(r, 'MessageID'));
-        if (again) r.IsRead = again.IsRead;
-        status(truthy(r.IsRead) ? '已标为已读' : '官方仍记为未读');
+        await request('/api/Message/SetRead', { method: 'POST', params: { msgType: 1 }, body: {} });
+        for (const r of rows) r.IsRead = true;
+        serverUnread = false;
+        status('已全部标为已读');
         paint();
-        showUnread();
+        askUnread();
       } catch (err) {
         status(err.message);
+      } finally {
+        button.disabled = false;
       }
-    }
+    };
+    for (const b of box.querySelectorAll('[data-kind]'))
+      b.onclick = () => {
+        kind = b.dataset.kind;
+        paint();
+      };
     async function more() {
       status('正在读取系统通知…');
       const data = await request('/api/Message/GetMessageList', {
-        params: { msgType: 1, page, pagesize: 20 },
+        params: { msgType: 1, page, pagesize: 50 },
       });
       if (!isCurrent()) return;
-      const batch = A.list(data),
-        count = total(data);
+      const batch = A.list(data);
+      count = total(data);
       rows = rows.concat(batch);
       page++;
       paint();
@@ -163,11 +246,18 @@
     await more();
   }
 
-  /* 私信: the conversations (GetChatList), and one conversation (GetMessageListByOtherID). */
+  /* 私信: the conversations (GetChatList: newest first, but without time or last message), and one
+     conversation (GetMessageListByOtherID, which marks it read). The last message and its time are read
+     with pagesize=1 only for rows on screen and only when nothing in them is unread, so a preview never
+     marks a conversation read; unread ones show their count until opened. Sending: POST SendMessage
+     { ReceiverID, Content }. The official app shows a message as plain text, so formats and emoji are kept
+     only when asked (they would show as HTML there). */
+  const previews = new Map(); // other user ID → { time, text }
+  const CHAT_MAX = 200; // as the player page's message box
   async function chats(h, box) {
     const { request, esc: e, status, isCurrent, openPlayer } = h;
     status('正在读取私信…');
-    const rows = A.list(await request('/api/Message/GetChatList'));
+    const rows = A.list(await request('/api/Message/GetChatList')).filter((r) => num(pick(r, 'UserID')) > 0);
     if (!isCurrent()) return;
     const person = (r) => {
       const other = r.OtherUserInfo || {};
@@ -177,60 +267,170 @@
         face: faceOf(r) || faceOf(other),
       };
     };
-    const unread = rows.reduce((a, r) => a + num(pick(r, 'UnReadCount', 'Unread')), 0);
-    box.innerHTML = `<header class="msg-head"><h3>私信</h3><span class="msg-unread">${unread ? unread + ' 条未读' : rows.length ? '没有未读' : ''}</span></header><p class="field-hint">打开会话时官方会把其中的消息记为已读。回复请在官方 App 里进行。</p><div class="msg-chats"><ul class="msg-list chat-list">${
+    const unreadOfRow = (r) => num(pick(r, 'UnReadCount', 'Unread'));
+    const anyUnread = rows.some((r) => unreadOfRow(r) > 0);
+    const line = (r) => {
+      const p = person(r),
+        n = unreadOfRow(r),
+        seen = previews.get(p.id);
+      return `<span class="chat-text"><b>${e(p.name || '玩家')}</b><small>${n ? `${n} 条未读 · 打开查看` : seen ? e(seen.text.slice(0, 60)) || '（表情）' : 'ID ' + p.id}</small></span><span class="chat-side"><time>${seen ? e(when(seen.time)) : ''}</time>${n ? `<i class="badge">${n}</i>` : ''}</span>`;
+    };
+    box.innerHTML = `<header class="msg-head"><h3>私信</h3><span class="msg-unread ${anyUnread ? 'on' : ''}">${anyUnread ? '有未读私信' : rows.length ? '没有未读' : ''}</span></header><p class="field-hint">会话按最近联系排列。打开会话时官方会把其中的消息记为已读；没有未读的会话在列表里显示最后一条。</p><div class="msg-chats"><ul class="msg-list chat-list">${
       rows.length
         ? rows
-            .map((r, i) => {
-              const p = person(r),
-                n = num(pick(r, 'UnReadCount', 'Unread')),
-                last = plain(pick(r, 'Content', 'Message', 'LastMessage'));
-              return `<li><button type="button" class="chat-row" data-chat="${i}">${faceHtml(p.face, e)}<span class="chat-text"><b>${e(p.name || '玩家')}</b><small>${last ? e(last.slice(0, 80)) : 'ID ' + p.id}</small></span><span class="chat-side"><time>${e(when(pick(r, 'SendTime', 'AddTime', 'Time')))}</time>${n ? `<i class="badge">${n}</i>` : ''}</span></button></li>`;
-            })
+            .map(
+              (r, i) =>
+                `<li><button type="button" class="chat-row" data-chat="${i}">${faceHtml(person(r).face, e)}${line(r)}</button></li>`,
+            )
             .join('')
         : '<li class="empty-state">没有私信</li>'
     }</ul><section id="msgChat" class="msg-chat" hidden></section></div>`;
     status('');
-    for (const b of box.querySelectorAll('[data-chat]'))
-      b.onclick = async () => {
-        const r = rows[+b.dataset.chat],
-          p = person(r),
-          pane = box.querySelector('#msgChat');
-        for (const x of box.querySelectorAll('[data-chat]')) x.classList.toggle('active', x === b);
-        pane.hidden = false;
-        pane.innerHTML = `<header class="msg-head"><button type="button" class="chat-back" aria-label="返回会话列表">‹</button>${faceHtml(p.face, e)}<h4>${e(p.name || '玩家')}</h4>${p.id ? `<button type="button" class="link-button chat-profile">ID ${p.id}</button>` : ''}</header><div class="empty-state">正在读取…</div>`;
-        box.querySelector('.msg-chats').classList.add('open');
-        pane.querySelector('.chat-back').onclick = () => {
-          pane.hidden = true;
-          box.querySelector('.msg-chats').classList.remove('open');
-        };
-        if (p.id) pane.querySelector('.chat-profile').onclick = () => openPlayer?.(p.id);
-        try {
-          const data = await request('/api/Message/GetMessageListByOtherID', {
-            params: { otherId: p.id, page: 1, pagesize: 50 },
+    const repaintRow = (i) => {
+      const b = box.querySelector(`[data-chat="${i}"]`);
+      if (!b) return;
+      b.querySelector('.chat-text').remove();
+      b.querySelector('.chat-side').remove();
+      b.insertAdjacentHTML('beforeend', line(rows[i]));
+    };
+    // previews for the rows on screen, a few at a time
+    const queue = [],
+      asked = new Set();
+    let running = 0;
+    const pump = () => {
+      while (running < 3 && queue.length) {
+        const i = queue.shift(),
+          r = rows[i],
+          p = person(r);
+        if (unreadOfRow(r) || previews.has(p.id)) continue;
+        running++;
+        request('/api/Message/GetMessageListByOtherID', { params: { otherId: p.id, page: 1, pagesize: 1 } })
+          .then((data) => {
+            const m = (Array.isArray(data?.MessageList) ? data.MessageList : A.list(data))[0];
+            if (m)
+              previews.set(p.id, {
+                time: pick(m, 'SendTime', 'AddTime'),
+                text: plain(pick(m, 'Content', 'Message')),
+              });
+            if (isCurrent()) repaintRow(i);
+          })
+          .catch(() => {})
+          .finally(() => {
+            running--;
+            pump();
           });
-          if (!isCurrent()) return;
-          const talk = Array.isArray(data?.MessageList) ? data.MessageList : A.list(data);
-          const ordered = [...talk].sort((a, b) =>
-            String(pick(a, 'SendTime', 'AddTime')).localeCompare(String(pick(b, 'SendTime', 'AddTime'))),
-          );
-          pane.querySelector('.empty-state').outerHTML = `<ol class="chat-talk">${
-            ordered
-              .map((m) => {
-                const sender = num(pick(m, 'SenderID')),
-                  mine = sender ? sender !== p.id : truthy(pick(m, 'IsSender'));
-                return `<li class="${mine ? 'mine' : ''}"><div class="chat-bubble">${rich(pick(m, 'Content', 'Message'), e) || '（没有文字）'}</div><time>${e(when(pick(m, 'SendTime', 'AddTime')))}</time></li>`;
-              })
-              .join('') || '<li class="empty-state">没有消息</li>'
-          }</ol>`;
-          // the conversation is read now
-          const dot = b.querySelector('.badge');
-          if (dot) dot.remove();
-          badges(request, true);
-        } catch (err) {
-          if (isCurrent()) pane.querySelector('.empty-state').textContent = err.message;
-        }
+      }
+    };
+    const want = (i) => {
+      if (asked.has(i)) return;
+      asked.add(i);
+      queue.push(i);
+      pump();
+    };
+    if (root.IntersectionObserver) {
+      const seen = new IntersectionObserver((items) => {
+        for (const it of items)
+          if (it.isIntersecting) {
+            seen.unobserve(it.target);
+            want(+it.target.dataset.chat);
+          }
+      });
+      for (const b of box.querySelectorAll('[data-chat]')) seen.observe(b);
+    } else rows.slice(0, 12).forEach((_, i) => want(i));
+
+    for (const b of box.querySelectorAll('[data-chat]')) b.onclick = () => openChat(+b.dataset.chat);
+    async function openChat(i) {
+      const b = box.querySelector(`[data-chat="${i}"]`),
+        r = rows[i],
+        p = person(r),
+        pane = box.querySelector('#msgChat');
+      for (const x of box.querySelectorAll('[data-chat]')) x.classList.toggle('active', x === b);
+      pane.hidden = false;
+      pane.innerHTML = `<header class="msg-head"><button type="button" class="chat-back" aria-label="返回会话列表">‹</button>${faceHtml(p.face, e)}<h4>${e(p.name || '玩家')}</h4>${p.id ? `<button type="button" class="link-button chat-profile">ID ${p.id}</button>` : ''}</header><div class="empty-state">正在读取…</div><div class="chat-send">${
+        F()
+          ? F().editorView(e, {
+              tips: '写私信…',
+              starsWanted: false,
+              formats: '',
+              note: '私信只发给对方。',
+              max: CHAT_MAX,
+              send: '发送',
+            })
+          : ''
+      }<label class="check chat-rich"><input type="checkbox" id="chatRich"> 保留格式与表情（官方 App 按纯文本显示私信，对方会看到 HTML 代码）</label></div>`;
+      box.querySelector('.msg-chats').classList.add('open');
+      pane.querySelector('.chat-back').onclick = () => {
+        pane.hidden = true;
+        box.querySelector('.msg-chats').classList.remove('open');
       };
+      if (p.id) pane.querySelector('.chat-profile').onclick = () => openPlayer?.(p.id);
+      const load = async () => {
+        const data = await request('/api/Message/GetMessageListByOtherID', {
+          params: { otherId: p.id, page: 1, pagesize: 50 },
+        });
+        if (!isCurrent() || !pane.isConnected) return;
+        const talk = Array.isArray(data?.MessageList) ? data.MessageList : A.list(data);
+        const ordered = [...talk].sort((a, b) =>
+          String(pick(a, 'SendTime', 'AddTime')).localeCompare(String(pick(b, 'SendTime', 'AddTime'))),
+        );
+        const html = `<ol class="chat-talk">${
+          ordered
+            .map((m) => {
+              const sender = num(pick(m, 'SenderID')),
+                mine = sender ? sender !== p.id : truthy(pick(m, 'IsSender'));
+              return `<li class="${mine ? 'mine' : ''}"><div class="chat-bubble">${rich(pick(m, 'Content', 'Message'), e) || '（没有文字）'}</div><time>${e(when(pick(m, 'SendTime', 'AddTime')))}</time></li>`;
+            })
+            .join('') || '<li class="empty-state">没有消息</li>'
+        }</ol>`;
+        const old = pane.querySelector('.chat-talk, .empty-state');
+        if (old) old.outerHTML = html;
+        const talkBox = pane.querySelector('.chat-talk');
+        talkBox.scrollTop = talkBox.scrollHeight;
+        const last = ordered.at(-1);
+        if (last)
+          previews.set(p.id, {
+            time: pick(last, 'SendTime', 'AddTime'),
+            text: plain(pick(last, 'Content', 'Message')),
+          });
+        // the conversation is read now
+        r.UnReadCount = 0;
+        repaintRow(i);
+        badges(request, true);
+      };
+      try {
+        await load();
+      } catch (err) {
+        if (isCurrent()) (pane.querySelector('.empty-state') || pane).textContent = err.message;
+      }
+      const form = pane.querySelector('[data-comment-form]');
+      if (form && F() && p.id) {
+        const send = async (html) => {
+          const keep = pane.querySelector('#chatRich').checked,
+            content = keep ? html : F().plain(html);
+          if (!content.trim()) throw Error('只有表情时请勾选“保留格式与表情”');
+          if (F().plain(html).length > CHAT_MAX) throw Error(`私信最多 ${CHAT_MAX} 字`);
+          await request('/api/Message/SendMessage', {
+            method: 'POST',
+            body: { ReceiverID: p.id, Content: content },
+          });
+          form.querySelector('.comment-input').innerHTML = '';
+          status('私信已发送');
+          await load();
+        };
+        const onSend = async (html) => {
+          try {
+            await send(html);
+          } catch (err) {
+            status(err.message);
+          }
+        };
+        onSend.error = (text) => status(text);
+        F().bindEditor(form, {
+          onSend,
+          onCancel: () => (form.querySelector('.comment-input').innerHTML = ''),
+        });
+      }
+    }
   }
 
   /* 话题圈: five boards (opens on 日常 · 最新发布), a topic with its replies; like, reply, delete one's own. */
@@ -241,7 +441,7 @@
       order = 2,
       page = 1,
       rows = [];
-    box.innerHTML = `<header class="msg-head"><h3>话题圈</h3><span id="topicBulletin" class="msg-unread"></span></header><div class="topic-boards" role="tablist">${BOARDS.map(([v, n]) => `<button type="button" role="tab" data-board="${v}">${n}</button>`).join('')}</div><label class="field topic-order">排序<select id="topicOrder">${ORDERS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label><ul class="msg-list topic-list" id="topicList"></ul><div class="msg-more"><button type="button" id="topicMore" hidden>更多</button></div><section id="topicView" class="topic-view" hidden></section>`;
+    box.innerHTML = `<header class="msg-head"><h3>话题圈</h3><span id="topicBulletin" class="msg-unread"></span><button type="button" id="topicNew" class="primary">＋ 发布话题</button></header><section id="topicCompose" class="topic-compose" hidden></section><div class="topic-boards" role="tablist">${BOARDS.map(([v, n]) => `<button type="button" role="tab" data-board="${v}">${n}</button>`).join('')}</div><label class="field topic-order">排序<select id="topicOrder">${ORDERS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label><ul class="msg-list topic-list" id="topicList"></ul><div class="msg-more"><button type="button" id="topicMore" hidden>更多</button></div><section id="topicView" class="topic-view" hidden></section>`;
     request('/api/Topic/GetBulletinUnread')
       .then((data) => {
         const n = num(
@@ -389,7 +589,7 @@
           await request('/api/Topic/AddTopic', {
             method: 'POST',
             body: {
-              Content: html,
+              Content: topicHtml(html),
               ParentID: replyTo ? num(replyTo.TopicID) : id,
               RefID: replyTo ? num(replyTo.ParentID) : num(t.ParentID),
               UserFileIDs: [],
@@ -408,6 +608,39 @@
         });
       }
     }
+    box.querySelector('#topicNew').onclick = () => {
+      const pane = box.querySelector('#topicCompose');
+      if (!pane.hidden) return (pane.hidden = true);
+      pane.hidden = false;
+      pane.innerHTML = `<h4>发布话题</h4><label class="field">板块<select id="topicBoard">${POST_BOARDS.map(([v, n]) => `<option value="${v}" ${v === board ? 'selected' : ''}>${n}</option>`).join('')}</select></label>${F() ? F().editorView(e, { tips: '说点什么…', starsWanted: false, note: '话题以当前账号公开发表，可以在话题里删除。' }) : ''}<label class="check"><input type="checkbox" id="topicNoReply"> 禁止回复</label>`;
+      const form = pane.querySelector('[data-comment-form]');
+      if (!form || !F()) return;
+      const onSend = async (html) => {
+        try {
+          const type = +pane.querySelector('#topicBoard').value;
+          await request('/api/Topic/AddTopic', {
+            method: 'POST',
+            body: {
+              Content: topicHtml(html),
+              UserFileIDs: [],
+              ReplyForbidden: pane.querySelector('#topicNoReply').checked,
+              VideoList: [],
+              TopicType: type,
+            },
+          });
+          status('话题已发布');
+          pane.hidden = true;
+          board = type;
+          order = 2;
+          await load(true);
+        } catch (err) {
+          status(err.message);
+        }
+      };
+      onSend.error = (text) => status(text);
+      F().bindEditor(form, { onSend, onCancel: () => (pane.hidden = true) });
+      form.querySelector('.comment-input')?.focus();
+    };
     for (const b of box.querySelectorAll('[data-board]'))
       b.onclick = () => {
         board = +b.dataset.board;
@@ -419,6 +652,9 @@
     };
     box.querySelector('#topicMore').onclick = () => load(false).catch((err) => status(err.message));
     await load(true);
+    // from a 系统通知 that leads to a topic
+    const start = num(h.topicStart?.());
+    if (start && isCurrent()) openTopic({ TopicID: start });
   }
 
   /* 私信提醒: unread counts as badges on the 系统通知 / 私信 tabs (at most every 5 minutes). */
@@ -428,17 +664,37 @@
     lastBadge = Date.now();
     try {
       const n = unreadOf(await request('/api/Message/GetUnreadCount', { params: { onlyTotal: false } }));
-      const set = (key, count) => {
+      const set = (key, count, dot = false) => {
         const b = document.querySelector(`[data-account-tab="${key}"]`);
         if (!b || !Number.isFinite(count)) return;
         b.querySelector('.tab-badge')?.remove();
         if (count > 0)
-          b.insertAdjacentHTML('beforeend', `<i class="tab-badge">${count > 99 ? '99+' : count}</i>`);
+          b.insertAdjacentHTML(
+            'beforeend',
+            dot
+              ? '<i class="tab-badge dot" aria-label="有未读"></i>'
+              : `<i class="tab-badge">${count > 99 ? '99+' : count}</i>`,
+          );
       };
-      set('notices', n.notices);
+      // the service's notice number did not match the unread notices: only whether there are any
+      set('notices', n.notices, true);
       set('chats', n.chats);
     } catch {}
   }
 
-  root.DCAccountMessages = { render, badges, unreadOf, marked, BOARDS, ORDERS, KEYWORDS, plain, when };
+  root.DCAccountMessages = {
+    render,
+    badges,
+    unreadOf,
+    marked,
+    kindOf,
+    targetOf,
+    topicHtml,
+    BOARDS,
+    ORDERS,
+    KEYWORDS,
+    KINDS,
+    plain,
+    when,
+  };
 })(window);

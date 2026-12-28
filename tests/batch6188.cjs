@@ -163,7 +163,7 @@ const M = w.DCAccountMessages,
   assert.equal(w.hacked, undefined, 'no markup of a notice runs');
   assert.ok(!body.querySelector('#msgNotices img'));
   assert.equal(body.querySelectorAll('#msgNotices > li.unread').length, 1);
-  await until(() => /1 条未读/.test(body.textContent), 'unread notices shown');
+  await until(() => /有未读通知/.test(body.textContent), 'unread notices shown');
   body.querySelector('[data-notice="0"]').click();
   await until(() => statuses.includes('已标为已读'), 'read on open');
   assert.equal(body.querySelectorAll('#msgNotices > li.unread').length, 0);
@@ -217,7 +217,7 @@ const M = w.DCAccountMessages,
   assert.equal(sent[3].ParentID, 901);
   assert.equal(sent[3].RefID, 112);
   assert.equal(JSON.stringify(sent[3].UserFileIDs), '[]');
-  assert.equal(sent[3].Content, '<p>同意<img src="/static/emoji/emotion_003.png"></p>');
+  assert.equal(sent[3].Content, '<p>同意<img src="static/emoji/emotion_003.png"></p>');
   await until(
     () =>
       body.querySelectorAll('[data-reply]').length === 2 &&
