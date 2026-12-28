@@ -1,13 +1,20 @@
 /*
- * 6.18.7 消息与社区 (官方账号): 系统通知, 私信 and 话题圈, laid out as in the official app. Read only: nothing is
- * sent, liked, deleted or marked as read from here (replying, posting and voting stay in the official app).
- * The official service's answers are read loosely — field names as the official app uses them (Title,
- * Content, SendTime, IsRead, OtherUserID, UnReadCount, TopicID, ReplyCount, …), with fallbacks.
+ * 消息与社区 (官方账号): 系统通知, 私信 and 话题圈, laid out as in the official app.
+ * 6.18.7 read only; 6.18.8 with the answers of the real service:
+ * - GetChatList rows are { UserID, UserName, HeadimgURL, UnReadCount }; GetMessageListByOtherID answers
+ *   { OtherUserInfo, MessageList } (opening a conversation marks it read on the official side).
+ * - GetUnreadCount?onlyTotal=false answers [私信, 系统通知, …].
+ * - 话题圈 topics and replies are the same rows (TopicID, UserID, UserName, HeadimgURL, Content as HTML with
+ *   official emoji, PhotoList, LikeCount, IsLiked, ReplyCount, ParentID, IsAuthor). ordertype: 1 推荐,
+ *   2 最新发布, 3 最多点赞, 4 最新回复. Like: POST LikeTopic?topicId (no unlike in the official app);
+ *   reply: POST AddTopic { Content, ParentID, RefID, UserFileIDs }; delete own: POST DeleteTopic?topicId.
+ * Content is shown through DCAccountFeedback (the song comments' safe renderer: the allowed formats and
+ * official emoji only; the markup is parsed in a document of its own, nothing in it runs or loads).
  */
 'use strict';
 (function (root) {
   const A = root.DCAccountCore;
-  // 话题圈 boards and orders of the official app (topictype / ordertype)
+  const F = () => root.DCAccountFeedback;
   const BOARDS = [
     [1, '公告'],
     [2, '日常'],
@@ -16,19 +23,26 @@
     [5, '招新'],
   ];
   const ORDERS = [
+    [2, '最新发布'],
     [1, '推荐'],
+    [3, '最多点赞'],
     [4, '最新回复'],
   ];
+  // 系统通知: words shown in the theme's accent colour
+  const KEYWORDS = ['活动', '赠送', '赞', '回复', '评论', '奖励', '金币'];
   const pick = (row, ...keys) => {
     for (const k of keys) if (row?.[k] !== undefined && row[k] !== null && row[k] !== '') return row[k];
     return '';
   };
   const truthy = (v) => [true, 1, '1', 'true', 'True'].includes(v);
+  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
   function when(value) {
     if (!value) return '';
     const text = String(value);
     const ms = /^\/Date\((\d+)/.exec(text)?.[1];
-    const date = ms ? new Date(+ms) : new Date(text.replace(' ', 'T'));
+    const date = ms
+      ? new Date(+ms)
+      : new Date(text.replace(' ', 'T') + (/[+Z]/.test(text.slice(10)) ? '' : '+08:00'));
     if (Number.isNaN(date.getTime())) return text;
     return date.toLocaleString('zh-CN', {
       timeZone: 'Asia/Shanghai',
@@ -39,97 +53,139 @@
       minute: '2-digit',
     });
   }
-  /** Text of a message or topic: the official service may send HTML (rich text); only its text is shown. */
-  function plain(value) {
-    const text = String(value ?? '');
-    if (!/[<&]/.test(text)) return text;
-    const box = document.createElement('div');
-    box.innerHTML = text.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n');
-    return box.textContent.trim();
+  /** The text of official HTML (safe: parsed in a document of its own). */
+  const plain = (value) => (F() ? F().plain(value) : String(value ?? '').replace(/<[^>]*>/g, ''));
+  /** Official HTML as this page shows it (allowed formats and official emoji only). */
+  const rich = (value, e) => (F() ? F().display(value, e) : e(plain(value)));
+  /** The keywords of a notice marked; the text is escaped first, the words have no markup of their own. */
+  function marked(text, e) {
+    let out = e(text);
+    for (const k of KEYWORDS) out = out.split(k).join(`<mark class="msg-key">${k}</mark>`);
+    return out;
   }
   const total = (data) => Number(data?.RecordCount ?? data?.TotalCount ?? data?.Total ?? NaN);
+  const faceOf = (row) => A.mediaURL(pick(row, 'HeadimgURL', 'HeadImgUrl', 'SenderHeadimgURL')) || '';
+  const faceHtml = (url, e) =>
+    url
+      ? `<img class="msg-face" src="${e(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+      : '<span class="msg-face"></span>';
+  /** Unread counts: { chats, notices } from GetUnreadCount (an array, or an object in other versions). */
+  function unreadOf(data) {
+    if (Array.isArray(data)) return { chats: num(data[0]), notices: num(data[1]) };
+    if (data && typeof data === 'object')
+      return {
+        chats: num(pick(data, 'ChatCount', 'PrivateCount', 'Chat')),
+        notices: num(pick(data, 'SysCount', 'SystemCount', 'Sys')),
+      };
+    return { chats: NaN, notices: NaN };
+  }
 
   async function render(h) {
-    const { part, body, esc } = h;
+    const { part, body } = h;
     const box = document.createElement('div');
     box.className = 'account-messages';
     body().replaceChildren(box);
-    const note = `<p class="field-hint">这里只读：回复、发帖、点赞和投票请在官方 App 里进行。${part === 'notices' ? '在这里查看不会把通知标为已读。' : ''}</p>`;
-    if (part === 'notices') return notices(h, box, note);
-    if (part === 'chats') return chats(h, box, note);
-    return topics(h, box, note, esc);
+    if (part === 'notices') return notices(h, box);
+    if (part === 'chats') return chats(h, box);
+    return topics(h, box);
   }
 
-  /* 系统通知: GetMessageList?msgType=1, newest first, page by page. */
-  async function notices(h, box, note) {
-    const { request, esc, status, isCurrent } = h;
+  /* 系统通知: GetMessageList?msgType=1, newest first, page by page. Opening an unread one reads it with
+     GetMessageInfo (as the official app's detail page does) and shows whether the service now counts it read. */
+  async function notices(h, box) {
+    const { request, esc: e, status, isCurrent } = h;
     let page = 1,
-      rows = [],
-      count = NaN;
-    box.innerHTML = `<header class="msg-head"><h3>系统通知</h3><span id="msgUnread" class="msg-unread"></span></header>${note}<ul class="msg-list" id="msgNotices"></ul><div class="msg-more"><button type="button" id="msgMore" hidden>更多</button></div>`;
-    request('/api/Message/GetUnreadCount', { params: { onlyTotal: true } })
-      .then((data) => {
-        const n = Number(
-          typeof data === 'object' ? pick(data, 'Total', 'Count', 'UnReadCount', 'Unread') : data,
-        );
-        if (isCurrent() && Number.isFinite(n) && box.querySelector('#msgUnread'))
-          box.querySelector('#msgUnread').textContent = n > 0 ? n + ' 条未读' : '没有未读';
-      })
-      .catch(() => {});
+      rows = [];
+    box.innerHTML = `<header class="msg-head"><h3>系统通知</h3><span id="msgUnread" class="msg-unread"></span></header><p class="field-hint">点一条未读通知即打开它，官方会把它记为已读。关键词：${KEYWORDS.map((k) => `<mark class="msg-key">${k}</mark>`).join(' ')}</p><ul class="msg-list" id="msgNotices"></ul><div class="msg-more"><button type="button" id="msgMore" hidden>更多</button></div>`;
+    const showUnread = () =>
+      request('/api/Message/GetUnreadCount', { params: { onlyTotal: false } })
+        .then((data) => {
+          const n = unreadOf(data).notices;
+          if (isCurrent() && Number.isFinite(n) && box.querySelector('#msgUnread'))
+            box.querySelector('#msgUnread').textContent = n > 0 ? n + ' 条未读' : '没有未读';
+          badges(request, true);
+        })
+        .catch(() => {});
+    showUnread();
+    const paint = () => {
+      const list = box.querySelector('#msgNotices');
+      list.innerHTML = rows.length
+        ? rows
+            .map((r, i) => {
+              const title = pick(r, 'Title', 'MessageTitle', 'ResourceName'),
+                text = plain(pick(r, 'Content', 'Message', 'MessageContent')),
+                unread = pick(r, 'IsRead') !== '' && !truthy(r.IsRead);
+              return `<li class="${unread ? 'unread' : ''}"><button type="button" class="notice-row" data-notice="${i}"><span class="msg-line"><b>${marked(title || '系统通知', e)}</b><time>${e(when(pick(r, 'SendTime', 'AddTime', 'CreateTime', 'Time')))}</time></span>${text ? `<span class="msg-text">${marked(text, e)}</span>` : ''}${unread ? '<i class="msg-dot" aria-label="未读"></i>' : ''}</button></li>`;
+            })
+            .join('')
+        : '<li class="empty-state">没有系统通知</li>';
+      for (const b of list.querySelectorAll('[data-notice]')) b.onclick = () => openNotice(+b.dataset.notice);
+    };
+    async function openNotice(i) {
+      const r = rows[i];
+      if (!r || pick(r, 'IsRead') === '' || truthy(r.IsRead)) return;
+      try {
+        const info = await request('/api/Message/GetMessageInfo', {
+          params: { messageId: pick(r, 'MessageID') },
+        });
+        if (!isCurrent()) return;
+        Object.assign(r, info && typeof info === 'object' ? info : {});
+        // the detail itself may still say unread; the list is asked again
+        const again = A.list(
+          await request('/api/Message/GetMessageList', { params: { msgType: 1, page: 1, pagesize: 20 } }),
+        ).find((x) => pick(x, 'MessageID') === pick(r, 'MessageID'));
+        if (again) r.IsRead = again.IsRead;
+        status(truthy(r.IsRead) ? '已标为已读' : '官方仍记为未读');
+        paint();
+        showUnread();
+      } catch (err) {
+        status(err.message);
+      }
+    }
     async function more() {
       status('正在读取系统通知…');
       const data = await request('/api/Message/GetMessageList', {
         params: { msgType: 1, page, pagesize: 20 },
       });
       if (!isCurrent()) return;
-      const batch = A.list(data);
+      const batch = A.list(data),
+        count = total(data);
       rows = rows.concat(batch);
-      count = total(data);
       page++;
-      const list = box.querySelector('#msgNotices');
-      list.innerHTML = rows.length
-        ? rows
-            .map((r) => {
-              const title = pick(r, 'Title', 'MessageTitle'),
-                text = plain(pick(r, 'Content', 'Message', 'MessageContent'));
-              return `<li class="${truthy(pick(r, 'IsRead')) || pick(r, 'IsRead') === '' ? '' : 'unread'}"><div class="msg-line"><b>${esc(title || '系统通知')}</b><time>${esc(when(pick(r, 'SendTime', 'AddTime', 'CreateTime', 'Time')))}</time></div>${text ? `<p>${esc(text)}</p>` : ''}</li>`;
-            })
-            .join('')
-        : '<li class="empty-state">没有系统通知</li>';
+      paint();
       box.querySelector('#msgMore').hidden =
         !batch.length || (Number.isFinite(count) && rows.length >= count);
       status(
         rows.length ? '已读取 ' + rows.length + (Number.isFinite(count) ? ' / ' + count : '') + ' 条' : '',
       );
     }
-    box.querySelector('#msgMore').onclick = () => more().catch((e) => status(e.message));
+    box.querySelector('#msgMore').onclick = () => more().catch((err) => status(err.message));
     await more();
   }
 
   /* 私信: the conversations (GetChatList), and one conversation (GetMessageListByOtherID). */
-  async function chats(h, box, note) {
-    const { request, esc, status, isCurrent, openPlayer } = h;
+  async function chats(h, box) {
+    const { request, esc: e, status, isCurrent, openPlayer } = h;
     status('正在读取私信…');
-    const data = await request('/api/Message/GetChatList');
+    const rows = A.list(await request('/api/Message/GetChatList'));
     if (!isCurrent()) return;
-    const rows = A.list(data);
     const person = (r) => {
       const other = r.OtherUserInfo || {};
       return {
-        id: Number(pick(r, 'OtherUserID') || pick(other, 'UserID', 'ID')),
-        name:
-          pick(other, 'UserName', 'NickName') || pick(r, 'OtherUserName', 'SenderUserName', 'ReceiverName'),
-        face: A.mediaURL(pick(other, 'HeadimgURL', 'HeadImgUrl') || pick(r, 'SenderHeadimgURL')) || '',
+        id: num(pick(r, 'UserID', 'OtherUserID') || pick(other, 'UserID')),
+        name: pick(r, 'UserName') || pick(other, 'UserName', 'NickName') || pick(r, 'OtherUserName'),
+        face: faceOf(r) || faceOf(other),
       };
     };
-    const unread = rows.reduce((a, r) => a + (Number(pick(r, 'UnReadCount', 'Unread')) || 0), 0);
-    box.innerHTML = `<header class="msg-head"><h3>私信</h3><span class="msg-unread">${unread ? unread + ' 条未读' : rows.length ? '没有未读' : ''}</span></header>${note}<div class="msg-chats"><ul class="msg-list chat-list">${
+    const unread = rows.reduce((a, r) => a + num(pick(r, 'UnReadCount', 'Unread')), 0);
+    box.innerHTML = `<header class="msg-head"><h3>私信</h3><span class="msg-unread">${unread ? unread + ' 条未读' : rows.length ? '没有未读' : ''}</span></header><p class="field-hint">打开会话时官方会把其中的消息记为已读。回复请在官方 App 里进行。</p><div class="msg-chats"><ul class="msg-list chat-list">${
       rows.length
         ? rows
             .map((r, i) => {
               const p = person(r),
-                n = Number(pick(r, 'UnReadCount', 'Unread')) || 0;
-              return `<li><button type="button" class="chat-row" data-chat="${i}">${p.face ? `<img src="${esc(p.face)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="chat-face"></span>'}<span class="chat-text"><b>${esc(p.name || '玩家 ' + (p.id || ''))}</b><small>${esc(plain(pick(r, 'Content', 'Message', 'LastMessage')).slice(0, 80))}</small></span><span class="chat-side"><time>${esc(when(pick(r, 'SendTime', 'AddTime', 'Time')))}</time>${n ? `<i class="badge">${n}</i>` : ''}</span></button></li>`;
+                n = num(pick(r, 'UnReadCount', 'Unread')),
+                last = plain(pick(r, 'Content', 'Message', 'LastMessage'));
+              return `<li><button type="button" class="chat-row" data-chat="${i}">${faceHtml(p.face, e)}<span class="chat-text"><b>${e(p.name || '玩家')}</b><small>${last ? e(last.slice(0, 80)) : 'ID ' + p.id}</small></span><span class="chat-side"><time>${e(when(pick(r, 'SendTime', 'AddTime', 'Time')))}</time>${n ? `<i class="badge">${n}</i>` : ''}</span></button></li>`;
             })
             .join('')
         : '<li class="empty-state">没有私信</li>'
@@ -142,7 +198,7 @@
           pane = box.querySelector('#msgChat');
         for (const x of box.querySelectorAll('[data-chat]')) x.classList.toggle('active', x === b);
         pane.hidden = false;
-        pane.innerHTML = `<header class="msg-head"><button type="button" class="chat-back" aria-label="返回会话列表">‹</button><h4>${esc(p.name || '玩家 ' + p.id)}</h4>${p.id ? '<button type="button" class="chat-profile">看主页</button>' : ''}</header><div class="empty-state">正在读取…</div>`;
+        pane.innerHTML = `<header class="msg-head"><button type="button" class="chat-back" aria-label="返回会话列表">‹</button>${faceHtml(p.face, e)}<h4>${e(p.name || '玩家')}</h4>${p.id ? `<button type="button" class="link-button chat-profile">ID ${p.id}</button>` : ''}</header><div class="empty-state">正在读取…</div>`;
         box.querySelector('.msg-chats').classList.add('open');
         pane.querySelector('.chat-back').onclick = () => {
           pane.hidden = true;
@@ -150,125 +206,218 @@
         };
         if (p.id) pane.querySelector('.chat-profile').onclick = () => openPlayer?.(p.id);
         try {
-          const talk = A.list(
-            await request('/api/Message/GetMessageListByOtherID', {
-              params: { otherId: p.id, page: 1, pagesize: 50 },
-            }),
-          );
+          const data = await request('/api/Message/GetMessageListByOtherID', {
+            params: { otherId: p.id, page: 1, pagesize: 50 },
+          });
           if (!isCurrent()) return;
-          const ordered = [...talk].sort(
-            (a, b) =>
-              new Date(String(pick(a, 'SendTime', 'AddTime')).replace(' ', 'T')) -
-              new Date(String(pick(b, 'SendTime', 'AddTime')).replace(' ', 'T')),
+          const talk = Array.isArray(data?.MessageList) ? data.MessageList : A.list(data);
+          const ordered = [...talk].sort((a, b) =>
+            String(pick(a, 'SendTime', 'AddTime')).localeCompare(String(pick(b, 'SendTime', 'AddTime'))),
           );
           pane.querySelector('.empty-state').outerHTML = `<ol class="chat-talk">${
             ordered
               .map((m) => {
-                const mine =
-                  truthy(pick(m, 'IsSender')) ||
-                  (p.id && Number(pick(m, 'SenderID')) && Number(pick(m, 'SenderID')) !== p.id);
-                return `<li class="${mine ? 'mine' : ''}"><p>${esc(plain(pick(m, 'Content', 'Message')))}</p><time>${esc(when(pick(m, 'SendTime', 'AddTime')))}</time></li>`;
+                const sender = num(pick(m, 'SenderID')),
+                  mine = sender ? sender !== p.id : truthy(pick(m, 'IsSender'));
+                return `<li class="${mine ? 'mine' : ''}"><div class="chat-bubble">${rich(pick(m, 'Content', 'Message'), e) || '（没有文字）'}</div><time>${e(when(pick(m, 'SendTime', 'AddTime')))}</time></li>`;
               })
               .join('') || '<li class="empty-state">没有消息</li>'
-          }</ol><p class="field-hint">回复请在官方 App 里进行。</p>`;
-        } catch (e) {
-          if (isCurrent()) pane.querySelector('.empty-state').textContent = e.message;
+          }</ol>`;
+          // the conversation is read now
+          const dot = b.querySelector('.badge');
+          if (dot) dot.remove();
+          badges(request, true);
+        } catch (err) {
+          if (isCurrent()) pane.querySelector('.empty-state').textContent = err.message;
         }
       };
   }
 
-  /* 话题圈: five boards (公告 / 日常 / 攻略 / 成绩 / 招新), a topic with its replies. */
-  async function topics(h, box, note) {
-    const { request, esc, status, isCurrent, openPlayer } = h;
+  /* 话题圈: five boards (opens on 日常 · 最新发布), a topic with its replies; like, reply, delete one's own. */
+  async function topics(h, box) {
+    const { request, esc: e, status, isCurrent, openPlayer } = h;
+    const me = () => num(h.me?.());
     let board = 2,
-      order = 1,
+      order = 2,
       page = 1,
       rows = [];
-    box.innerHTML = `<header class="msg-head"><h3>话题圈</h3><span id="topicBulletin" class="msg-unread"></span></header>${note}<div class="topic-boards" role="tablist">${BOARDS.map(([v, n]) => `<button type="button" role="tab" data-board="${v}">${n}</button>`).join('')}</div><label class="field topic-order">排序<select id="topicOrder">${ORDERS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label><ul class="msg-list topic-list" id="topicList"></ul><div class="msg-more"><button type="button" id="topicMore" hidden>更多</button></div><section id="topicView" class="topic-view" hidden></section>`;
+    box.innerHTML = `<header class="msg-head"><h3>话题圈</h3><span id="topicBulletin" class="msg-unread"></span></header><div class="topic-boards" role="tablist">${BOARDS.map(([v, n]) => `<button type="button" role="tab" data-board="${v}">${n}</button>`).join('')}</div><label class="field topic-order">排序<select id="topicOrder">${ORDERS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label><ul class="msg-list topic-list" id="topicList"></ul><div class="msg-more"><button type="button" id="topicMore" hidden>更多</button></div><section id="topicView" class="topic-view" hidden></section>`;
     request('/api/Topic/GetBulletinUnread')
       .then((data) => {
-        const n = Number(
+        const n = num(
           typeof data === 'object' ? pick(data, 'Count', 'Total', 'UnReadCount', 'Unread') : data,
         );
         if (isCurrent() && n > 0 && box.querySelector('#topicBulletin'))
           box.querySelector('#topicBulletin').textContent = '公告 ' + n + ' 条未读';
       })
       .catch(() => {});
+    const mine = (r) => truthy(r.IsAuthor) || (me() && num(r.UserID) === me());
+    const author = (r) =>
+      `${faceHtml(faceOf(r), e)}<span class="topic-who"><b>${e(pick(r, 'UserName', 'NickName') || '玩家')}</b>${num(r.UserID) ? `<button type="button" class="link-button" data-player="${num(r.UserID)}">ID ${num(r.UserID)}</button>` : ''}${mine(r) ? '<em class="tiny-tag">我</em>' : ''}</span><time>${e(pick(r, 'AddTimeText') || when(pick(r, 'AddTime', 'CreateTime')))}</time>`;
+    const photos = (r, all) => {
+      const list = (Array.isArray(r.PhotoList) ? r.PhotoList : [])
+        .map((p) => ({ thumb: A.mediaURL(p.Thumbnail || p.Url), full: A.mediaURL(p.Url || p.Thumbnail) }))
+        .filter((p) => p.thumb);
+      const shown = all ? list : list.slice(0, 3);
+      return shown.length
+        ? `<span class="topic-photos">${shown.map((p) => `<a href="${e(p.full)}" target="_blank" rel="noopener noreferrer"><img src="${e(p.thumb)}" alt="话题图片" loading="lazy" referrerpolicy="no-referrer"></a>`).join('')}${!all && list.length > 3 ? `<small>共 ${list.length} 张</small>` : ''}</span>`
+        : '';
+    };
+    const bindPlayers = (el) => {
+      for (const b of el.querySelectorAll('[data-player]'))
+        b.onclick = (event) => {
+          event.stopPropagation();
+          openPlayer?.(+b.dataset.player);
+        };
+    };
     const paint = () => {
       for (const b of box.querySelectorAll('[data-board]'))
         b.setAttribute('aria-selected', String(+b.dataset.board === board));
-      box.querySelector('#topicList').innerHTML = rows.length
+      box.querySelector('#topicOrder').value = String(order);
+      const list = box.querySelector('#topicList');
+      list.innerHTML = rows.length
         ? rows
             .map(
               (r, i) =>
-                `<li><button type="button" class="topic-row" data-topic="${i}"><span class="msg-line"><b>${truthy(pick(r, 'IsTop')) ? '<i class="tiny-tag">置顶</i> ' : ''}${esc(pick(r, 'Title') || plain(pick(r, 'Content')).slice(0, 40) || '（无标题）')}</b></span><small>${esc(pick(r, 'UserName', 'NickName', 'SenderUserName'))} · ${esc(when(pick(r, 'AddTime', 'CreateTime', 'SendTime', 'UpdateTime')))} · 回复 ${Number(pick(r, 'ReplyCount')) || 0} · 赞 ${Number(pick(r, 'LikeCount')) || 0}</small></button></li>`,
+                `<li class="topic-card" data-topic="${i}" tabindex="0"><div class="topic-author">${author(r)}</div><div class="topic-preview">${truthy(r.IsTop) ? '<i class="tiny-tag">置顶</i> ' : ''}${rich(r.Content, e) || '（没有文字）'}</div>${photos(r)}<small class="topic-counts">浏览 ${num(r.VisitCount)} · 回复 ${num(r.ReplyCount)} · 赞 ${num(r.LikeCount)}${r.VideoCover ? ' · 含视频' : ''}</small></li>`,
             )
             .join('')
         : '<li class="empty-state">这个板块还没有话题</li>';
-      for (const b of box.querySelectorAll('[data-topic]'))
-        b.onclick = () => openTopic(rows[+b.dataset.topic]);
+      bindPlayers(list);
+      for (const li of list.querySelectorAll('[data-topic]')) {
+        li.onclick = (event) => {
+          if (event.target.closest('a, button')) return;
+          openTopic(rows[+li.dataset.topic]);
+        };
+        li.onkeydown = (event) => event.key === 'Enter' && li.onclick(event);
+      }
     };
     async function load(reset) {
       if (reset) {
         page = 1;
         rows = [];
         box.querySelector('#topicView').hidden = true;
+        box.classList.remove('topic-open');
       }
       status('正在读取话题…');
       const data = await request('/api/Topic/GetTopicList', {
         params: { page, pagesize: 10, topictype: board, ordertype: order, sorttype: 0 },
       });
       if (!isCurrent()) return;
-      const batch = A.list(data);
+      const batch = A.list(data),
+        count = total(data);
       rows = rows.concat(batch);
       page++;
       paint();
-      const count = total(data);
       box.querySelector('#topicMore').hidden =
         batch.length < 10 || (Number.isFinite(count) && rows.length >= count);
       status('');
     }
+    const like = async (r, button) => {
+      if (truthy(r.IsLiked)) return status('已经赞过了');
+      button.disabled = true;
+      try {
+        await request('/api/Topic/LikeTopic', { method: 'POST', params: { topicId: r.TopicID } });
+        r.IsLiked = true;
+        r.LikeCount = num(r.LikeCount) + 1;
+        button.textContent = '已赞 ' + r.LikeCount;
+        button.classList.add('on');
+      } catch (err) {
+        button.disabled = false;
+        status(err.message);
+      }
+    };
+    const remove = async (r, what) => {
+      if (!root.confirm?.(`删除这条${what}？删除后不能恢复。`)) return false;
+      try {
+        await request('/api/Topic/DeleteTopic', { method: 'POST', params: { topicId: r.TopicID }, body: {} });
+        status('已删除');
+        return true;
+      } catch (err) {
+        status(err.message);
+        return false;
+      }
+    };
     async function openTopic(r) {
-      const id = Number(pick(r, 'TopicID', 'ID'));
+      const id = num(pick(r, 'TopicID', 'ID'));
       const view = box.querySelector('#topicView');
       view.hidden = false;
-      view.innerHTML = `<header class="msg-head"><button type="button" class="chat-back" aria-label="返回话题列表">‹</button><h4>${esc(pick(r, 'Title') || '话题')}</h4></header><div class="empty-state">正在读取…</div>`;
-      view.querySelector('.chat-back').onclick = () => (view.hidden = true);
+      view.innerHTML = `<header class="msg-head"><button type="button" class="chat-back" aria-label="返回话题列表">‹</button><h4>话题</h4></header><div class="empty-state">正在读取…</div>`;
+      box.classList.add('topic-open');
+      view.querySelector('.chat-back').onclick = () => {
+        view.hidden = true;
+        box.classList.remove('topic-open');
+      };
       view.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
-      try {
-        const [topic, replies] = await Promise.all([
-          request('/api/Topic/GetTopic', { params: { topicId: id } }).catch(() => r),
-          request('/api/Topic/GetReplies', { params: { topicId: id, page: 1, pagesize: 20 } }).catch(
-            () => [],
-          ),
-        ]);
-        if (!isCurrent()) return;
-        const t = topic && typeof topic === 'object' && !Array.isArray(topic) ? { ...r, ...topic } : r;
-        const author = Number(pick(t, 'UserID', 'SenderID'));
-        view.querySelector('.empty-state').outerHTML =
-          `<article class="topic-body"><p class="topic-meta">${esc(pick(t, 'UserName', 'NickName', 'SenderUserName'))} · ${esc(when(pick(t, 'AddTime', 'CreateTime', 'SendTime')))}${author ? ' · <button type="button" class="link-button topic-author">看主页</button>' : ''}</p><p class="topic-text">${esc(plain(pick(t, 'Content')))}</p></article><h5>回复</h5><ul class="msg-list topic-replies">${
-            A.list(replies)
-              .map(
-                (x) =>
-                  `<li><div class="msg-line"><b>${esc(pick(x, 'UserName', 'NickName', 'SenderUserName') || '玩家')}</b><time>${esc(when(pick(x, 'AddTime', 'CreateTime', 'SendTime')))}</time></div><p>${esc(plain(pick(x, 'Content')))}</p></li>`,
-              )
-              .join('') || '<li class="empty-state">还没有回复</li>'
-          }</ul>`;
-        if (author) view.querySelector('.topic-author').onclick = () => openPlayer?.(author);
-      } catch (e) {
-        if (isCurrent()) view.querySelector('.empty-state').textContent = e.message;
+      let replyTo = null;
+      const [topic, replies] = await Promise.all([
+        request('/api/Topic/GetTopic', { params: { topicId: id } }).catch(() => r),
+        request('/api/Topic/GetReplies', { params: { topicId: id, page: 1, pagesize: 50 } }).catch(() => []),
+      ]);
+      if (!isCurrent()) return;
+      const t = topic && typeof topic === 'object' && !Array.isArray(topic) ? { ...r, ...topic } : r;
+      const list = A.list(replies);
+      const replyCard = (x, i) =>
+        `<li data-reply="${i}"><div class="topic-author">${author(x)}</div><div class="topic-text">${rich(x.Content, e) || '（没有文字）'}</div>${photos(x, true)}<footer class="topic-tools"><button type="button" class="comment-tool ${truthy(x.IsLiked) ? 'on' : ''}" data-like-reply="${i}">${truthy(x.IsLiked) ? '已赞' : '赞'} ${num(x.LikeCount)}</button>${t.ReplyForbidden ? '' : `<button type="button" class="comment-tool" data-reply-to="${i}">回复</button>`}${mine(x) ? `<button type="button" class="comment-tool danger-text" data-delete-reply="${i}">删除</button>` : ''}</footer></li>`;
+      view.querySelector('.empty-state').outerHTML =
+        `<article class="topic-body"><div class="topic-author">${author(t)}</div><div class="topic-text">${rich(t.Content, e) || '（没有文字）'}</div>${photos(t, true)}${t.VideoCover ? '<p class="field-hint">这条话题含视频，请在官方 App 里观看。</p>' : ''}<footer class="topic-tools"><button type="button" class="comment-tool ${truthy(t.IsLiked) ? 'on' : ''}" id="topicLike">${truthy(t.IsLiked) ? '已赞' : '赞'} ${num(t.LikeCount)}</button><small>浏览 ${num(t.VisitCount)}</small>${mine(t) ? '<button type="button" class="comment-tool danger-text" id="topicDelete">删除我的话题</button>' : ''}</footer></article><h5>回复 ${list.length}${num(t.ReplyCount) > list.length ? ' / ' + num(t.ReplyCount) : ''}</h5><ul class="msg-list topic-replies">${list.map(replyCard).join('') || '<li class="empty-state">还没有回复</li>'}</ul>${t.ReplyForbidden ? '<p class="field-hint">作者关闭了回复。</p>' : `<div id="topicReplyBox"><p class="field-hint" id="topicReplyTo">回复楼主</p>${F() ? F().editorView(e, { tips: '写下回复…', starsWanted: false, note: '回复以当前账号公开发表在话题圈。' }) : ''}</div>`}`;
+      bindPlayers(view);
+      view.querySelector('#topicLike').onclick = (event) => like(t, event.currentTarget);
+      view.querySelector('#topicDelete')?.addEventListener('click', async () => {
+        if (!(await remove(t, '话题'))) return;
+        view.hidden = true;
+        box.classList.remove('topic-open');
+        rows = rows.filter((x) => num(x.TopicID) !== id);
+        paint();
+      });
+      for (const b of view.querySelectorAll('[data-like-reply]'))
+        b.onclick = () => like(list[+b.dataset.likeReply], b);
+      for (const b of view.querySelectorAll('[data-delete-reply]'))
+        b.onclick = async () => {
+          if (await remove(list[+b.dataset.deleteReply], '回复')) openTopic(r);
+        };
+      for (const b of view.querySelectorAll('[data-reply-to]'))
+        b.onclick = () => {
+          replyTo = list[+b.dataset.replyTo];
+          view.querySelector('#topicReplyTo').textContent =
+            '回复 ' + (replyTo.UserName || '玩家') + '（点“取消”改回回复楼主）';
+          view.querySelector('.comment-input')?.focus();
+        };
+      const form = view.querySelector('[data-comment-form]');
+      if (form && F()) {
+        const send = async (html) => {
+          await request('/api/Topic/AddTopic', {
+            method: 'POST',
+            body: {
+              Content: html,
+              ParentID: replyTo ? num(replyTo.TopicID) : id,
+              RefID: replyTo ? num(replyTo.ParentID) : num(t.ParentID),
+              UserFileIDs: [],
+            },
+          });
+          status('回复已发送');
+          openTopic(r);
+        };
+        send.error = (text) => status(text);
+        F().bindEditor(form, {
+          onSend: send,
+          onCancel: () => {
+            replyTo = null;
+            view.querySelector('#topicReplyTo').textContent = '回复楼主';
+          },
+        });
       }
     }
     for (const b of box.querySelectorAll('[data-board]'))
       b.onclick = () => {
         board = +b.dataset.board;
-        load(true).catch((e) => status(e.message));
+        load(true).catch((err) => status(err.message));
       };
-    box.querySelector('#topicOrder').onchange = (e) => {
-      order = +e.target.value;
+    box.querySelector('#topicOrder').onchange = (event) => {
+      order = +event.target.value;
       load(true).catch((err) => status(err.message));
     };
-    box.querySelector('#topicMore').onclick = () => load(false).catch((e) => status(e.message));
+    box.querySelector('#topicMore').onclick = () => load(false).catch((err) => status(err.message));
     await load(true);
   }
 
@@ -278,23 +427,18 @@
     if (!force && Date.now() - lastBadge < 300000) return;
     lastBadge = Date.now();
     try {
-      const data = await request('/api/Message/GetUnreadCount', { params: { onlyTotal: false } });
-      const num = (...keys) => Number(typeof data === 'object' ? pick(data, ...keys) : NaN);
-      const sys = num('SysCount', 'SystemCount', 'Sys', 'System', 'MsgType1'),
-        chat = num('ChatCount', 'PrivateCount', 'Chat', 'Private', 'MsgType2'),
-        all = Number(typeof data === 'object' ? pick(data, 'Total', 'Count', 'UnReadCount') : data);
-      const set = (key, n) => {
+      const n = unreadOf(await request('/api/Message/GetUnreadCount', { params: { onlyTotal: false } }));
+      const set = (key, count) => {
         const b = document.querySelector(`[data-account-tab="${key}"]`);
-        if (!b) return;
+        if (!b || !Number.isFinite(count)) return;
         b.querySelector('.tab-badge')?.remove();
-        if (n > 0) b.insertAdjacentHTML('beforeend', `<i class="tab-badge">${n > 99 ? '99+' : n}</i>`);
+        if (count > 0)
+          b.insertAdjacentHTML('beforeend', `<i class="tab-badge">${count > 99 ? '99+' : count}</i>`);
       };
-      if (Number.isFinite(sys) || Number.isFinite(chat)) {
-        set('notices', sys);
-        set('chats', chat);
-      } else if (Number.isFinite(all)) set('notices', all);
+      set('notices', n.notices);
+      set('chats', n.chats);
     } catch {}
   }
 
-  root.DCAccountMessages = { render, badges, BOARDS, ORDERS, plain, when };
+  root.DCAccountMessages = { render, badges, unreadOf, marked, BOARDS, ORDERS, KEYWORDS, plain, when };
 })(window);

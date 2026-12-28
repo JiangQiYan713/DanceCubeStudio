@@ -201,8 +201,16 @@
     return `<article class="comment${mine ? ' mine' : ''}" data-topic="${e(row.TopicID)}"><span class="account-face">${face ? `<img src="${e(face)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>'}</span><div><header><b>${e(row.UserName || '玩家')}</b>${id ? `<button type="button" class="comment-user" data-comment-user="${id}" ${guest ? 'disabled title="游客模式不支持：玩家主页需要登录"' : 'title="查看玩家主页"'}>ID ${id}</button>` : ''}${mine ? '<em class="tiny-tag">我</em>' : ''}${number(row.Score) ? stars(number(row.Score)) : ''}<small>${e(facts.join(' · '))}</small></header><div class="comment-body">${body || '<p>（没有文字）</p>'}</div>${replies.map((r) => `<div class="comment-reply"><b>谱师回复</b><div class="comment-body">${display(r.Content, e)}</div><small>${e(r.AddTimeText || '')}</small>${owner ? `<button type="button" class="comment-tool" data-comment-delete="${e(r.TopicID)}" data-comment-kind="回复">删除</button>` : ''}</div>`).join('')}<footer><button type="button" class="comment-tool${row.IsLiked === true || row.IsLiked === 'True' ? ' on' : ''}" data-comment-like="${e(row.TopicID)}" ${guest ? 'disabled title="游客模式不支持：点赞需要登录"' : ''} aria-pressed="${row.IsLiked === true || row.IsLiked === 'True'}">赞 ${number(row.LikeCount) || 0}</button>${owner && !mine ? `<button type="button" class="comment-tool" data-comment-reply="${e(row.TopicID)}">回复</button>` : ''}${mine ? `<button type="button" class="comment-tool" data-comment-delete="${e(row.TopicID)}" data-comment-kind="评论">删除我的评论</button>` : ''}</footer></div></article>`;
   }
   /** The formatting bar and the writing area. Emoji are added as pictures of this site's copies. */
-  function editorView(e, { tips = '写下评论…', starsWanted = true, mine = 0 } = {}) {
-    return `<form class="comment-editor" data-comment-form>${starsWanted ? `<div class="star-pick" role="radiogroup" aria-label="评分">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" data-star="${n}" aria-checked="${n === mine}" aria-label="${n} 星">★</button>`).join('')}<small data-star-text>${mine ? mine + ' 星' : '请选择评分（必选）'}</small></div>` : ''}<div class="comment-toolbar" role="toolbar" aria-label="文字格式"><button type="button" data-format="bold" title="加粗"><b>B</b></button><button type="button" data-format="italic" title="斜体"><i>I</i></button><button type="button" data-format="underline" title="下划线"><u>U</u></button><button type="button" data-format="strikeThrough" title="删除线"><s>S</s></button><select data-format-color aria-label="文字颜色">${COLORS.map(([n, v]) => `<option value="${v}">${v ? '● ' : ''}${n}</option>`).join('')}</select><select data-format-size aria-label="文字大小">${SIZES.map(([n, v]) => `<option value="${v}" ${v ? '' : 'selected'}>${n}</option>`).join('')}</select><button type="button" data-emoji-open aria-expanded="false" title="官方表情">☺ 表情</button></div><div class="emoji-grid" data-emoji-grid hidden></div><div class="comment-input" contenteditable="true" role="textbox" aria-multiline="true" aria-label="评论内容" data-placeholder="${e(tips)}"></div><div class="comment-preview-line"><small data-comment-count>0 / ${MAX_TEXT}</small><span class="comment-actions"><button type="button" data-comment-cancel>取消</button><button type="submit" class="primary" data-comment-send>发表</button></span></div><p class="field-hint">格式（加粗、斜体、颜色、字号、表情）在官方 App 里同样显示。评论以当前账号公开发表，每人每张谱面只能评论一次，删除后可以重写。</p></form>`;
+  function editorView(
+    e,
+    {
+      tips = '写下评论…',
+      starsWanted = true,
+      mine = 0,
+      note = '评论以当前账号公开发表，每人每张谱面只能评论一次，删除后可以重写。',
+    } = {},
+  ) {
+    return `<form class="comment-editor" data-comment-form>${starsWanted ? `<div class="star-pick" role="radiogroup" aria-label="评分">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" data-star="${n}" aria-checked="${n === mine}" aria-label="${n} 星">★</button>`).join('')}<small data-star-text>${mine ? mine + ' 星' : '请选择评分（必选）'}</small></div>` : ''}<div class="comment-toolbar" role="toolbar" aria-label="文字格式"><button type="button" data-format="bold" title="加粗"><b>B</b></button><button type="button" data-format="italic" title="斜体"><i>I</i></button><button type="button" data-format="underline" title="下划线"><u>U</u></button><button type="button" data-format="strikeThrough" title="删除线"><s>S</s></button><select data-format-color aria-label="文字颜色">${COLORS.map(([n, v]) => `<option value="${v}">${v ? '● ' : ''}${n}</option>`).join('')}</select><select data-format-size aria-label="文字大小">${SIZES.map(([n, v]) => `<option value="${v}" ${v ? '' : 'selected'}>${n}</option>`).join('')}</select><button type="button" data-emoji-open aria-expanded="false" title="官方表情">☺ 表情</button></div><div class="emoji-grid" data-emoji-grid hidden></div><div class="comment-input" contenteditable="true" role="textbox" aria-multiline="true" aria-label="评论内容" data-placeholder="${e(tips)}"></div><div class="comment-preview-line"><small data-comment-count>0 / ${MAX_TEXT}</small><span class="comment-actions"><button type="button" data-comment-cancel>取消</button><button type="submit" class="primary" data-comment-send>发表</button></span></div><p class="field-hint">格式（加粗、斜体、颜色、字号、表情）在官方 App 里同样显示。${e(note)}</p></form>`;
   }
   function bindEditor(form, { onSend, onCancel }) {
     const input = form.querySelector('.comment-input'),
@@ -469,5 +477,17 @@
     }
     if (live()) await next();
   }
-  root.DCAccountFeedback = { render, plain, stat, parse, display, outgoing, blocker, cleanColor, EMOJI };
+  root.DCAccountFeedback = {
+    render,
+    plain,
+    stat,
+    parse,
+    display,
+    outgoing,
+    blocker,
+    cleanColor,
+    EMOJI,
+    editorView,
+    bindEditor,
+  };
 })(typeof window === 'undefined' ? globalThis : window);

@@ -353,6 +353,15 @@
       tokenPanel();
     };
   }
+  /* 6.18.8: the avatar and frame kept on this device by user ID, for the account picker offline. */
+  function rememberFace(info) {
+    if (!info?.UserID) return;
+    root.DCAccountFaces?.remember(
+      info.UserID,
+      A.mediaURL(info.HeadimgURL || info.HeadImgUrl) || '',
+      A.mediaURL(info.HeadimgBoxPath) || '',
+    ).catch(() => {});
+  }
   async function request(path, options = {}) {
     const auth = options.auth !== false;
     if (auth) await keepLogin();
@@ -455,6 +464,7 @@
       });
       my.cache.profile = info;
       vault.updateUser(info, account.key);
+      rememberFace(info);
     } catch (e) {
       hooks.toast('已登录，但账号资料暂未读取：' + e.message);
     }
@@ -533,8 +543,11 @@
   }
   function removeAccount(key) {
     if (!key) return;
-    const current = key === vault.activeKey;
+    const current = key === vault.activeKey,
+      id = vault.find(key)?.user?.id;
     vault.remove(key);
+    // the kept avatar goes too, unless another saved login is the same person
+    if (id && !vault.state.list.some((x) => x.user.id === id)) root.DCAccountFaces?.forget(id);
     environments.delete(key);
     if (!current) {
       updateButton();
@@ -627,6 +640,7 @@
           part: my.tab,
           request,
           openPlayer,
+          me: () => active()?.user?.id,
           esc: hooks.esc,
           body: content,
           status,
@@ -689,6 +703,7 @@
       isCurrent: () => run === viewRun && !!content(),
       updateUser: (info) => {
         vault.updateUser(info);
+        rememberFace(info);
         updateButton();
       },
       refresh: render,

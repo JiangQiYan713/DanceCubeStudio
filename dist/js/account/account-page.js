@@ -72,8 +72,16 @@
     let view = '';
     const isOpen = () => !!$('accountPage') && !$('accountPage').hidden,
       phone = () => document.documentElement.dataset.device === 'phone';
-    const face = (user, size = '') =>
-      `<span class="account-face ${size}">${user?.avatar ? `<img src="${e(user.avatar)}" alt="" referrerpolicy="no-referrer">` : icon('user')}</span>`;
+    // 6.18.8: the kept copies first (DCAccountFaces, by user ID: shown offline and after the login ran out),
+    // with the avatar frame around the large faces.
+    const face = (user, size = '') => {
+      const kept = (user?.id && root.DCAccountFaces?.get(user.id)) || {},
+        src = kept.face || user?.avatar,
+        inner = `<span class="account-face ${size}">${src ? `<img src="${e(src)}" alt="" referrerpolicy="no-referrer">` : icon('user')}</span>`;
+      return size === 'large' && kept.frame
+        ? `<span class="account-face-box">${inner}<img class="account-face-frame" src="${e(kept.frame)}" alt="" aria-hidden="true"></span>`
+        : inner;
+    };
 
     /* The saved accounts as overlapping faces, the current one first, then an empty place with a plus. */
     function group() {

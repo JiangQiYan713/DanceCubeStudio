@@ -3125,3 +3125,165 @@ html[data-device='phone'] .guest-entries {
     display: none;
   }
 }
+
+/* 6.18.8 消息与社区: keywords, faces, topic cards with pictures and official emoji, notices as buttons */
+.msg-key {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+  border-radius: 4px;
+  padding: 0 2px;
+  font-weight: 600;
+}
+.msg-face {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  flex: none;
+  object-fit: cover;
+  background: var(--panel2);
+  display: inline-block;
+}
+.notice-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  position: relative;
+}
+.notice-row .msg-text {
+  white-space: pre-wrap;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.msg-dot {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.topic-card {
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.topic-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+}
+.topic-author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.topic-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.topic-author time {
+  color: var(--muted);
+  font-size: 12px;
+  flex: none;
+}
+.topic-preview {
+  max-height: 6.5em;
+  overflow: hidden;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.topic-preview p,
+.topic-text p {
+  margin: 0 0 4px;
+}
+.topic-text {
+  overflow-wrap: anywhere;
+}
+.topic-preview .comment-emoji,
+.topic-text .comment-emoji,
+.chat-bubble .comment-emoji {
+  width: 1.6em;
+  height: 1.6em;
+  vertical-align: middle;
+}
+.topic-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.topic-photos img {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--panel2);
+}
+.topic-view .topic-photos img {
+  width: min(220px, 44vw);
+  height: auto;
+  max-height: 260px;
+}
+.topic-counts {
+  color: var(--muted);
+  font-size: 12px;
+}
+.topic-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.topic-tools small {
+  color: var(--muted);
+}
+.topic-replies > li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#topicReplyBox {
+  margin-top: 10px;
+}
+.chat-bubble p {
+  margin: 0;
+}
+.chat-pane-head .msg-face {
+  width: 32px;
+  height: 32px;
+}
+/* the account picker: avatar frame over the large face */
+.account-face-box {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+.account-face-frame {
+  position: absolute;
+  inset: -16%;
+  width: 132%;
+  height: 132%;
+  pointer-events: none;
+  object-fit: contain;
+}
+.account-picker-row.expired .account-face-frame {
+  filter: grayscale(1);
+  opacity: 0.65;
+}
+/* an open topic takes the list's place */
+.account-messages.topic-open :is(.topic-boards, .topic-order, #topicList, .msg-more) {
+  display: none;
+}

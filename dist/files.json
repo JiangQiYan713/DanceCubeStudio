@@ -1,11 +1,11 @@
 {
  "format": "dc-files-1",
- "version": "6.18.7",
+ "version": "6.18.8",
  "files": [
   {
    "path": "DEVELOPMENT.md",
-   "size": 75105,
-   "sha256": "889d698e0f90aa75a6e40d2d98911b31581a70360489a0e5c0c343bf3918a463"
+   "size": 76641,
+   "sha256": "94ccf142a54d3463416a7b009aa2953d7303edf8ecb745136d302c31a6da19b2"
   },
   {
    "path": "HANDS.md",
@@ -19,8 +19,8 @@
   },
   {
    "path": "README.md",
-   "size": 65216,
-   "sha256": "2c6a71c7b245dde9433737413719d1f3fcfb085d7d217adfa26e8d8c0f2a1695"
+   "size": 65922,
+   "sha256": "2d5b25438be07797f05346ac55dc9b37e4be72adb3f5e150706958a03b8e3aa9"
   },
   {
    "path": "THANKS.md",
@@ -35,7 +35,7 @@
   {
    "path": "app/analysis.js",
    "size": 14107,
-   "sha256": "51d0139b08950478c561f283db7fb4ef86060e83771ec78f1b73122a3cb79999"
+   "sha256": "97d885d14f313bee4fb979a67054204b091aa7c7bf099d575a0e94a0caf8f63b"
   },
   {
    "path": "app/background-dialog.js",
@@ -65,7 +65,7 @@
   {
    "path": "app/convert.js",
    "size": 19819,
-   "sha256": "94f91075c30bceab56daae3552de454d1f7bab1bc4465ead743dfad31468472f"
+   "sha256": "55e2dc082081f3326580f75fa3ea48f0f9849d4a2d58e31dbb25e164b7f7f3cb"
   },
   {
    "path": "app/covers.js",
@@ -125,7 +125,7 @@
   {
    "path": "app/library.js",
    "size": 42139,
-   "sha256": "8cc3d0d6db51dd38d6db26a30fd1eb5e6369af4b19beef0f47a98d0a5e4e6669"
+   "sha256": "f1d2b086f6448acef5650a562bb3466b64f3c0edca9845af08be0715ae236188"
   },
   {
    "path": "app/media.js",
@@ -180,7 +180,7 @@
   {
    "path": "app/tempo.js",
    "size": 23731,
-   "sha256": "9f264ed48e6e0346e8d379d9b6457741bb7003af8a298aeffb7edc9a2f68bdb1"
+   "sha256": "96e11be63b47ad37820c7cb23bd0024eeb8220c7a3a1b2566c07fef9024ec399"
   },
   {
    "path": "app/transfer.js",
@@ -1524,8 +1524,8 @@
   },
   {
    "path": "css/account.css",
-   "size": 58996,
-   "sha256": "5b181699bceccc931cb4b1faa37fde4b3476a8a865202a5f2df376f2a50cc655"
+   "size": 61984,
+   "sha256": "2ebf9090b1cf7f6a35922dd61ce84e59746e593c627ca25ccfbbb4abd03b55ec"
   },
   {
    "path": "css/base.css",
@@ -1594,8 +1594,8 @@
   },
   {
    "path": "index.html",
-   "size": 52698,
-   "sha256": "0cfe856524ad8f625ba822889964d9f28af1ff608f8f31c54ff05f8ced5f2c55"
+   "size": 52763,
+   "sha256": "947605133be0bad0e0907b9eb6c56e58f60aa321e066c62d58ec249b748762cd"
   },
   {
    "path": "js/account/account-avatar.js",
@@ -1613,14 +1613,19 @@
    "sha256": "e2127f0e258cc8eefdf9079b0c930e2de03f5f450b6aa2cd8022f696d5a8bfd5"
   },
   {
+   "path": "js/account/account-faces.js",
+   "size": 3839,
+   "sha256": "4a469c00492c04262799b7b682e885d6c25c5b2786b57f69c2752340d2027dad"
+  },
+  {
    "path": "js/account/account-favorites.js",
    "size": 8399,
    "sha256": "8678b4950acace43250520c1b35eb8382e87f07692223c9deeffd8eee37f56b4"
   },
   {
    "path": "js/account/account-feedback.js",
-   "size": 24385,
-   "sha256": "505d471226af47beea987ed848a6396f83fa7d178a27d7d64d852c505fe36d24"
+   "size": 24519,
+   "sha256": "380f8f8a56e2ce4aac069deb3970edf0229a0e9f091402bb9101917835f5e0ab"
   },
   {
    "path": "js/account/account-login.js",
@@ -1629,13 +1634,13 @@
   },
   {
    "path": "js/account/account-messages.js",
-   "size": 15909,
-   "sha256": "7a8d26e99bd2ac897998fd53c2f85beb7e2a2e5613565291ab6ec38f3f8316c8"
+   "size": 24011,
+   "sha256": "e1df0697bab839439f31008a000b116d8fa75ef81955c753d022e48e67e8d87a"
   },
   {
    "path": "js/account/account-page.js",
-   "size": 15497,
-   "sha256": "793d6ea9197eb00c690c0d0df040a8134cbd290f8143b7c445ba18847ab55c85"
+   "size": 15978,
+   "sha256": "8c38b5fd24ed86491416b7d70a305bdeabc2b2bd28bb77f5387c226258666e3a"
   },
   {
    "path": "js/account/account-people.js",
@@ -1665,7 +1670,7 @@
   {
    "path": "js/account/account-scan.js",
    "size": 7143,
-   "sha256": "d1faefcbfb84b2ea7fbe57705b38a110e96a8a9fedc2a3e0599228b5dc5efa02"
+   "sha256": "56ff412f0eadd2fe223099dc27862a9b3e7224c2578bd85a177cdbd1bd4f1219"
   },
   {
    "path": "js/account/account-snapshots.js",
@@ -1679,8 +1684,8 @@
   },
   {
    "path": "js/account/account.js",
-   "size": 78275,
-   "sha256": "3e76c48d680a918fe4c695e4b178b6a6b3d4236e350b559963df8c86644a159f"
+   "size": 78932,
+   "sha256": "fa92813711e171223193246df913e3a0420f66cec8cdaf74003729ce1facec2a"
   },
   {
    "path": "js/account/official-covers.js",
@@ -1700,12 +1705,12 @@
   {
    "path": "js/chart/align-worker.js",
    "size": 598,
-   "sha256": "f2c7d0c62933a025814d008fd8a1f64b969e56a63be9bfcc4850d6e9a39c4d8f"
+   "sha256": "2a9afdf06a252ea55589304b37de5f4c88b1082a5d4485ac82c8d629117558db"
   },
   {
    "path": "js/chart/analysis-worker.js",
    "size": 9038,
-   "sha256": "b8ba8e4974650295dee784c24bcbc2354541115a865646fb11b4168306d3f9e3"
+   "sha256": "77cb4345c64aba14c0c852a1655bd76f0b8c01f89bb718e50b8ae98c985e0246"
   },
   {
    "path": "js/chart/fenglv-hands.js",
@@ -1734,13 +1739,13 @@
   {
    "path": "js/chart/hands-view.js",
    "size": 11069,
-   "sha256": "b1d95848d9ab89c6d80aa25c0f9b243bb315af00f9821c4ea1f85484ecdeb1ea",
+   "sha256": "b83616dda7e1958ae5e31f406c8e57e09c6290abe3b941f63a07673e45647c61",
    "optional": true
   },
   {
    "path": "js/chart/hands-worker.js",
    "size": 1106,
-   "sha256": "2b716a10336efc225590063e777f08ff092ab2e5f6e3a19a6c16b9ef0030d16e",
+   "sha256": "77ae24be1421311aa169851fbb4d7dc9b7576b661d9c15564ba98872998cd61b",
    "optional": true
   },
   {
@@ -1975,7 +1980,7 @@
   {
    "path": "optional/rec/rec-lab.js",
    "size": 54716,
-   "sha256": "ebe520606aaf731e9ef2ba97bdf4cec515e0f02c16264051f3fc8e6e2fde36b4",
+   "sha256": "7d65c3d5c3682e517c2cee1f102038ca8ea44e5331817f217fd49d70b44aaf58",
    "optional": true
   },
   {
@@ -1999,13 +2004,13 @@
   {
    "path": "optional/rec/rec-worker.js",
    "size": 2399,
-   "sha256": "64327f4f8dddb54d03ef83260156e9fdf77c98b92cbe30537edf4c0f7e4506b0",
+   "sha256": "31ae7fd3583a5f4ed248222a61afa27aeec7f6129374d771a7c6d652a6d23753",
    "optional": true
   },
   {
    "path": "plan.md",
-   "size": 4724,
-   "sha256": "ffd39f70835368465225a7ba92000013de48c7a5fb2e57528e3bd6b5f17c6d28"
+   "size": 4803,
+   "sha256": "7a76aeaecd7558cb9f810e0d7c061cd9e8751b30d7dc490c464ac1ab1a1ddf57"
   },
   {
    "path": "vendor/jsQR-LICENSE.txt",
