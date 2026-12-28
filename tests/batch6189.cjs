@@ -163,26 +163,26 @@ const h = (part) => ({
 
   // notices: tabs (全部 first), only 有 / 没有 unread, filter, jump, mark all read
   await M.render(h('notices'));
-  const tabs = [...body.querySelectorAll('[data-kind]')].map((b) => b.firstChild.textContent);
-  assert.deepEqual(tabs, [
-    '全部',
-    '活动奖励',
-    '用户赠送',
-    '评论和回复',
-    '自制谱',
-    '天梯赛',
-    '战队',
-    '话题赞',
-    '自制谱评论赞',
-    '未分类',
-  ]);
-  assert.equal(body.querySelector('[data-kind="all"]').getAttribute('aria-selected'), 'true');
+  // 6.18.11: two levels — groups first, kinds under a group of several
+  const tabs = [...body.querySelectorAll('[data-group]')].map((b) => b.firstChild.textContent);
+  assert.deepEqual(tabs, ['全部', '奖励与赠送', '评论和回复', '赞', '自制谱', '天梯赛', '战队', '未分类']);
+  assert.equal(body.querySelector('[data-group="all"]').getAttribute('aria-selected'), 'true');
+  assert.ok(body.querySelector('.notice-subkinds').hidden);
+  assert.equal(body.querySelectorAll('#msgNotices [data-notice]').length, notices.length);
   await until(() => body.querySelector('#msgUnread').textContent === '有未读通知', 'unread as yes / no');
   assert.ok(!/\d+ 条未读/.test(body.querySelector('#msgUnread').textContent));
   await until(() => d.querySelector('[data-account-tab="notices"] .tab-badge.dot'), 'a dot, no number');
   assert.equal(d.querySelector('[data-account-tab="notices"] .tab-badge').textContent, '');
+  body.querySelector('[data-group="reward"]').click();
+  assert.ok(!body.querySelector('.notice-subkinds').hidden);
+  assert.deepEqual(
+    [...body.querySelectorAll('.notice-subkinds [data-kind]')].map((b) => b.firstChild.textContent),
+    ['活动奖励', '用户赠送'],
+  );
+  assert.ok(!body.querySelector('#msgNotices [data-notice]'), 'nothing until a kind is picked');
   body.querySelector('[data-kind="award"]').click();
   assert.equal(body.querySelectorAll('#msgNotices [data-notice]').length, 2);
+  body.querySelector('[data-group="like"]').click();
   body.querySelector('[data-kind="topicLike"]').click();
   assert.equal(body.querySelectorAll('#msgNotices [data-notice]').length, 1);
   body.querySelector('#msgNotices [data-notice]').click(); // 赞 → its topic
@@ -191,7 +191,8 @@ const h = (part) => ({
     calls.find((c) => c[0] === 'topic'),
     ['topic', 777],
   );
-  body.querySelector('[data-kind="comment"]').click();
+  body.querySelector('[data-group="talk"]').click(); // one kind: its notices at once
+  assert.ok(body.querySelector('.notice-subkinds').hidden);
   body.querySelector('#msgNotices [data-notice]').click(); // unread: read first, then the chart
   await until(() => calls.some((c) => c[0] === 'music'), 'chart jump');
   assert.ok(calls.some((c) => c[1] === '/api/Message/GetMessageInfo' && c[2].messageId === 4));

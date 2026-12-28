@@ -57,6 +57,7 @@
       .trim()
       .replace(/\s+/g, ' ');
   }
+  const PAGE_SIZE = 30; // 6.18.11: cards a page in the shop and the bag (the official shop accepts 30)
   function shopQueryPlan(filter = {}) {
     const songName = String(filter.songName ?? filter.keyword ?? '').trim(),
       songId = String(filter.songId || '').trim(),
@@ -64,7 +65,7 @@
       creatorId = creatorText ? positiveId(creatorText, '谱师 ID') : 0,
       params = {
         page: Math.max(1, Number(filter.page) || 1),
-        pagesize: 12,
+        pagesize: PAGE_SIZE,
         isGood: filter.good || '-1',
         tag: filter.tag || '',
         language: '',
@@ -371,7 +372,13 @@
     if (raw === null || raw === '' || raw === 'null') return { text: '永久', time: Infinity, expired: false };
     const time = dateValue(raw);
     if (!Number.isFinite(time))
-      return { text: item.RemainDaysText || '有效期待确认', time: Infinity, expired: false };
+      // 6.18.11: charts only in the machine list (GetMyMusicForSelect) come without any date; they are
+      // permanent (checked by the user on their own bag)
+      return {
+        text: raw === undefined ? '永久' : item.RemainDaysText || '有效期待确认',
+        time: Infinity,
+        expired: false,
+      };
     return {
       text:
         time <= now
@@ -733,6 +740,7 @@
     return name(info);
   }
   root.DCAccountCore = {
+    PAGE_SIZE,
     BASE,
     KEY,
     WEEK,

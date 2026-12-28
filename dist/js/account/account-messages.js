@@ -47,8 +47,8 @@
     ['topicLike', '话题赞', (t, to) => t.includes('赞') && ['topic', 'reply'].includes(to?.kind)],
     ['chartLike', '自制谱评论赞', (t, to) => t.includes('赞') && to?.kind === 'music'],
   ];
-  /* Draft (6.18.10) of the two levels asked for next: a first row of groups, and under a group its kinds;
-     a group with one kind opens it at once. Not shown yet: the groups are for the user to decide. */
+  /* The two levels of 系统通知 (6.18.11, as the user decided): a first row of groups, and under a group its
+     kinds; a group with one kind opens it at once. */
   const GROUPS = [
     ['reward', '奖励与赠送', ['award', 'gift']],
     ['talk', '评论和回复', ['comment']],
@@ -155,8 +155,11 @@
       kind = 'all',
       count = NaN,
       serverUnread = false;
-    const tabs = [['all', '全部'], ...KINDS.map(([k, n]) => [k, n]), ['other', '未分类']];
-    box.innerHTML = `<header class="msg-head"><h3>系统通知</h3><span id="msgUnread" class="msg-unread"></span><button type="button" id="msgAllRead" class="comment-tool" hidden>全部标为已读</button></header><div class="notice-kinds" role="tablist" aria-label="通知分类">${tabs.map(([k, n]) => `<button type="button" role="tab" data-kind="${k}">${n}<small data-kind-count="${k}"></small></button>`).join('')}</div><p class="field-hint">点未读通知即打开它，官方会把它记为已读；带 ↗ 的通知可以跳到对应的话题或自制谱。分类只按已读取的通知统计。</p><ul class="msg-list" id="msgNotices"></ul><div class="msg-more"><button type="button" id="msgMore" hidden>更多</button></div>`;
+    // 6.18.11: two rows — 全部 and the groups; under a group of several kinds, its kinds, and its notices only
+    // once a kind is picked; a group of one kind shows its notices at once
+    const kindName = (k) => (k === 'other' ? '未分类' : KINDS.find((x) => x[0] === k)?.[1] || k);
+    let group = 'all';
+    box.innerHTML = `<header class="msg-head"><h3>系统通知</h3><span id="msgUnread" class="msg-unread"></span><button type="button" id="msgAllRead" class="comment-tool" hidden>全部标为已读</button></header><div class="notice-kinds" role="tablist" aria-label="通知分类"><button type="button" role="tab" data-group="all">全部<small data-group-count="all"></small></button>${GROUPS.map(([g, n]) => `<button type="button" role="tab" data-group="${g}">${n}<small data-group-count="${g}"></small></button>`).join('')}</div><div class="notice-kinds notice-subkinds" role="tablist" aria-label="二级分类" hidden></div><p class="field-hint">点未读通知即打开它，官方会把它记为已读；带 ↗ 的通知可以跳到对应的话题或自制谱。分类只按已读取的通知统计。</p><ul class="msg-list" id="msgNotices"></ul><div class="msg-more"><button type="button" id="msgMore" hidden>更多</button></div>`;
     const unreadRows = () => rows.some((r) => pick(r, 'IsRead') !== '' && !truthy(r.IsRead));
     const showUnread = () => {
       const label = box.querySelector('#msgUnread');
@@ -177,14 +180,41 @@
         .catch(() => {});
     askUnread();
     const paint = () => {
-      for (const b of box.querySelectorAll('[data-kind]'))
-        b.setAttribute('aria-selected', String(b.dataset.kind === kind));
-      const counts = { all: rows.length };
-      for (const r of rows) counts[(r.__kind ??= kindOf(r))] = (counts[r.__kind] || 0) + 1;
-      for (const c of box.querySelectorAll('[data-kind-count]'))
-        c.textContent = counts[c.dataset.kindCount] ? ' ' + counts[c.dataset.kindCount] : '';
+      const counts = {},
+        groupCounts = { all: rows.length };
+      for (const r of rows) {
+        counts[(r.__kind ??= kindOf(r))] = (counts[r.__kind] || 0) + 1;
+        groupCounts[groupOf(r.__kind)] = (groupCounts[groupOf(r.__kind)] || 0) + 1;
+      }
+      for (const b of box.querySelectorAll('[data-group]'))
+        b.setAttribute('aria-selected', String(b.dataset.group === group));
+      for (const c of box.querySelectorAll('[data-group-count]'))
+        c.textContent = groupCounts[c.dataset.groupCount] ? ' ' + groupCounts[c.dataset.groupCount] : '';
+      const kinds = group === 'all' ? [] : GROUPS.find((g) => g[0] === group)[2];
+      if (kinds.length === 1) kind = kinds[0];
+      const subs = box.querySelector('.notice-subkinds');
+      subs.hidden = kinds.length < 2;
+      subs.innerHTML =
+        kinds.length < 2
+          ? ''
+          : kinds
+              .map(
+                (k) =>
+                  `<button type="button" role="tab" data-kind="${k}" aria-selected="${k === kind}">${kindName(k)}<small>${counts[k] ? ' ' + counts[k] : ''}</small></button>`,
+              )
+              .join('');
+      for (const b of subs.querySelectorAll('[data-kind]'))
+        b.onclick = () => {
+          kind = b.dataset.kind;
+          paint();
+        };
       const list = box.querySelector('#msgNotices');
-      const shown = rows.map((r, i) => [r, i]).filter(([r]) => kind === 'all' || r.__kind === kind);
+      if (group !== 'all' && !kinds.includes(kind)) {
+        list.innerHTML = '<li class="empty-state">选择上面的二级分类查看通知</li>';
+        showUnread();
+        return;
+      }
+      const shown = rows.map((r, i) => [r, i]).filter(([r]) => group === 'all' || r.__kind === kind);
       list.innerHTML = shown.length
         ? shown
             .map(([r, i]) => {
@@ -243,9 +273,10 @@
         button.disabled = false;
       }
     };
-    for (const b of box.querySelectorAll('[data-kind]'))
+    for (const b of box.querySelectorAll('[data-group]'))
       b.onclick = () => {
-        kind = b.dataset.kind;
+        group = b.dataset.group;
+        kind = 'all';
         paint();
       };
     async function more() {

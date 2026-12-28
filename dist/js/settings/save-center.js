@@ -41,7 +41,7 @@
       const O = root.DCOfficialCovers;
       if (!O) return '';
       const h = O.hours();
-      return `<fieldset class="settings-group"><legend>官方曲绘缓存</legend><div class="settings-grid"><label class="field">保留时长<select id="officialCoverHours">${O.CHOICES.map((v) => `<option value="${v}" ${v === h ? 'selected' : ''}>${O.label(v)}${v === 24 ? '（默认）' : ''}</option>`).join('')}</select></label><button type="button" id="officialCoverClear">清除已缓存的曲绘</button></div><p class="field-hint" id="officialCoverStats">按歌曲编号向官方查到的曲绘，保留期间直接从本机读取，不再请求和下载。选“不保留”则每次都向官方读取。</p></fieldset>`;
+      return `<fieldset class="settings-group"><legend>官方曲绘缓存（含自制谱曲绘与标题图）</legend><div class="settings-grid"><label class="field">保留时长<select id="officialCoverHours">${O.CHOICES.map((v) => `<option value="${v}" ${v === h ? 'selected' : ''}>${O.label(v)}${v === 24 ? '（默认）' : ''}</option>`).join('')}</select></label><button type="button" id="officialCoverClear">清除已缓存的曲绘</button></div><p class="field-hint" id="officialCoverStats">按歌曲编号向官方查到的曲绘，保留期间直接从本机读取，不再请求和下载。选“不保留”则每次都向官方读取。</p></fieldset>`;
     };
     const bindCovers = () => {
       const O = root.DCOfficialCovers;
@@ -52,7 +52,7 @@
             $('officialCoverStats').textContent =
               '本机已保存 ' +
               x.count +
-              ' 张官方曲绘，约 ' +
+              ' 张曲绘与标题图（官谱曲绘、商店与背包里自制谱的曲绘和标题图），约 ' +
               (x.bytes / 1048576).toFixed(1) +
               ' MB。保留期间直接从本机读取，不再请求和下载；选“不保留”则每次都向官方读取。';
         });

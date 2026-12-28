@@ -52,6 +52,8 @@
     catalogueState = null,
     catalogueKey = '';
   const labels = root.DCAccountPage.labels;
+  // 6.18.11: 30 cards a page (was 12) in the shop, the bag and the lists; the official shop accepts pagesize=30
+  const PAGE_SIZE = A.PAGE_SIZE || 30;
   const detailQueue = new A.DetailQueue((id, signal) =>
     request('/api/MusicData/GetGoodsInfo', { auth: !!active(), params: { musicId: id }, signal }),
   );
@@ -741,15 +743,25 @@
     my.cache.bag = true;
   }
   function renderBag() {
-    content().innerHTML = `<div class="account-list-heading"><div><h4>自制谱背包 <span>${my.bagItems.length}</span></h4><p>有效期、机台显示与下架状态取自官方；已下架资源仍可尝试导出备份。</p></div><button id="bagRefresh">刷新背包</button></div><div class="bag-filters"><input id="bagQuery" placeholder="搜索曲名 / ID / 谱师" value="${hooks.esc(my.bagQuery)}" aria-label="搜索背包"><label>上架状态<select id="bagAvailability"><option value="all">全部</option><option value="unlisted">已下架</option><option value="listed">仍在售</option><option value="unknown">状态未提供</option></select></label><label>第一优先<select id="bagSort1">${sortOptions(my.sortPrimary)}</select></label><select id="bagDir1" aria-label="第一优先顺序"><option value="asc">升序 / 优先显示</option><option value="desc">降序 / 优先隐藏</option></select><label>第二优先<select id="bagSort2">${sortOptions(my.sortSecondary)}</select></label><select id="bagDir2" aria-label="第二优先顺序"><option value="asc">升序 / 优先显示</option><option value="desc">降序 / 优先隐藏</option></select></div><div id="bagCards" class="music-cards compact-song-cards"></div>`;
+    content().innerHTML = `<div class="account-list-heading"><div><h4>自制谱背包 <span>${my.bagItems.length}</span></h4><p>有效期、机台显示与下架状态取自官方；已下架资源仍可尝试导出备份。只在机台列表里、官方没给有效期的谱面按永久显示。</p></div><button id="bagRefresh">刷新背包</button></div><div class="bag-filters"><label class="bag-search">搜索<input id="bagQuery" placeholder="曲名 / 歌曲 ID / 谱师" value="${hooks.esc(my.bagQuery)}"></label><label>只看<select id="bagAvailability"><option value="all">全部谱面</option><option value="listed">商店仍在售的</option><option value="unlisted">商店已下架的</option><option value="unknown">官方没说明是否在售的</option></select></label><div class="bag-sort"><label>先按<select id="bagSort1">${sortOptions(my.sortPrimary)}</select></label><select id="bagDir1" aria-label="先按的顺序"></select></div><div class="bag-sort"><label>相同时再按<select id="bagSort2">${sortOptions(my.sortSecondary)}</select></label><select id="bagDir2" aria-label="再按的顺序"></select></div></div><div id="bagCards" class="music-cards compact-song-cards"></div>`;
     $('bagAvailability').value = my.bagAvailability;
     $('bagAvailability').onchange = (e) => {
       my.bagAvailability = e.target.value;
       my.bagPage = 1;
       drawBag();
     };
-    $('bagDir1').value = my.sortDir1;
-    $('bagDir2').value = my.sortDir2;
+    // the two orders say what comes first for the chosen key
+    const dirs = () => {
+      for (const [sel, key, dir] of [
+        ['bagDir1', 'bagSort1', my.sortDir1],
+        ['bagDir2', 'bagSort2', my.sortDir2],
+      ]) {
+        const [up, down] = SORT_WORDS[$(key).value] || SORT_WORDS.id;
+        $(sel).innerHTML = `<option value="asc">${up}</option><option value="desc">${down}</option>`;
+        $(sel).value = dir;
+      }
+    };
+    dirs();
     $('bagQuery').oninput = (e) => {
       my.bagQuery = e.target.value;
       my.bagPage = 1;
@@ -761,6 +773,7 @@
         my.sortSecondary = $('bagSort2').value;
         my.sortDir1 = $('bagDir1').value;
         my.sortDir2 = $('bagDir2').value;
+        dirs();
         drawBag();
       };
     $('bagRefresh').onclick = async () => {
@@ -770,19 +783,27 @@
     };
     drawBag();
   }
+  // asc / desc of A.sortItems in words, per key
+  const SORT_WORDS = {
+    expiry: ['先到期的在前', '后到期的在前（永久最前）'],
+    id: ['歌曲 ID 从小到大', '歌曲 ID 从大到小'],
+    name: ['曲名 A → Z（拼音）', '曲名 Z → A（拼音）'],
+    level: ['最高难度从低到高', '最高难度从高到低'],
+    selected: ['机台显示的在前', '机台隐藏的在前'],
+  };
   function sortOptions(selected) {
     return [
       ['expiry', '有效期'],
       ['id', 'ID'],
-      ['name', '首字母 / 拼音'],
-      ['level', '难度'],
-      ['selected', '机台显示'],
+      ['name', '曲名（拼音）'],
+      ['level', '最高难度'],
+      ['selected', '机台显示 / 隐藏'],
     ]
       .map(([key, label]) => `<option value="${key}" ${selected === key ? 'selected' : ''}>${label}</option>`)
       .join('');
   }
   function pager(id, page, total) {
-    return `<div class="shop-pagination"><button id="${id}Prev" ${page === 1 ? 'disabled' : ''}>← 上页</button><span>第 ${page} / ${Math.max(1, Math.ceil(total / 12))} 页 · 共 ${total} 首</span><button id="${id}Next" ${page * 12 >= total ? 'disabled' : ''}>下页 →</button></div>`;
+    return `<div class="shop-pagination"><button id="${id}Prev" ${page === 1 ? 'disabled' : ''}>← 上页</button><span>第 ${page} / ${Math.max(1, Math.ceil(total / PAGE_SIZE))} 页 · 共 ${total} 首</span><button id="${id}Next" ${page * PAGE_SIZE >= total ? 'disabled' : ''}>下页 →</button></div>`;
   }
   function drawBag() {
     stopEnrichment();
@@ -797,8 +818,8 @@
         my.sortSecondary,
         { primary: my.sortDir1, secondary: my.sortDir2 },
       );
-    my.bagPage = Math.min(my.bagPage, Math.max(1, Math.ceil(all.length / 12)));
-    const items = all.slice((my.bagPage - 1) * 12, my.bagPage * 12);
+    my.bagPage = Math.min(my.bagPage, Math.max(1, Math.ceil(all.length / PAGE_SIZE)));
+    const items = all.slice((my.bagPage - 1) * PAGE_SIZE, my.bagPage * PAGE_SIZE);
     $('bagCards').innerHTML = items.length
       ? items.map((item, index) => card(item, index, 'bag')).join('')
       : '<p class="empty-state">没有匹配的自制谱</p>';
@@ -822,8 +843,27 @@
   }
   function artwork(item) {
     const e = hooks.esc,
-      m = A.mediaInfo(item);
+      m = { ...A.mediaInfo(item) },
+      id = A.musicId(item),
+      O = root.DCOfficialCovers;
+    // 6.18.11: custom charts' cover and title picture from this device when kept (keepArt below)
+    if (O?.known && id && Number(item.OwnerType) !== 1) {
+      m.cover = O.known(id, 'cover', m.cover) || m.cover;
+      m.title = O.known(id, 'title', m.title) || m.title;
+    }
     return `<div class="song-art"><div class="song-hex">${m.cover ? `<img class="song-cover" src="${e(m.cover)}" referrerpolicy="no-referrer" loading="lazy" alt="${e(A.name(item))} 曲绘">` : '<span>♫</span>'}</div>${m.title ? `<img class="song-title-art" src="${e(m.title)}" referrerpolicy="no-referrer" loading="lazy" alt="${e(A.name(item))} 标题图">` : ''}</div>`;
+  }
+  /** Keeps the shown custom charts' covers and title pictures on this device (官方曲绘缓存's time). */
+  function keepArt(items) {
+    const O = root.DCOfficialCovers;
+    if (!O?.art) return;
+    for (const item of items) {
+      const id = A.musicId(item),
+        m = A.mediaInfo(item);
+      if (!id || Number(item.OwnerType) === 1) continue;
+      if (m.cover && !/^blob:/.test(m.cover)) O.art(id, 'cover', m.cover).catch(() => {});
+      if (m.title && !/^blob:/.test(m.title)) O.art(id, 'title', m.title).catch(() => {});
+    }
   }
   function difficultyTags(item) {
     return (
@@ -836,7 +876,7 @@
     const e = hooks.esc,
       id = A.musicId(item),
       expire = A.expiry(item);
-    return `<article class="music-card" data-card-index="${index}"><div class="music-art-wrap">${artwork(item)}<span class="jacket-badge ${expire.expired ? 'expired' : kind === 'bag' && expire.soon ? 'expiring' : ''}">${kind === 'bag' ? e(expire.text) : e(item.IsGood ? '精选' : '自制谱')}</span></div><div class="music-card-body">${item.__directLoad ? '<p class="account-note">商品信息未确认 · 可尝试按 ID 加载官方文件</p>' : ''}${A.availability(item) === 'unlisted' ? '<span class="availability unlisted">已下架 · 可尝试备份</span>' : ''}<small>#${id || '—'} · ${e(item.OwnerName || item.Creator || '作者待确认')}</small><h5 title="${e(A.name(item))}">${e(A.name(item))}</h5><div class="music-levels">${difficultyTags(item)}</div><div class="song-facts"><span>◷ ${e(A.durationText(item))}</span><span>${e(A.priceText(item))}</span></div>${item.__detailError ? '<p class="metadata-error">' + e(item.__detailError) + '</p>' : ''}<div class="music-card-actions"><button data-music-detail="${index}">详情 / 加载</button>${kind === 'bag' ? `<button data-machine-toggle="${index}" ${item.Selected === undefined ? 'disabled' : ''}>${item.Selected === true ? '☑ 机台显示' : '☐ 机台隐藏'}</button>` : ''}</div></div></article>`;
+    return `<article class="music-card" data-card-index="${index}"><div class="music-art-wrap">${artwork(item)}<span class="jacket-badge ${expire.expired ? 'expired' : kind === 'bag' && expire.soon ? 'expiring' : ''}">${kind === 'bag' ? e(expire.text) : e(item.IsGood ? '精选' : '自制谱')}</span></div><div class="music-card-body">${item.__directLoad ? '<p class="account-note">商品信息未确认 · 可尝试按 ID 加载官方文件</p>' : ''}${A.availability(item) === 'unlisted' ? '<span class="availability unlisted">已下架 · 可尝试备份</span>' : ''}<small>#${id || '—'} · ${e(item.OwnerName || item.Creator || '作者待确认')}</small><h5 title="${e(A.name(item))}">${e(A.name(item))}</h5><div class="music-levels">${difficultyTags(item)}</div><div class="song-facts"><span>◷ ${e(A.durationText(item))}</span><span>${e(A.priceText(item))}</span></div>${item.__detailError ? '<p class="metadata-error">' + e(item.__detailError) + '</p>' : ''}<div class="music-card-actions"><button data-music-detail="${index}">详情 / 加载</button>${kind === 'bag' ? `<button type="button" class="machine-switch" role="switch" aria-checked="${item.Selected === true}" data-machine-toggle="${index}" ${item.Selected === undefined ? 'disabled title="官方机台列表里没有这首"' : `title="${item.Selected === true ? '机台上显示，点击隐藏' : '机台上隐藏，点击显示'}"`}><i aria-hidden="true"></i><span>机台${item.Selected === true ? '显示' : '隐藏'}</span></button>` : ''}</div></div></article>`;
   }
   function readDuration(item, signal) {
     const url = A.mediaInfo(item).audio;
@@ -944,6 +984,7 @@
           img.hidden = true;
         }),
     );
+    keepArt(items);
     container
       .querySelectorAll('[data-music-detail]')
       .forEach((b) => (b.onclick = () => musicDetail(items[+b.dataset.musicDetail])));
@@ -1060,7 +1101,7 @@
             : `第 ${my.storePage} 页 · 官方返回 ${my.storeTotal} 项`;
       $('shopPrev').disabled = plan.kind === 'id' || my.storePage === 1;
       $('shopNext').disabled =
-        plan.kind === 'id' || my.storeItems.length < 12 || my.storePage * 12 >= my.storeTotal;
+        plan.kind === 'id' || my.storeItems.length < PAGE_SIZE || my.storePage * PAGE_SIZE >= my.storeTotal;
       $('shopContinue').hidden = plan.kind !== 'catalogue' || !incomplete;
       $('shopContinue').disabled = !!catalogueState?.atLimit;
       hydrateCards(my.storeItems, 'shop', 'shopCards');
@@ -1098,8 +1139,8 @@
         }
         if (!valid()) return;
         my.storeTotal = catalogueState.items.length;
-        my.storePage = Math.min(my.storePage, Math.max(1, Math.ceil(my.storeTotal / 12)));
-        my.storeItems = catalogueState.items.slice((my.storePage - 1) * 12, my.storePage * 12);
+        my.storePage = Math.min(my.storePage, Math.max(1, Math.ceil(my.storeTotal / PAGE_SIZE)));
+        my.storeItems = catalogueState.items.slice((my.storePage - 1) * PAGE_SIZE, my.storePage * PAGE_SIZE);
         incomplete = !catalogueState.complete;
       } else {
         const data = await request(plan.path, {
@@ -1564,8 +1605,8 @@
     if (kind === 'published') {
       my.dataPage = 1;
       const draw = () => {
-        const page = items.slice((my.dataPage - 1) * 12, my.dataPage * 12);
-        content().innerHTML = `<div class="account-list-heading"><h4>${labels[kind]}</h4><button id="listRefresh">刷新</button></div><p class="field-hint">每页补全最多 12 首；当前官方列表返回 ${items.length} 项。</p><div id="dataMusicCards" class="music-cards compact-song-cards">${page.map((item, i) => card(item, i, kind)).join('') || '<p class="empty-state">暂无记录</p>'}</div>${pager('data', my.dataPage, items.length)}`;
+        const page = items.slice((my.dataPage - 1) * PAGE_SIZE, my.dataPage * PAGE_SIZE);
+        content().innerHTML = `<div class="account-list-heading"><h4>${labels[kind]}</h4><button id="listRefresh">刷新</button></div><p class="field-hint">每页补全最多 ${PAGE_SIZE} 首；当前官方列表返回 ${items.length} 项。</p><div id="dataMusicCards" class="music-cards compact-song-cards">${page.map((item, i) => card(item, i, kind)).join('') || '<p class="empty-state">暂无记录</p>'}</div>${pager('data', my.dataPage, items.length)}`;
         bindCards($('dataMusicCards'), page, kind);
         $('listRefresh').onclick = () => {
           detailQueue.clear();
@@ -1610,7 +1651,7 @@
     let at = 1;
     const draw = () => {
       stopEnrichment();
-      const subset = rows.slice((at - 1) * 12, at * 12);
+      const subset = rows.slice((at - 1) * PAGE_SIZE, at * PAGE_SIZE);
       $(target).innerHTML =
         `<div id="recordRows">${subset.length ? R.orderCards(subset, { esc: hooks.esc }) : '<p class="empty-state">暂无记录</p>'}</div>${pager('record', at, rows.length)}`;
       $('recordPrev').onclick = () => {

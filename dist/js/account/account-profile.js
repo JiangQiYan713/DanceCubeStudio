@@ -293,6 +293,16 @@
       ? '—'
       : Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 4 });
   /** The home figures in groups (6.6.0). `stats` comes from the best scores, worked out here. */
+  const masked = (info) =>
+    info.Phone
+      ? String(info.Phone).slice(0, 3) + '****' + String(info.Phone).slice(-4)
+      : info.Mobile
+        ? '已绑定（官方保留）'
+        : '官方未返回号码';
+  const EYE =
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    EYE_OFF =
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
   function profileGroups(info, balance, ladder, stats) {
     const rate = (v) => (v === null || v === undefined ? '—' : (v * 100).toFixed(2) + '%'),
       mine = stats === undefined ? '统计中…' : stats === null ? '—' : null,
@@ -302,14 +312,9 @@
     return [
       {
         title: '战力与成就',
+        // 6.18.11: three rows — 全连, 满分, then 战力值 with 平均完成度 (official / custom side by side)
+        rows: [3, 3, 2],
         items: [
-          {
-            icon: '⚔️',
-            label: '战力值',
-            value: number(info.LvRatio),
-            action: 'power',
-            hint: '点击查看战力变化',
-          },
           {
             icon: '🎯',
             label: '全连率',
@@ -319,8 +324,6 @@
                 : number(Number(info.ComboPercent) / 100) + '%',
             hint: '官方数据：只统计官谱（含秀谱），百分比截断到两位小数',
           },
-          // 6.15.0: 满分记录 / 总记录, the total smaller. 6.16.1: official charts, as the official
-          // 全连率 counts them; the custom charts after them.
           {
             icon: '🔗',
             label: '全连成绩 · 官谱',
@@ -330,18 +333,18 @@
             hint: '官方的全连率只统计官谱（含秀谱）',
           },
           {
-            icon: '💯',
-            label: '满分成绩 · 官谱',
-            value: mine || number(stats?.official.perfect),
-            of: mine ? '' : number(stats?.official.charts),
-            own: true,
-          },
-          { icon: '✨', label: '满分率 · 官谱', value: mine || rate(stats?.official.perfectRate), own: true },
-          {
             icon: '🧩',
             label: '全连成绩 · 自制谱',
             value: mine || number(stats?.custom.full),
             of: mine ? '' : number(stats?.custom.charts),
+            own: true,
+          },
+          { icon: '✨', label: '满分率 · 官谱', value: mine || rate(stats?.official.perfectRate), own: true },
+          {
+            icon: '💯',
+            label: '满分成绩 · 官谱',
+            value: mine || number(stats?.official.perfect),
+            of: mine ? '' : number(stats?.official.charts),
             own: true,
           },
           {
@@ -350,6 +353,13 @@
             value: mine || number(stats?.custom.perfect),
             of: mine ? '' : number(stats?.custom.charts),
             own: true,
+          },
+          {
+            icon: '⚔️',
+            label: '战力值',
+            value: number(info.LvRatio),
+            action: 'power',
+            hint: '点击查看战力变化',
           },
           {
             icon: '📊',
@@ -551,13 +561,20 @@
       profileGroups(info, balance, ladder, stats)
         .map(
           (g) =>
-            `<section class="metric-group"><h4>${e(g.title)}</h4><div class="account-metrics">${g.items
-              .map((x) =>
-                x.action
-                  ? `<button type="button" class="metric-button" data-metric="${x.action}" title="${e(x.hint)}"><small>${x.icon} ${e(x.label)}</small><b>${e(x.value)}</b><i>${e(x.hint)} ›</i></button>`
-                  : `<div ${x.own ? 'class="own-metric" title="客户端根据最佳成绩计算，官方不提供"' : ''}><small>${x.icon} ${e(x.label)}</small><b class="${x.of ? 'metric-of' : ''}">${e(x.value)}${x.of ? `<span title="总记录">/${e(x.of)}</span>` : ''}</b>${x.own ? '<i>客户端统计</i>' : ''}</div>`,
-              )
-              .join('')}</div></section>`,
+            `<section class="metric-group"><h4>${e(g.title)}</h4>${(g.rows || [g.items.length])
+              .map((n, r, all) => {
+                const from = all.slice(0, r).reduce((a, b) => a + b, 0);
+                return `<div class="account-metrics${g.rows ? ' metric-row' : ''}" ${g.rows ? `style="--cols:${n}"` : ''}>${metricCells(g.items.slice(from, from + n))}</div>`;
+              })
+              .join('')}</section>`,
+        )
+        .join('');
+    const metricCells = (list) =>
+      list
+        .map((x) =>
+          x.action
+            ? `<button type="button" class="metric-button" data-metric="${x.action}" title="${e(x.hint)}"><small>${x.icon} ${e(x.label)}</small><b>${e(x.value)}</b><i>${e(x.hint)} ›</i></button>`
+            : `<div ${x.own ? 'class="own-metric" title="客户端根据最佳成绩计算，官方不提供"' : ''}><small>${x.icon} ${e(x.label)}</small><b class="${x.of ? 'metric-of' : ''}">${e(x.value)}${x.of ? `<span title="总记录">/${e(x.of)}</span>` : ''}</b>${x.own ? '<i>客户端统计</i>' : ''}</div>`,
         )
         .join('');
     const team = Number(info.TeamID) > 0 ? info.TeamName || '战队 ' + info.TeamID : '未加入战队';
@@ -640,7 +657,22 @@
   function personalInfo(h, info, userId) {
     const { request, cache, body, status, esc: e, isCurrent } = h;
     const face = A.mediaURL(info.HeadimgURL || info.HeadImgUrl);
-    body().innerHTML = `${root.DCAccountAvatar ? root.DCAccountAvatar.section(face, e) : ''}<section class="account-group"><form id="personalInfoForm" class="personal-fields"><label class="field">昵称<input id="profileName" maxlength="40" value="${e(info.UserName || '')}" required></label><label class="field">地区（自定义文字）<input id="profileCity" maxlength="80" value="${e(info.CityName || '')}" placeholder="例如 广东 广州"></label><label class="field">性别<select id="profileSex"><option value="0">未设置</option><option value="1">男</option><option value="2">女</option></select></label><label class="field">绑定手机<input readonly value="${e(info.Phone ? String(info.Phone).slice(0, 3) + '****' + String(info.Phone).slice(-4) : info.Mobile ? '已绑定（官方保留）' : '官方未返回号码')}" aria-label="绑定手机状态"></label><div class="personal-links"><button type="submit" class="primary">保存个人信息</button></div></form><p class="field-hint">仅点击保存才提交昵称、性别与地区；地区按文字发送，是否接受由官方校验。头像框与称号自动同步佩戴状态，动图按原文件播放。</p></section>`;
+    body().innerHTML = `${root.DCAccountAvatar ? root.DCAccountAvatar.section(face, e) : ''}<section class="account-group"><form id="personalInfoForm" class="personal-fields"><label class="field">昵称<input id="profileName" maxlength="40" value="${e(info.UserName || '')}" required></label><label class="field">地区（自定义文字）<input id="profileCity" maxlength="80" value="${e(info.CityName || '')}" placeholder="例如 广东 广州"></label><label class="field">性别<select id="profileSex"><option value="0">未设置</option><option value="1">男</option><option value="2">女</option></select></label><label class="field">绑定手机<span class="phone-field"><input id="profilePhone" readonly value="${e(masked(info))}" aria-label="绑定手机状态">${info.Phone ? `<button type="button" id="profilePhoneEye" class="phone-eye" aria-pressed="false" aria-label="显示完整号码（3 秒后隐藏）" title="显示完整号码（3 秒后隐藏）">${EYE_OFF}</button>` : ''}</span></label><div class="personal-links"><button type="submit" class="primary">保存个人信息</button></div></form><p class="field-hint">仅点击保存才提交昵称、性别与地区；地区按文字发送，是否接受由官方校验。头像框与称号自动同步佩戴状态，动图按原文件播放。</p></section>`;
+    // 6.18.11: the eye shows the whole number for 3 seconds, then hides it again
+    const eye = $('profilePhoneEye');
+    let hideTimer = 0;
+    if (eye)
+      eye.onclick = () => {
+        clearTimeout(hideTimer);
+        const show = (on) => {
+          if (!eye.isConnected) return;
+          $('profilePhone').value = on ? String(info.Phone) : masked(info);
+          eye.innerHTML = on ? EYE : EYE_OFF;
+          eye.setAttribute('aria-pressed', String(on));
+        };
+        show(true);
+        hideTimer = setTimeout(() => show(false), 3000);
+      };
     $('profileSex').value = String(info.Sex ?? 0);
     root.DCAccountAvatar?.bind({ ...h, refresh: h.refresh }, info, userId);
     $('personalInfoForm').onsubmit = async (event) => {

@@ -196,7 +196,9 @@ assert.throws(() =>
   ),
 );
 assert(A.expiry({ ExpireTime: '2000-01-01 00:00:00' }).expired);
-assert.equal(A.expiry({}).text, '有效期待确认');
+// 6.18.11: no date at all (charts only in the machine list) is permanent; a date that cannot be read is not
+assert.equal(A.expiry({}).text, '永久');
+assert.equal(A.expiry({ ExpireTime: 'later' }).text, '有效期待确认');
 (async () => {
   const base = 'https://dance-user-file.oss-cn-shanghai.aliyuncs.com/test/',
     data = new Map([

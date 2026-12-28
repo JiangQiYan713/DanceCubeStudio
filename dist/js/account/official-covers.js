@@ -109,6 +109,8 @@
   async function clear() {
     for (const u of urls.values()) URL.revokeObjectURL(u);
     urls.clear();
+    for (const a of arts.values()) URL.revokeObjectURL(a.show);
+    arts.clear();
     await run('readwrite', (s) => s.clear()).catch(() => {});
   }
   /** Removes what is older than the chosen time (at start and when the time changes). */
@@ -123,6 +125,71 @@
       localStorage.removeItem('dc-official-covers');
     } catch {}
   }
+  /*
+   * 6.18.11 自制谱曲绘与标题图 (shop, bag): kept the same way, under 'custom:<song id>:cover|title', with
+   * the official address they came from; a new address is downloaded again. `known` answers at once (for
+   * cards drawn as HTML), `art` keeps one in the background.
+   */
+  const arts = new Map(); // key → { url (official), show (object URL) }
+  const artKey = (id, kind) => 'custom:' + Number(id) + ':' + kind;
+  function known(id, kind, url) {
+    const hit = arts.get(artKey(id, kind));
+    // without an address (a bag row before its details are read) the kept one is taken as it is
+    return hit && (!url || hit.url === url) ? hit.show : '';
+  }
+  const artJobs = new Map();
+  function art(id, kind, url) {
+    const key = artKey(id, kind);
+    if (!(Number(id) > 0) || !url || hours() === 0) return Promise.resolve('');
+    if (known(id, kind, url)) return Promise.resolve(known(id, kind, url));
+    if (artJobs.has(key)) return artJobs.get(key);
+    const job = (async () => {
+      const record = await run('readonly', (s) => s.get(key)).catch(() => null);
+      let kept = fresh(record) && record.url === url && record.blob ? record : null;
+      if (!kept) {
+        const made = await keep(key, url);
+        kept = made.blob ? made : null;
+      }
+      if (!kept) return '';
+      const old = arts.get(key);
+      if (old) URL.revokeObjectURL(old.show);
+      arts.set(key, { url, show: URL.createObjectURL(kept.blob) });
+      return arts.get(key).show;
+    })().finally(() => artJobs.delete(key));
+    artJobs.set(key, job);
+    return job;
+  }
+  /** At start: the kept custom pictures, so cards show them at once (also offline). */
+  let warmed = null;
+  function warm() {
+    if (warmed) return warmed;
+    warmed = (async () => {
+      if (hours() === 0) return;
+      const keys = (await run('readonly', (s) => s.getAllKeys()).catch(() => [])) || [];
+      for (const key of keys) {
+        if (typeof key !== 'string' || !key.startsWith('custom:')) continue;
+        const record = await run('readonly', (s) => s.get(key)).catch(() => null);
+        if (fresh(record) && record.blob && !arts.has(key))
+          arts.set(key, { url: record.url, show: URL.createObjectURL(record.blob) });
+      }
+    })();
+    return warmed;
+  }
   const label = (h) => (h === 0 ? '不保留' : h < 24 ? h + ' 小时' : h / 24 + ' 天');
-  root.DCOfficialCovers = { get, fromURL, hours, setHours, stats, clear, tidy, CHOICES, label, KEY };
+  root.DCOfficialCovers = {
+    get,
+    fromURL,
+    art,
+    known,
+    warm,
+    hours,
+    setHours,
+    stats,
+    clear,
+    tidy,
+    CHOICES,
+    label,
+    KEY,
+  };
+  warm().catch(() => {});
 })(window);
