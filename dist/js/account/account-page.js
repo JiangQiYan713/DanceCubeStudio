@@ -17,6 +17,15 @@
         ['orders', '订单', 'receipt'],
       ],
     ],
+    // 6.18.7: as in the official app — 系统通知, 私信 and 话题圈 (read here; replying stays in the app).
+    [
+      '消息与社区',
+      [
+        ['notices', '系统通知', 'bell'],
+        ['chats', '私信', 'mail'],
+        ['topics', '话题圈', 'chat'],
+      ],
+    ],
     [
       '官方数据',
       [

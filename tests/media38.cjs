@@ -190,6 +190,8 @@ async function until(test) {
     assert(p.cursorOverride);
     assert.equal(cache.size, 2);
     w.DCWebSettings.open();
+    // 6.18.7: the cursor page is filled when it is first shown
+    d.querySelector('[data-settings-tab="cursor"]').click();
     d.getElementById('clearWebCursor').click();
     d.getElementById('webSettingsForm').dispatchEvent(
       new w.Event('submit', { cancelable: true, bubbles: true }),

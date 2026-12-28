@@ -80,7 +80,9 @@ w.Image = class {
     assert.deepEqual([...again.slots.tap.data], [...record.data]);
     // The settings page lists it as text, with nothing sent anywhere.
     w.DCWebSettings.open();
-    assert.equal(doc.querySelectorAll('[data-settings-tab]').length, 15); // 6.12.0: 保存与同步; 6.14.0: 制谱须知; 6.17.10: 3D 演出, 键位测试, 存储明细, 运行记录 in, 制谱须知 out
+    assert.equal(doc.querySelectorAll('[data-settings-tab]').length, 17); // 6.12.0: 保存与同步; 6.14.0: 制谱须知; 6.17.10: 3D 演出, 键位测试, 存储明细, 运行记录 in, 制谱须知 out; 6.18.7: 编辑区设置, 可选组件
+    // 6.18.7: the cursor page is filled when it is first shown
+    doc.querySelector('[data-settings-tab="cursor"]').click();
     assert(doc.querySelectorAll('[data-cursor-use]').length >= 1);
     assert(doc.getElementById('modal').textContent.includes('测试 <i>光标'));
     await K.remove(set.id);

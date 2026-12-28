@@ -325,12 +325,41 @@
       spriteName = '',
       edited = false;
     let assetRun = 0;
+    /* 6.18.7: the bar says whether the draft has changes not yet applied. */
+    const markEdited = (on = true) => {
+      edited = on;
+      const el = document.getElementById('skinState');
+      if (el) {
+        el.textContent = on ? '有未应用的修改' : '未修改';
+        el.classList.toggle('changed', on);
+      }
+    };
     const assetImages = new WeakMap();
     api.openModal(
-      `<div class="modal-heading"><h3>◈ 网页皮肤工坊 <span class="tiny-tag">JSON · ZIP</span></h3><button data-close aria-label="关闭">×</button></div><div class="skin-intro"><p>优先编辑网页 JSON 组件与贴图，在当前预览中试用。保留原包作者署名与说明。</p><div class="skin-toolbar"><div class="skin-tool-group" role="group" aria-label="导入"><button id="skinImportBtn">导入 ZIP / MSZ</button><button id="skinDefaultDownload">下载默认原包</button></div><div class="skin-tool-group" role="group" aria-label="查看"><button id="skinAtlasBtn">查看图集边界</button></div><div class="skin-tool-group" role="group" aria-label="导出"><button id="skinExportBtn">导出网页 ZIP</button><button id="skinMalodyExport">导出 Malody…</button></div><button id="skinApplyBtn" class="primary skin-apply">应用到网页</button></div></div><div class="skin-workspace"><nav id="skinFiles" class="skin-files"></nav><div class="skin-editor" id="skinEditor"></div><aside class="skin-parameters"><h4>网页贴图与图集</h4><p>网页 ZIP 使用 dc-skin.json 保存图集边界、组件与显示参数。原素材与署名保留；导出 Malody 时再生成 UIS / PLIST。</p><p>pos 采用 UIS 中心坐标；正 Y 朝上。此网页不执行 UIS 动画表达式；未模拟的字段原样保留导出。</p><label class="field">图集元素<select id="spriteSelect"><option value="">整张图片</option></select></label><div id="spriteInfo"></div><p id="atlasHoverInfo" class="atlas-hover-info" role="status">悬停图集可查看元素名称、序号与定位点</p><h4>网页独立显示参数</h4><p>只影响本网页的显示，不改写原 PNG。可仅保存在本机，或作为文件末尾注释随包导出。</p><label class="range-field">网页色相<input id="webHue" type="range" min="-180" max="180" value="0"></label><label class="range-field">网页亮度<input id="webBrightness" type="range" min="0" max="200" value="100"></label><label class="range-field">网页不透明度<input id="webOpacity" type="range" min="0" max="100" value="100"></label><button id="webSaveConfig" class="wide">保存网页显示参数</button><h4>图片颜色调整</h4><p>对当前所选 PNG 整图应用。若选择了图集元素，则仅修改该元素所在矩形。</p><label class="range-field">色相 <output id="skinHueValue">0°</output><input id="skinHue" type="range" min="-180" max="180" value="0"></label><label class="range-field">亮度 <output id="skinLightValue">100%</output><input id="skinLight" type="range" min="0" max="200" value="100"></label><button id="skinBakeBtn" class="wide">写入图片修改</button></aside></div><details class="skin-specs"><summary>原包规格、来源与兼容说明</summary><p class="modal-footnote">当前皮肤：${esc(draft.title)}。原包含“禁售卖、禁二改”说明，下载与导出会保留说明和署名。<a href="https://m.mugzone.net/wiki/1778" target="_blank" rel="noopener">Malody 4.x UIS 官方文档 ↗</a> · <a href="https://gitee.com/mugzone/documents/tree/main/Creator/Skin" target="_blank" rel="noopener">Malody V 皮肤文档 ↗</a><br>官方文档本次无法在线读取；以下是按上传包实际结构核验的规格，不代表官方通用限制。此包属于 4.x UIS，不转换为 V 的 Lua 皮肤。</p><table><thead><tr><th>文件</th><th>作用与规格要求</th></tr></thead><tbody>${draft.files.map((f) => `<tr><td>${esc(base(f.name))}</td><td>${esc(role(f.name, draft))}</td></tr>`).join('')}</tbody></table></details>`,
+      `<div class="modal-heading"><h3>◈ 网页皮肤工坊 <span class="tiny-tag">JSON · ZIP</span></h3><button data-close aria-label="关闭">×</button></div><div class="skin-bar"><div class="skin-now"><small>当前草稿</small><b>${esc(draft.title)}</b><span id="skinState" class="skin-state">未修改</span></div><div class="skin-toolbar"><button id="skinImportBtn">导入 ZIP / MSZ</button><details class="skin-more"><summary>导出与下载</summary><div class="skin-tool-group" role="group" aria-label="导出与下载"><button id="skinExportBtn">导出网页 ZIP</button><button id="skinMalodyExport">导出 Malody…</button><button id="skinDefaultDownload">下载默认原包</button></div></details><button id="skinApplyBtn" class="primary skin-apply">应用到网页</button></div></div><nav class="skin-views" role="tablist" aria-label="工坊分区">${[
+        ['files', '① 文件'],
+        ['edit', '② 编辑'],
+        ['art', '③ 贴图与颜色'],
+      ]
+        .map(([v, n]) => `<button type="button" role="tab" data-skin-view="${v}">${n}</button>`)
+        .join(
+          '',
+        )}</nav><div class="skin-workspace" data-view="edit"><section class="skin-pane skin-pane-files" data-pane="files"><h4>文件</h4><nav id="skinFiles" class="skin-files"></nav><p class="field-hint">先改 dc-skin.json 的组件，或选一张贴图替换；改好后点「应用到网页」在预览里试用。原包作者署名与说明会保留。</p></section><section class="skin-pane skin-pane-edit" data-pane="edit"><div class="skin-editor" id="skinEditor"></div></section><aside class="skin-pane skin-parameters" data-pane="art"><section class="skin-card"><h4>图集</h4><label class="field">图集元素<select id="spriteSelect"><option value="">整张图片</option></select></label><button id="skinAtlasBtn" class="wide">打开合并图集，查看元素边界</button><div id="spriteInfo"></div><p id="atlasHoverInfo" class="atlas-hover-info" role="status">悬停图集可查看元素名称、序号与定位点</p><p>dc-skin.json 保存图集边界、组件与显示参数；导出 Malody 时再生成 UIS / PLIST。pos 是 UIS 中心坐标，正 Y 朝上；网页不执行 UIS 动画表达式，未模拟的字段原样导出。</p></section><section class="skin-card"><h4>网页显示参数</h4><p>只影响本网页的显示，不改写原图。可只存在本机，或作为文件末尾注释随包导出。</p><label class="range-field">网页色相<input id="webHue" type="range" min="-180" max="180" value="0"></label><label class="range-field">网页亮度<input id="webBrightness" type="range" min="0" max="200" value="100"></label><label class="range-field">网页不透明度<input id="webOpacity" type="range" min="0" max="100" value="100"></label><button id="webSaveConfig" class="wide">保存网页显示参数</button></section><section class="skin-card"><h4>改图片颜色</h4><p>写进当前所选的 PNG；选了图集元素时只改那个元素的矩形。</p><label class="range-field">色相 <output id="skinHueValue">0°</output><input id="skinHue" type="range" min="-180" max="180" value="0"></label><label class="range-field">亮度 <output id="skinLightValue">100%</output><input id="skinLight" type="range" min="0" max="200" value="100"></label><button id="skinBakeBtn" class="wide">写入图片修改</button></section></aside></div><details class="skin-specs"><summary>原包规格、来源与兼容说明</summary><p class="modal-footnote">当前皮肤：${esc(draft.title)}。原包含“禁售卖、禁二改”说明，下载与导出会保留说明和署名。<a href="https://m.mugzone.net/wiki/1778" target="_blank" rel="noopener">Malody 4.x UIS 官方文档 ↗</a> · <a href="https://gitee.com/mugzone/documents/tree/main/Creator/Skin" target="_blank" rel="noopener">Malody V 皮肤文档 ↗</a><br>官方文档本次无法在线读取；以下是按上传包实际结构核验的规格，不代表官方通用限制。此包属于 4.x UIS，不转换为 V 的 Lua 皮肤。</p><table><thead><tr><th>文件</th><th>作用与规格要求</th></tr></thead><tbody>${draft.files.map((f) => `<tr><td>${esc(base(f.name))}</td><td>${esc(role(f.name, draft))}</td></tr>`).join('')}</tbody></table></details>`,
       true,
     );
     const $ = (id) => document.getElementById(id);
+    /* 6.18.7: on a narrow screen one part at a time (文件 / 编辑 / 贴图与颜色); wide screens show all three. */
+    function view(name) {
+      const w = document.querySelector('.skin-workspace');
+      if (!w) return;
+      w.dataset.view = name;
+      for (const b of document.querySelectorAll('[data-skin-view]'))
+        b.setAttribute('aria-selected', String(b.dataset.skinView === name));
+    }
+    for (const b of document.querySelectorAll('[data-skin-view]')) b.onclick = () => view(b.dataset.skinView);
+    for (const b of document.querySelectorAll('.skin-tool-group button'))
+      b.addEventListener('click', () => (b.closest('details').open = false));
+    view('edit');
     function paintList() {
       // 6.17.13: a small tag per file type in the list (JSON, PNG, …).
       const kindOf = (name) => (/\.([a-z0-9]+)$/i.exec(name)?.[1] || '?').slice(0, 5).toUpperCase();
@@ -351,6 +380,7 @@
               spriteName = '';
               $('spriteSelect').value = '';
               showFile();
+              view('edit');
             }),
         );
       $('spriteSelect').innerHTML =
@@ -386,7 +416,7 @@
               await draft.ready();
               throw e;
             }
-            edited = true;
+            markEdited();
             api.toast('文件修改已写入草稿，点击应用到网页或导出');
             showFile();
           } catch (e) {
@@ -412,7 +442,7 @@
                 throw Error(`图集整图需为 ${oldImage.width} × ${oldImage.height}，或先更新 plist`);
               f.data = new Uint8Array(await file.arrayBuffer());
               await draft.ready();
-              edited = true;
+              markEdited();
               await showFile();
               api.toast('素材已替换到草稿');
             } catch (e) {
@@ -555,7 +585,7 @@
               await draft.ready();
               throw error;
             }
-            edited = true;
+            markEdited();
           }
           doc = website
             ? root.DCSkinFormat.docOf(JSON.parse($('muiRaw').value))
@@ -586,7 +616,7 @@
           if (!website) file.data = encode(DCMui.serialize(doc));
           root.DCSkinFormat.update(draft, doc);
           await draft.ready();
-          edited = true;
+          markEdited();
           syncRaw();
           api.toast('配置已校验并写入草稿；点击应用到网页或导出生效');
         } catch (e) {
@@ -751,7 +781,7 @@
         $('skinHueValue').textContent = '0°';
         $('skinLightValue').textContent = '100%';
         await draft.ready();
-        edited = true;
+        markEdited();
         showFile();
         api.toast('图片修改已写入皮肤草稿');
       } catch (e) {
@@ -768,6 +798,7 @@
       }
       spriteName = '';
       showFile();
+      view('edit');
     };
     $('skinDefaultDownload').onclick = async () => {
       try {
@@ -826,7 +857,7 @@
         await draft.ready();
         await api.saveSkin(draft.files);
         await api.onApplied(draft);
-        edited = false;
+        markEdited(false);
         api.toast('皮肤已应用并保存到本机');
       } catch (e) {
         api.toast('应用失败：' + e.message);
@@ -851,7 +882,7 @@
             ['webOpacity', 'opacity', 100],
           ])
             $(id).value = draft.webConfig?.[key] ?? def;
-          edited = true;
+          markEdited();
           showFile();
           api.toast('皮肤已载入草稿，点击应用到网页生效');
         } catch (e) {
@@ -877,7 +908,7 @@
         };
         root.DCSkinFormat.update(draft, doc);
         await draft.ready();
-        edited = true;
+        markEdited();
         showFile();
         api.toast('网页参数已保存至 JSON 草稿；应用后在本机保留');
       } catch (error) {

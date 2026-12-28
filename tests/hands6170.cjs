@@ -141,7 +141,17 @@ assert.deepEqual(JSON.parse(JSON.stringify(H.fromTXT('12-4-4\n3-5\n').map((n) =>
 const worker = fs.readFileSync(path.join(dist, 'js/chart/hands-worker.js'), 'utf8');
 for (const f of ['core/core.js', 'fenglv-hands.js', 'hands.js']) assert.ok(worker.includes(f), f);
 const index = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
-assert.ok(index.includes('id="handsBtn"') && index.includes('js/chart/hands-view.js'));
+assert.ok(index.includes('id="handsBtn"'));
+// 6.18.7: an optional component (app/optional.js, part hands), not loaded by index.html
+{
+  const optional = fs.readFileSync(path.join(dist, 'app/optional.js'), 'utf8'),
+    files = JSON.parse(fs.readFileSync(path.join(dist, 'files.json'), 'utf8')).files;
+  for (const f of ['hands-stage', 'hands-view', 'hands', 'hands-worker', 'fenglv-hands']) {
+    assert.ok(optional.includes(`'js/chart/${f}.js'`), f);
+    assert.ok(files.find((x) => x.path === `js/chart/${f}.js`)?.optional, f);
+  }
+  assert.ok(!index.includes('js/chart/hands-view.js'));
+}
 // 致谢: its own document, linked from the about page and the menu, with the attribution 梅普露 asked for.
 const thanks = fs.readFileSync(path.join(dist, 'THANKS.md'), 'utf8'),
   legal = fs.readFileSync(path.join(dist, 'LEGAL.md'), 'utf8');
@@ -585,7 +595,7 @@ console.log('hands6170 ok');
     rule = phone.slice(phone.indexOf("html[data-device='phone'] dialog:not(.key-test) {")).split('}')[0];
   assert.match(rule, /margin: auto/);
   assert.doesNotMatch(rule, /height: 100dvh|border-radius: 0/);
-  assert.ok(index.includes('js/chart/hands-stage.js'));
+  assert.ok(!index.includes('js/chart/hands-stage.js'));
   assert.ok(
     index.includes('id="bpmListBtn"') && index.includes('id="timingBtn"') && !index.includes('id="bpmList"'),
   );

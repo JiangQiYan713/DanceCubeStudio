@@ -181,9 +181,10 @@ async function generate(options, timing = null) {
  * that cannot be played, need an elbow or are mostly hard are written again with other random numbers
  * (DCHandsWriter: options.attempts), up to three rounds. The plan with the lowest score is kept.
  */
-function handsReport(base, notes) {
+async function handsReport(base, notes) {
+  // 6.18.7: the 手序分析 is the optional 玩法分析 component
+  const w = await DCOptional.worker('hands');
   return new Promise((resolve, reject) => {
-    const w = new Worker('js/chart/hands-worker.js?v=6.18.6');
     w.onmessage = (e) => {
       w.terminate();
       e.data.error ? reject(Error(e.data.error)) : resolve(e.data.report);

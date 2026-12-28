@@ -1,12 +1,14 @@
 /* 6.17.0: 手序分析 outside the UI thread. Our DCHands with 大枫树·枫律 V26 (梅普露) for the hands. */
 'use strict';
-importScripts(
-  '../core/core.js?v=6.18.6',
-  'fenglv-hands.js?v=6.18.6',
-  'hands-config.js?v=6.18.6',
-  'hands-patterns.js?v=6.18.6',
-  'hands.js?v=6.18.6',
-);
+// 6.18.7: as an optional component (app/optional.js) the worker is one blob with these files before it.
+if (typeof DCHands === 'undefined')
+  importScripts(
+    '../core/core.js?v=6.18.7',
+    'fenglv-hands.js?v=6.18.7',
+    'hands-config.js?v=6.18.7',
+    'hands-patterns.js?v=6.18.7',
+    'hands.js?v=6.18.7',
+  );
 onmessage = (e) => {
   const { id, chart } = e.data;
   try {

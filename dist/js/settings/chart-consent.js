@@ -171,7 +171,8 @@
     if (!box) return;
     const draw = () => {
       const v = read();
-      box.innerHTML = `${full ? `<ol class="consent-items">${ITEMS.map((t) => `<li>${e(t)}</li>`).join('')}</ol>${noticeHTML()}` : ''}<p class="modal-copy">${v ? `已于 ${e(new Date(v.at).toLocaleString('zh-CN'))} 同意。上传官方的需求：${v.upload ? '有（已阅读官方上传须知）' : '没有'}。` : '尚未同意：下次进入谱面编辑器时会逐条询问。'}</p>${v ? '<button type="button" id="consentWithdraw" class="danger-text">撤回同意</button>' : ''}<p class="field-hint">撤回后，进入编辑器前会重新确认，并可以重新选择是否查看官方上传须知。歌曲和谱面不受影响。</p>`;
+      // 6.18.7: the state and 撤回同意 first, the items to read below.
+      box.innerHTML = `<div class="consent-state"><p class="modal-copy">${v ? `已于 ${e(new Date(v.at).toLocaleString('zh-CN'))} 同意。上传官方的需求：${v.upload ? '有（已阅读官方上传须知）' : '没有'}。` : '尚未同意：下次进入谱面编辑器时会逐条询问。'}</p>${v ? '<button type="button" id="consentWithdraw" class="danger-text">撤回同意</button>' : ''}</div><p class="field-hint">撤回后，进入编辑器前会重新确认，并可以重新选择是否查看官方上传须知。歌曲和谱面不受影响。</p>${full ? `<ol class="consent-items">${ITEMS.map((t) => `<li>${e(t)}</li>`).join('')}</ol>${noticeHTML()}` : ''}`;
       const b = box.querySelector('#consentWithdraw');
       if (b)
         b.onclick = () => {

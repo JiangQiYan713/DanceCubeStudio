@@ -1461,3 +1461,25 @@ html[data-device='phone'] .key-test-bar small {
 .key-test-adjust small {
   color: var(--muted);
 }
+
+/* 6.18.7: the link from 谱面试玩 to 键位测试, at the end of the items */
+.play-nav-link {
+  margin-top: auto;
+  font-size: 13px;
+  color: var(--accent);
+  border-style: dashed;
+}
+.play-nav button[hidden] {
+  display: none;
+}
+
+/* 6.18.7: the link from 谱面试玩 to 键位测试, at the end of the items */
+.play-nav-link {
+  margin-top: auto;
+  font-size: 13px;
+  color: var(--accent);
+  border-style: dashed;
+}
+.play-nav button[hidden] {
+  display: none;
+}

@@ -229,6 +229,8 @@
       // 6.17.13 正解音: the editor's beat sound (设置 → 节拍音) at every note while the song plays —
       // { prefs: settings.beatSound, record: the uploaded sound or null }; off when prefs.enabled is false.
       answer = null,
+      // 6.18.7 主音量 (0–100): the song and the 正解音 go through it
+      volume = 100,
     },
   ) {
     const COLORS = { ...(SCHEMES[colors] || SCHEMES['blue-gold']), body: BODY },
@@ -1697,7 +1699,7 @@
           source = sound.ctx.createBufferSource();
           source.buffer = sound.buffer;
           source.playbackRate.value = speed;
-          source.connect(sound.ctx.destination);
+          source.connect(mainOut());
           // Before the song starts (negative time) wait; otherwise start inside the buffer.
           source.start(at + Math.max(0, -clock) / speed, Math.max(0, clock));
         } catch {
@@ -1706,6 +1708,15 @@
         startAnswers(at);
       } else started = clockNow();
       frame = requestAnimationFrame(draw);
+    }
+    let mainGain = null;
+    function mainOut() {
+      if (!mainGain) {
+        mainGain = sound.ctx.createGain();
+        mainGain.gain.value = Math.max(0, Math.min(1, volume / 100));
+        mainGain.connect(sound.ctx.destination);
+      }
+      return mainGain;
     }
     /* 正解音 on the song's own clock: every distinct note time (fake notes included, as in the editor). */
     let answers = null;
@@ -1717,7 +1728,7 @@
         Player = root.DCBeatSound?.Player;
       if (!sound || !p?.enabled || !Player || !answerTimes.length) return;
       try {
-        answers ||= new Player({ audio: () => sound.ctx, output: () => sound.ctx.destination });
+        answers ||= new Player({ audio: () => sound.ctx, output: () => mainOut() });
         answers.setRecord(answer.record || null);
         const buffer = await answers.prepare(p).catch(() => answers.prepare({ type: 'wood' })),
           from = clock;

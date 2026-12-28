@@ -714,31 +714,41 @@
     ['preview', '预览画面'],
     ['stage', '3D 演出'],
     ['keytest', '键位测试'],
-    ['sound', '节拍音'],
+    ['sound', '声音'],
+    ['editorlink', '编辑区设置'],
     ['save', '保存与同步'],
     ['storage', '存储明细'],
+    ['parts', '可选组件'],
     ['backup', '备份与恢复'],
     ['update', '更新与版本'],
     ['tasklog', '运行记录'],
   ];
   // Two levels since 6.6.0: a few groups, each with its pages. 6.17.10: only settings live here — tools are on
   // 工具, official data under 官方账号, documents (制谱须知 included) under 关于; 键位测试 joins 游玩与判定.
+  // 6.18.7: 谱面编辑区 and 预览画面 live only in the editor's 编辑区设置 (set while looking at the editor; here a
+  // pointer to them); 声音 is a group of its own, saying where each sound is heard.
   const GROUPS = [
     ['appearance', '外观', ['look', 'wallpaper', 'cursor', 'device', 'other']],
-    ['chart', '编辑与预览', ['editor', 'preview', 'stage']],
-    ['play', '游玩与判定', ['keytest', 'sound']],
-    ['system', '存储与数据', ['save', 'storage', 'backup']],
+    ['chart', '演出与编辑', ['stage', 'editorlink']],
+    ['sound', '声音', ['sound']],
+    ['play', '游玩与判定', ['keytest']],
+    ['system', '存储与数据', ['save', 'storage', 'parts', 'backup']],
     ['update', '更新与诊断', ['update', 'tasklog']],
+    ['editoronly', '编辑区', ['editor', 'preview'], true],
   ];
   const groupOf = (key) => GROUPS.find((g) => g[2].includes(key));
   let openPage = 'look';
   /* 6.15.0 编辑区设置: the editor opens only the pages about the editor (the rest is reached from 主页). */
   const EDITOR_PAGES = ['editor', 'preview', 'sound'];
+  const WEB_PAGES = PAGES.map(([k]) => k).filter((k) => !groupOf(k)[3]);
   function open(options = {}) {
     const scope = options.scope === 'editor' ? EDITOR_PAGES : null;
     const p = clone(hooks.settings()),
       original = clone(p),
       e = hooks.esc;
+    // 6.18.7 卡顿: pages that draw or read much (光标 decodes every cursor picture, 可选组件 reads the
+    // manifest) are filled the first time they are shown, not when 设置 opens.
+    const lazy = {};
     let pendingFile = null,
       pendingSound = null,
       soundJob = null,
@@ -875,7 +885,12 @@
       cursor: () => root.DCCursors.page(),
       sound: () =>
         group(
-          '延迟校准',
+          '主音量',
+          `<div class="settings-grid">${input('volume', '主音量 · %', 'range', 0, 100, 1)}</div>` +
+            `<dl class="sound-map"><div><dt>主音量</dt><dd><span>在哪里听到</span>编辑页播放（音乐和节拍音）、3D 演出（歌曲和正解音）、歌曲库试听</dd><dd><span>在哪里设置</span>这里，或编辑页播放栏的 ♪ 滑块（同一个值）</dd></div><div><dt>节拍音</dt><dd><span>在哪里听到</span>编辑页播放时，每个音符的时刻响一声</dd><dd><span>在哪里设置</span>这里：开关、音色、音量、延迟</dd></div><div><dt>正解音（3D 演出）</dt><dd><span>在哪里听到</span>玩法分析的 3D 演出播放时，每个音符的时刻响一声</dd><dd><span>在哪里设置</span>就是上面的节拍音：同一套开关、音色、音量和延迟</dd></div><div><dt>谱面试玩的音乐、打击音、正解音</dt><dd><span>在哪里听到</span>只在谱面试玩里：打击音在按中的瞬间响，正解音在音符的正确时刻响（与是否按中无关）</dd><dd><span>在哪里设置</span>试玩设置第 4 步「声音」，与这里分开保存；试玩音乐音量每次从主音量开始</dd></div></dl>`,
+        ) +
+        group(
+          '节拍音 · 延迟校准',
           `<div class="settings-grid">${nested('beatSound.enabled', '启用节拍音', 'checkbox')}${nested('beatSound.delay2Ms', '节拍音延迟 · ms', 'number', -10000, 10000, 1)}${nested('beatSound.volume', '节拍音音量 · %', 'number', 0, 100, 1)}</div><div class="button-row delay-steps">${[-10, -1, 1, 10].map((v) => `<button type="button" data-delay-step="${v}">${v > 0 ? '提前 ' : '延后 '}${Math.abs(v)} ms</button>`).join('')}<output id="beatSoundDelayTotal" aria-live="polite"></output></div>` +
             hint(
               '听到的节拍音比画面晚，就调大（提前发声）；比画面早就调小。预览的播放栏里也有同一个数值，可以边播边调。',
@@ -940,11 +955,25 @@
           `<p class="field-hint">较长操作的每一步与用时，便于排查卡顿和闪退。</p><button type="button" data-settings-launch="tasklog">查看运行记录</button>`,
         ),
       save: () => '<div id="saveCenter" class="save-center"></div>',
+      parts: () => '<div id="optionalPanel" class="optional-panel"></div>',
       other: () => '<div id="sillyMode"></div>',
+      editorlink: () =>
+        group(
+          '谱面编辑区与预览画面',
+          hint(
+            '这两部分的设置只在编辑页里：打开任意谱面进入编辑页，点左上的「编辑区设置」。对着编辑区和实时预览调整，改动马上能看到。',
+          ) + (root.DCPages ? '<button type="button" id="settingsToEditor">去歌曲库选一个谱面</button>' : ''),
+        ),
     };
     hooks.open(
       hooks.header(scope ? '编辑区设置' : '网页设置') +
-        `<div class="web-settings"><form id="webSettingsForm" novalidate><div class="settings-nav"><nav class="settings-groups" aria-label="设置大类">${GROUPS.map(([key, label]) => `<button type="button" data-settings-group="${key}">${label}</button>`).join('')}</nav><nav class="settings-tabs" role="tablist" aria-label="设置分类">${PAGES.map(([key, label]) => `<button type="button" role="tab" id="settingsTab-${key}" data-settings-tab="${key}" data-group="${groupOf(key)[0]}" aria-controls="settingsPage-${key}">${label}</button>`).join('')}</nav></div><div class="settings-pages">${PAGES.map(([key, label]) => `<section class="web-setting-group" role="tabpanel" id="settingsPage-${key}" data-settings-page="${key}" aria-labelledby="settingsTab-${key}"><h4>${label}</h4>${pages[key]()}</section>`).join('')}</div><footer class="settings-footer"><p id="webSettingsStatus" role="status">仅影响本站，自动保存在此浏览器。</p><button type="submit" class="primary">应用设置</button></footer></form></div>`,
+        `<div class="web-settings"><form id="webSettingsForm" novalidate><div class="settings-nav"><nav class="settings-groups" aria-label="设置大类">${GROUPS.filter(
+          (g) => !g[3],
+        )
+          .map(([key, label]) => `<button type="button" data-settings-group="${key}">${label}</button>`)
+          .join(
+            '',
+          )}</nav><nav class="settings-tabs" role="tablist" aria-label="设置分类">${PAGES.map(([key, label]) => `<button type="button" role="tab" id="settingsTab-${key}" data-settings-tab="${key}" data-group="${groupOf(key)[0]}" aria-controls="settingsPage-${key}">${label}</button>`).join('')}</nav></div><div class="settings-pages">${PAGES.map(([key, label]) => `<section class="web-setting-group" role="tabpanel" id="settingsPage-${key}" data-settings-page="${key}" aria-labelledby="settingsTab-${key}"><h4>${label}</h4>${pages[key]()}</section>`).join('')}</div><footer class="settings-footer"><p id="webSettingsStatus" role="status">仅影响本站，自动保存在此浏览器。</p><button type="submit" class="primary">应用设置</button></footer></form></div>`,
       true,
     );
     function showPage(key) {
@@ -964,6 +993,7 @@
       }
       for (const page of form.querySelectorAll('[data-settings-page]'))
         page.hidden = page.dataset.settingsPage !== key;
+      lazy[key]?.();
     }
     $('modal')?.classList.add('settings-modal');
     const form = $('webSettingsForm');
@@ -978,7 +1008,15 @@
       form.querySelector('.settings-groups').hidden = true;
       form.classList.add('editor-scope');
     }
-    showPage(scope && !scope.includes(openPage) ? scope[0] : openPage);
+    showPage(
+      scope
+        ? scope.includes(openPage)
+          ? openPage
+          : scope[0]
+        : WEB_PAGES.includes(openPage)
+          ? openPage
+          : 'look',
+    );
     function markChoices() {
       for (const box of form.querySelectorAll('[data-choice-cards]')) {
         const value = form.querySelector(`[data-pref="${box.dataset.choiceCards}"]`).value;
@@ -1139,6 +1177,11 @@
     updateDependencies();
     root.DCUpdateCenter?.render($('updateCenter'), { esc: e, toast: hooks.toast });
     root.DCSaveCenter?.render($('saveCenter'), { esc: e, toast: hooks.toast });
+    lazy.parts = () => {
+      delete lazy.parts;
+      root.DCOptional?.panel?.($('optionalPanel'));
+    };
+    if (openPage === 'parts') lazy.parts();
     root.DCSillyMode?.renderSetting($('sillyMode'), { esc: e });
     root.DCBuiltin?.render($('builtinCenter'), { esc: e });
     function updateSoundTotal() {
@@ -1227,7 +1270,14 @@
           b.classList.remove('playing');
         }
       };
-    root.DCCursors.bind(status);
+    const once = (key, job) => {
+      lazy[key] = () => {
+        delete lazy[key];
+        job();
+      };
+      if (openPage === key && !form.querySelector(`[data-settings-page="${key}"]`).hidden) lazy[key]();
+    };
+    once('cursor', () => root.DCCursors.bind(status));
     async function commit(value) {
       ensureSoundReady();
       const local =
@@ -1239,14 +1289,23 @@
 
     // Pages that open a tool: settings changed so far are applied first, then the tool opens.
     const LAUNCH = {
-      keytest: () => {
-        $('playLabBtn').click();
-        requestAnimationFrame(() => document.querySelector('[data-play-page="keytest"]')?.click());
-      },
+      // 6.18.7: only the key test (no chart to pick): window.DCKeyTest from app/labs.js
+      keytest: () => (root.DCKeyTest ? root.DCKeyTest() : $('playLabBtn').click()),
       storage: () => root.DCStorageReport?.open(),
       tasklog: () => root.DCTask?.historyModal(),
       update: () => root.DCUpdateTerminal?.open(),
     };
+    const toEditor = form.querySelector('#settingsToEditor');
+    if (toEditor)
+      toEditor.onclick = async () => {
+        try {
+          await commit(collect());
+        } catch (err) {
+          return status(err.message);
+        }
+        close();
+        root.DCPages.show('library');
+      };
     for (const b of form.querySelectorAll('[data-settings-launch]'))
       b.onclick = async () => {
         try {

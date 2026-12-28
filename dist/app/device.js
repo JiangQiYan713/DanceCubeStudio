@@ -226,3 +226,7 @@ window.DCBack = () => {
   else showPhonePage('editor');
   return true;
 };
+
+/* 6.18.7: Safari ignores user-scalable=no; stop its page pinch here (canvases still get their own touches). */
+for (const type of ['gesturestart', 'gesturechange'])
+  document.addEventListener(type, (e) => e.preventDefault(), { passive: false });

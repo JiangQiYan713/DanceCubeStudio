@@ -33,6 +33,22 @@ const DCOptional = (() => {
         ready: () => !!window.DCRecLab,
         about: 'REC 实验室从游玩录像识别谱面的代码（本机运行，录像不上传）。',
       },
+      // 6.18.7: 玩法分析 (手序 with 大枫树·枫律 V26, the 3D 演出) is optional too; its worker runs from a blob
+      // (DCOptional.worker) made of the kept files.
+      hands: {
+        name: '玩法分析组件',
+        path: 'js/chart/hands-view.js',
+        paths: ['js/chart/hands-stage.js', 'js/chart/hands-view.js'],
+        worker: [
+          'js/chart/fenglv-hands.js',
+          'js/chart/hands-config.js',
+          'js/chart/hands-patterns.js',
+          'js/chart/hands.js',
+          'js/chart/hands-worker.js',
+        ],
+        ready: () => !!window.DCHandsView && !!window.DCHandsStage && loaded.has('js/chart/hands.js'),
+        about: '玩法分析的手序算法（含大枫树·枫律 V26）与 3D 演出（本机运行）。',
+      },
     };
   const filesOf = (p) => [...(p.paths || [p.path]), ...(p.worker || [])],
     // Code of the files run or kept this session, by path (DCOptional.code).
@@ -188,12 +204,28 @@ const DCOptional = (() => {
   }
   /** One file's text: from a part run this session (REC starts its worker from it). */
   const code = (path) => loaded.get(path) ?? null;
+  /* 6.18.7: a worker of a part: the site's core.js, then the part's worker files in order, as one blob. */
+  //    Each file is its own blob (run as it is, V26 unchanged), loaded by a small starter with importScripts.
+  const workerUrls = new Map();
+  async function worker(part) {
+    const p = PARTS[part];
+    if (!p.ready() && !(await ensure(part))) throw Error('需要先下载' + p.name);
+    if (!workerUrls.has(part)) {
+      const blob = (text) => URL.createObjectURL(new Blob([text], { type: 'text/javascript' })),
+        urls = [
+          new URL('js/core/core.js?v=' + version(), location.href).href,
+          ...p.worker.map((f) => blob(loaded.get(f) + '\n//# sourceURL=' + f)),
+        ];
+      workerUrls.set(part, blob('importScripts(' + urls.map((u) => JSON.stringify(u)).join(',') + ');'));
+    }
+    return new Worker(workerUrls.get(part));
+  }
   function ask(part, size) {
     return new Promise((resolve) => {
       const p = PARTS[part];
       openModal(
         header('下载' + p.name) +
-          `<div class="modal-content"><p class="modal-copy">${esc(p.about)}这部分代码不随网站更新下载，第一次使用时才下载（约 ${Math.max(1, Math.round(size / 1024))} KB），校验后保存在本机。</p><label class="check-line"><input type="checkbox" id="optionalKeep" ${keep() ? 'checked' : ''}> 网站更新后保留（默认不保留，更新后用到时重新下载）</label><p class="field-hint">可在 设置 → 保存与同步 → 可选组件 随时删除。</p><div class="modal-actions"><button type="button" id="optionalNo">取消</button><button type="button" class="primary" id="optionalYes">下载并使用</button></div></div>`,
+          `<div class="modal-content"><p class="modal-copy">${esc(p.about)}这部分代码不随网站更新下载，第一次使用时才下载（约 ${Math.max(1, Math.round(size / 1024))} KB），校验后保存在本机。</p><label class="check-line"><input type="checkbox" id="optionalKeep" ${keep() ? 'checked' : ''}> 网站更新后保留（默认不保留，更新后用到时重新下载）</label><p class="field-hint">可在 设置 → 存储与数据 → 可选组件 提前下载或随时删除。</p><div class="modal-actions"><button type="button" id="optionalNo">取消</button><button type="button" class="primary" id="optionalYes">下载并使用</button></div></div>`,
       );
       let done = false;
       const finish = (ok) => {
@@ -209,16 +241,17 @@ const DCOptional = (() => {
     });
   }
   /** Makes the component ready, asking before the first download. False when the user declined. */
-  async function ensure(part) {
+  async function ensure(part, { quiet = false, run: use = true } = {}) {
     const p = PARTS[part];
-    if (p.ready()) return true;
+    if (use && p.ready()) return true;
     const want = await entries(part),
       kept = await run('readonly', (s) => s.get(part)).catch(() => null);
     if (kept?.sha256 === want.sha256) {
+      if (!use) return true;
       start(p, typeof kept.code === 'string' ? { [p.path]: kept.code } : kept.code);
       if (p.ready()) return true;
     }
-    if (!(await ask(part, want.size))) return false;
+    if (!quiet && !(await ask(part, want.size))) return false;
     const result = await DCTask.run('下载' + p.name, async (t) => {
       const code = {};
       for (const file of want.files) {
@@ -261,16 +294,35 @@ const DCOptional = (() => {
       if (result.error) toast(result.error.message || String(result.error));
       return false;
     }
+    if (!use) return true;
     start(p, result.value);
     return p.ready();
   }
+  /** Every part: whether it is kept, and (from files.json, kept or not) how big it is and which version. */
   async function list() {
     const out = [];
     for (const [id, p] of Object.entries(PARTS)) {
       const kept = await run('readonly', (s) => s.get(id)).catch(() => null);
-      out.push({ id, name: p.name, stored: !!kept, size: kept?.size || 0, version: kept?.version || '' });
+      let want = null;
+      try {
+        want = await entries(id);
+      } catch {}
+      out.push({
+        id,
+        name: p.name,
+        about: p.about,
+        stored: !!kept,
+        size: kept?.size || want?.size || 0,
+        version: kept?.version || version(),
+        current: !!kept && !!want && kept.sha256 === want.sha256,
+        available: !!want,
+      });
     }
     return out;
+  }
+  /** 6.18.7 下载 without using it now (设置 → 可选组件): fetched, checked and kept; not run. */
+  async function fetchOnly(part) {
+    return ensure(part, { quiet: true, run: false });
   }
   async function remove(part) {
     await run('readwrite', (s) => s.delete(part)).catch(() => {});
@@ -283,6 +335,57 @@ const DCOptional = (() => {
       if (kept && kept.version !== v && !keep()) await remove(id);
     }
   }
-  return { ensure, list, remove, tidy, keep, setKeep, PARTS, sha256, code };
+  /* 6.18.7 设置 → 存储与数据 → 可选组件: every part with its size and version (from files.json, downloaded or
+     not); download one, download all, delete one or all; keep after site updates. */
+  const kb = (n) =>
+    !n ? '0 KB' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  async function panel(box) {
+    if (!box) return;
+    let parts;
+    try {
+      parts = await list();
+    } catch (err) {
+      box.innerHTML = `<p class="field-hint">读不到组件信息：${esc(err.message)}</p>`;
+      return;
+    }
+    const total = parts.reduce((a, p) => a + (p.available ? p.size : 0), 0),
+      kept = parts.filter((p) => p.stored).reduce((a, p) => a + p.size, 0),
+      missing = parts.filter((p) => p.available && !p.current);
+    box.innerHTML =
+      `<p class="field-hint">这些代码不随网站更新下载，用到时才下载，校验后保存在本机。可以在这里提前下载（例如在有 Wi-Fi 时），也可以随时删除，删除后用到时会再问一次。</p>` +
+      `<div class="optional-list">${parts
+        .map(
+          (p) =>
+            `<div class="optional-row"><span><b>${esc(p.name)}</b><small>${esc(p.about)}</small><small>${p.available ? '约 ' + kb(p.size) : '这个版本没有'} · 版本 ${esc(p.version || '—')} · ${p.current ? '已下载' : p.stored ? '已下载旧版本，用到时更新' : '未下载'}</small></span><span class="optional-actions">${p.available && !p.current ? `<button type="button" data-optional-get="${esc(p.id)}">下载</button>` : ''}${p.stored ? `<button type="button" data-optional-remove="${esc(p.id)}">删除</button>` : ''}</span></div>`,
+        )
+        .join('')}</div>` +
+      `<p class="field-hint">全部约 ${kb(total)}，本机已保存约 ${kb(kept)}。</p><div class="button-row"><button type="button" data-optional-all ${missing.length ? '' : 'disabled'}>全部下载${missing.length ? '（' + missing.length + ' 个，约 ' + kb(missing.reduce((a, p) => a + p.size, 0)) + '）' : '（都已下载）'}</button><button type="button" data-optional-clear ${parts.some((p) => p.stored) ? '' : 'disabled'}>全部删除</button></div>` +
+      `<label class="check-line"><input data-optional-keep type="checkbox" ${keep() ? 'checked' : ''}> 网站更新后保留已下载的组件（默认不保留，更新后用到时重新下载）</label>`;
+    const q = (s) => box.querySelectorAll(s);
+    box.querySelector('[data-optional-keep]').onchange = (event) => setKeep(event.target.checked);
+    const get = async (ids) => {
+      for (const id of ids)
+        try {
+          await fetchOnly(id);
+        } catch (err) {
+          toast(PARTS[id].name + '：' + (err.message || err));
+        }
+      panel(box);
+    };
+    for (const b of q('[data-optional-get]')) b.onclick = () => get([b.dataset.optionalGet]);
+    box.querySelector('[data-optional-all]').onclick = () => get(missing.map((p) => p.id));
+    for (const b of q('[data-optional-remove]'))
+      b.onclick = async () => {
+        await remove(b.dataset.optionalRemove);
+        toast('已删除，下次使用时重新下载');
+        panel(box);
+      };
+    box.querySelector('[data-optional-clear]').onclick = async () => {
+      for (const p of parts) if (p.stored) await remove(p.id);
+      toast('已删除全部可选组件');
+      panel(box);
+    };
+  }
+  return { panel, ensure, fetchOnly, list, remove, tidy, keep, setKeep, PARTS, sha256, code, worker };
 })();
 window.DCOptional = DCOptional;

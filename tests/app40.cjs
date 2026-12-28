@@ -185,7 +185,7 @@ async function until(test, message) {
     );
     assert(!requests.some((x) => /plan\.md/.test(x)));
     $('planBtn').click();
-    await until(() => $('docsBody')?.textContent.includes('扫码登录机台'), 'lazy plan');
+    await until(() => $('docsBody')?.textContent.includes('自动写谱生成的长按'), 'lazy plan');
     assert.equal(requests.filter((x) => /plan\.md/.test(x)).length, 1);
     assert($('docsBody').textContent.includes('网站热键自定义'));
     $('modal').close();

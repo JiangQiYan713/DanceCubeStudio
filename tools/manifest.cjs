@@ -27,6 +27,17 @@ function walk(dir, out = []) {
   }
   return out;
 }
+// 6.18.7: the 玩法分析 component stays in js/chart/ (the tests and tools/hands-cases.cjs read it there) but is
+// optional too: app/optional.js, part 'hands'.
+const OPTIONAL = [
+  'js/chart/fenglv-hands.js',
+  'js/chart/hands-config.js',
+  'js/chart/hands-patterns.js',
+  'js/chart/hands.js',
+  'js/chart/hands-worker.js',
+  'js/chart/hands-stage.js',
+  'js/chart/hands-view.js',
+];
 function build() {
   const files = walk(dist).map((rel) => {
     const data = fs.readFileSync(path.join(dist, rel));
@@ -34,7 +45,7 @@ function build() {
       path: rel,
       size: data.length,
       sha256: crypto.createHash('sha256').update(data).digest('hex'),
-      ...(rel.startsWith('optional/') ? { optional: true } : {}),
+      ...(rel.startsWith('optional/') || OPTIONAL.includes(rel) ? { optional: true } : {}),
     };
   });
   return JSON.stringify({ format: 'dc-files-1', version, files }, null, 1) + '\n';

@@ -188,7 +188,10 @@ const pages = fs.readFileSync(path.join(dist, 'css/pages.css'), 'utf8'),
   skin = fs.readFileSync(distFile('skin'), 'utf8');
 assert.ok(/\.convert-tool \{\s*overflow-wrap: anywhere;/.test(pages));
 assert.ok(
-  /class="skin-toolbar"/.test(skin) && /\.skin-tool-group \{/.test(skinCss) && /data-kind=/.test(skin),
+  /class="skin-toolbar"/.test(skin) &&
+    /\.skin-tool-group \{/.test(skinCss) &&
+    /data-skin-view=/.test(skin) &&
+    /data-kind=/.test(skin),
 );
 console.log(
   '6.17.13 batch: lock-hand, 交互 orientation, elbow + hand, guard follow, 正解音, power curve, optional REC',

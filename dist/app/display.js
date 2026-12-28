@@ -86,6 +86,8 @@ function syncUI() {
     'onsets',
   ])
     $(id).checked = !!p[id];
+  // (6.18.7: 主音量 can now also be set in 设置 → 声音)
+  if (typeof masterGain !== 'undefined' && masterGain) masterGain.gain.value = p.volume / 100;
   $('lineHeight').value = p.lineRatio * 100;
   $('lineValue').textContent = Math.round(p.lineRatio * 100) + '%';
   $('zoomValue').textContent = p.zoom + '%';

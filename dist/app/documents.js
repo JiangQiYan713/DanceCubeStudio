@@ -42,6 +42,24 @@ async function docsModal(file, title) {
         docsModal(name, DOC_TITLES[name]);
       };
     }
+    // 6.18.7: the comparison with 大枫树·枫律 V26 at the end of the 手序 notes opens on a tap.
+    if (file === 'HANDS.md') {
+      const h = [...$('docsBody').querySelectorAll('h2')].find((x) => x.textContent.trim() === '对照');
+      if (h) {
+        const box = document.createElement('details'),
+          sum = document.createElement('summary');
+        box.className = 'docs-fold';
+        sum.textContent = '与大枫树·枫律 V26 的对照（点击展开）';
+        box.append(sum);
+        for (let x = h.nextElementSibling; x && x.tagName !== 'H2' && !x.hasAttribute('data-raw');) {
+          const next = x.nextElementSibling;
+          if (x.querySelector('[data-raw]')) break;
+          box.append(x);
+          x = next;
+        }
+        h.replaceWith(box);
+      }
+    }
     if (file === 'LEGAL.md') {
       const box = document.createElement('div');
       box.className = 'storage-estimate';

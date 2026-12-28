@@ -287,6 +287,12 @@ async function playAnalysis(songId, chartId) {
     target = () => found;
   }
   if (target().mode === 'show') return toast('玩法分析只支持经典六键谱面');
+  // 6.18.7: 玩法分析 is an optional component (设置 → 可选组件), downloaded the first time
+  try {
+    if (!(await DCOptional.ensure('hands'))) return;
+  } catch (err) {
+    return toast('玩法分析组件未能载入：' + err.message);
+  }
   DCHandsView.open({
     esc,
     header,
@@ -297,6 +303,8 @@ async function playAnalysis(songId, chartId) {
     outline: settings().handsOutline !== false,
     // 6.17.13: the 3D 演出 plays the editor's 节拍音 (正解音) at every note, as set in 设置.
     answer: () => ({ prefs: C.clone(settings().beatSound), record: beatPlayer.record }),
+    // 6.18.7: the song and 正解音 of the 3D stage go through the main volume, as in the editor
+    volume: () => settings().volume,
     panel: () => handsPanel(target()),
     thanks: () => docsModal('THANKS.md', '致谢'),
     jump: async (id) => {
@@ -316,11 +324,15 @@ async function playAnalysis(songId, chartId) {
   });
 }
 $('handsBtn').onclick = () => playAnalysis();
-$('playLabBtn').onclick = () => {
+/* 6.18.7: 键位测试 alone (设置 → 游玩与判定) is the same window with only the layout pages (mode 'keytest'). */
+window.DCKeyTest = () => openPlayLab('keytest');
+$('playLabBtn').onclick = () => openPlayLab();
+function openPlayLab(mode) {
   if (!ready || !mutationAllowed()) return;
   pause();
   DCProject.sync(session);
   DCPlayLab.open({
+    mode,
     esc,
     header,
     open: openModal,
@@ -389,4 +401,4 @@ $('playLabBtn').onclick = () => {
       };
     },
   }).catch((e) => toast('试玩实验室无法打开：' + e.message));
-};
+}

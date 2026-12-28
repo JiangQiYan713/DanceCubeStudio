@@ -76,13 +76,14 @@ const cold = (h) => h >= 90 && h < 300;
     const groups = [...doc.querySelectorAll('[data-settings-group]')];
     assert.deepEqual(
       groups.map((b) => b.textContent),
-      ['外观', '编辑与预览', '游玩与判定', '存储与数据', '更新与诊断'],
+      ['外观', '演出与编辑', '声音', '游玩与判定', '存储与数据', '更新与诊断'],
     );
     groups[1].click();
     const visible = () =>
       [...doc.querySelectorAll('[data-settings-tab]')].filter((t) => !t.hidden).map((t) => t.textContent);
-    assert.deepEqual(visible(), ['谱面编辑区', '预览画面', '3D 演出']);
-    assert(!doc.querySelector('[data-settings-page="editor"]').hidden);
+    // 6.18.7: 谱面编辑区 / 预览画面 only in the editor's 编辑区设置; here a pointer to it
+    assert.deepEqual(visible(), ['3D 演出', '编辑区设置']);
+    assert(!doc.querySelector('[data-settings-page="stage"]').hidden);
     groups[0].click();
     doc.querySelector('[data-settings-tab="cursor"]').click();
     assert.deepEqual(visible(), ['外观主题', '网站背景', '光标', '布局与操作', '趣味']);

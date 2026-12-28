@@ -621,6 +621,19 @@
         await resources(run);
         return;
       }
+      root.DCAccountMessages?.badges(request);
+      if (['notices', 'chats', 'topics'].includes(my.tab)) {
+        await root.DCAccountMessages.render({
+          part: my.tab,
+          request,
+          openPlayer,
+          esc: hooks.esc,
+          body: content,
+          status,
+          isCurrent: () => run === viewRun && !!content(),
+        });
+        return;
+      }
       if (my.tab === 'people') {
         const start = my.peopleStart;
         my.peopleStart = null;

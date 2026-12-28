@@ -2898,3 +2898,230 @@ html[data-device='phone'] .guest-entries {
   min-height: 40px;
   padding: 8px 18px;
 }
+
+/* 6.18.7 消息与社区: 系统通知 / 私信 / 话题圈 */
+.account-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.msg-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.msg-head h3,
+.msg-head h4 {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.msg-unread {
+  color: var(--accent);
+  font-size: 13px;
+}
+.msg-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.msg-list > li {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.msg-list > li.unread {
+  border-color: var(--accent);
+}
+.msg-list > li:has(> button) {
+  padding: 0;
+}
+.msg-list p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+.msg-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.msg-line time,
+.chat-side time {
+  color: var(--muted);
+  font-size: 12px;
+}
+.msg-more {
+  display: flex;
+  justify-content: center;
+}
+.chat-row,
+.topic-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  min-width: 0;
+}
+.topic-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.topic-row small,
+.chat-text small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.chat-row.active {
+  background: var(--panel2);
+}
+.chat-row img,
+.chat-face {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--panel2);
+  object-fit: cover;
+}
+.chat-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.chat-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex: none;
+}
+.chat-side .badge,
+.tab-badge {
+  font-style: normal;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--danger, #e5484d);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.tab-badge {
+  margin-left: auto;
+}
+.msg-chats {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.msg-chats > .chat-list {
+  grid-column: 1;
+}
+.msg-chat {
+  grid-column: 2;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.chat-back {
+  min-width: 36px;
+}
+.msg-chats:not(.open) .chat-back {
+  display: none;
+}
+.chat-talk {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 60dvh;
+  overflow-y: auto;
+}
+.chat-talk li {
+  max-width: 80%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--panel2);
+  overflow-wrap: anywhere;
+}
+.chat-talk li.mine {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
+}
+.chat-talk p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.chat-talk time {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 2px;
+}
+.topic-boards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.topic-boards button {
+  border-radius: 999px;
+  min-height: 34px;
+  padding: 0 14px;
+}
+.topic-boards button[aria-selected='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.topic-order {
+  max-width: 220px;
+}
+.topic-view {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.topic-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.topic-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .msg-chats {
+    grid-template-columns: 1fr;
+  }
+  .msg-chat {
+    grid-column: 1;
+  }
+  .msg-chats.open > .chat-list {
+    display: none;
+  }
+}

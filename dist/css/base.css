@@ -960,3 +960,14 @@ td {
     gap: 4px;
   }
 }
+
+/* 6.18.7: an app, not a page to zoom — no pinch or double-tap zoom of the whole page on phones and tablets (the
+   3D stage, the background window and other canvases handle their own pinch). */
+html[data-device='phone'],
+html[data-device='tablet'] {
+  touch-action: pan-x pan-y;
+}
+html[data-device='phone'] body,
+html[data-device='tablet'] body {
+  touch-action: pan-x pan-y;
+}

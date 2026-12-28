@@ -831,3 +831,114 @@ html[data-device='phone'] .play-setup-aside {
 html[data-device='phone'][data-page='library'] .sidebar-bottom {
   display: none;
 }
+
+/* 6.18.7 横向滑动: on a phone nothing scrolls sideways — rows of tabs and chips wrap, tables fit the width. */
+html[data-device='phone'] body {
+  overflow-x: hidden;
+}
+html[data-device='phone'] .home-tile {
+  min-width: 0;
+}
+html[data-device='phone'] .home-tile small,
+html[data-device='phone'] .home-tile b {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+html[data-device='phone'] .settings-tabs,
+html[data-device='phone'] .lib-tabs,
+html[data-device='phone'] .pub-chips,
+html[data-device='phone'] .play-nav,
+html[data-device='phone'].has-selection .selection-toolbar,
+html[data-device='phone'].edit-more .selection-toolbar {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+html[data-device='phone'] .settings-tabs button,
+html[data-device='phone'] .lib-tabs button,
+html[data-device='phone'] .play-nav button {
+  min-height: 34px;
+}
+html[data-device='phone'] .doc-table {
+  overflow-x: visible;
+}
+html[data-device='phone'] .doc-table table {
+  table-layout: fixed;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+/* 线条样式: the name on its own line, the five settings under it */
+html[data-device='phone'] .line-style-table {
+  overflow-x: visible;
+}
+html[data-device='phone'] .line-style-row,
+html[data-device='phone'] .line-style-head {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  min-width: 0;
+  gap: 4px 6px;
+}
+html[data-device='phone'] .line-style-row > span,
+html[data-device='phone'] .line-style-head > span:first-child {
+  grid-column: 1 / -1;
+}
+html[data-device='phone'] .line-style-row > span {
+  font-weight: 600;
+}
+
+/* 判定区与热键: one card per lane (lane and key, then the four sizes two by two) */
+html[data-device='phone'] .play-pad-table {
+  overflow: visible;
+}
+html[data-device='phone'] .play-pad-table thead {
+  display: none;
+}
+html[data-device='phone'] .play-pad-table tr {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+html[data-device='phone'] .play-pad-table th,
+html[data-device='phone'] .play-pad-table td {
+  display: block;
+  padding: 0;
+  border: 0;
+}
+html[data-device='phone'] .play-pad-table th {
+  align-self: center;
+}
+html[data-device='phone'] .play-pad-table td::before {
+  content: attr(data-label);
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+html[data-device='phone'] .play-pad-table input,
+html[data-device='phone'] .play-bind {
+  min-width: 0;
+  max-width: none;
+}
+/* documents: tables and code wrap inside the width */
+html[data-device='phone'] .markdown-body table,
+html[data-device='phone'] .doc-table table {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+html[data-device='phone'] .markdown-body pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+html[data-device='phone'] .markdown-body code {
+  overflow-wrap: anywhere;
+}
+html[data-device='phone'] .markdown-body {
+  overflow-wrap: anywhere;
+}
+html[data-device='phone'] .markdown-body img {
+  max-width: 100%;
+}
