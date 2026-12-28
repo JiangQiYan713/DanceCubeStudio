@@ -3389,17 +3389,40 @@ html[data-device='phone'] .guest-entries {
   user-select: none;
   cursor: zoom-in;
 }
+/* 6.18.16: a drawn cross in the middle of a round glass button (the × letter sat off centre on phones) */
 .image-view-close {
   position: absolute;
-  top: max(10px, env(safe-area-inset-top));
-  right: 12px;
-  width: 40px;
-  height: 40px;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
   border-radius: 50%;
-  font-size: 22px;
-  background: rgb(0 0 0 / 0.5);
+  line-height: 0;
+  background: rgb(20 20 28 / 0.55);
   color: #fff;
-  border: 1px solid rgb(255 255 255 / 0.3);
+  border: 1px solid rgb(255 255 255 / 0.22);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition:
+    background 0.15s,
+    transform 0.15s;
+}
+.image-view-close svg {
+  display: block;
+}
+.image-view-close:hover,
+.image-view-close:focus-visible {
+  background: rgb(255 255 255 / 0.18);
+}
+.image-view-close:active {
+  transform: scale(0.92);
 }
 .image-view-info {
   display: grid;
@@ -3681,4 +3704,66 @@ html[data-device='phone'] .bag-filters select {
   flex: none;
   white-space: nowrap;
   margin-left: 0.3em;
+}
+/* 6.18.16: × only while managing; 管理账号 under the accounts */
+.account-picker-row .account-remove[hidden] {
+  display: none;
+}
+.account-picker-row .account-remove {
+  background: var(--danger, #e5484d);
+  color: #fff;
+  border: 2px solid var(--panel);
+  font-size: 15px;
+  font-weight: 700;
+}
+.account-picker-manage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 4px 0 2px;
+}
+.account-picker-manage button {
+  min-height: 34px;
+  padding: 4px 18px;
+  border-radius: 999px;
+}
+.account-picker-manage small {
+  color: var(--muted);
+  font-size: 12px;
+}
+/* 6.18.16: the other person's avatar frame in an open chat */
+.chat-face-box {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin: 4px 6px;
+}
+.chat-face-box .msg-face {
+  width: 34px;
+  height: 34px;
+}
+.chat-face-frame {
+  position: absolute;
+  inset: -18%;
+  width: 136%;
+  height: 136%;
+  object-fit: contain;
+  pointer-events: none;
+}
+/* 6.18.16: the agreement is the first thing to tick, above the login methods */
+.login-agree.login-agree-first {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel2);
+  color: var(--text);
+}
+.login-agree.login-agree-first:has(input:not(:checked)) {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
 }

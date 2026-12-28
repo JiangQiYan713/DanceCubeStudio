@@ -364,6 +364,33 @@
       A.mediaURL(info.HeadimgBoxPath) || '',
     ).catch(() => {});
   }
+  /* 6.18.16: each saved account's latest avatar and frame, kept even for the ones not opened lately: read
+     (public profile, with the current login) when the picker opens, at most every 6 hours per account. */
+  let facesRunning = false;
+  async function keepAllFaces() {
+    const F = root.DCAccountFaces;
+    if (!F || facesRunning || !active() || (root.DCNet && !root.DCNet.online())) return;
+    facesRunning = true;
+    try {
+      await F.load();
+      for (const a of vault.state.list) {
+        const id = Number(a.user?.id) || 0;
+        if (!id || Date.now() - F.checked(id) < 6 * 3600e3) continue;
+        try {
+          const info = await request('/api/User/GetInfo', { params: { userId: id } });
+          if (Number(info?.UserID) !== id) continue;
+          vault.updateUser(info, a.key);
+          await F.remember(
+            id,
+            A.mediaURL(info.HeadimgURL || info.HeadImgUrl) || '',
+            A.mediaURL(info.HeadimgBoxPath) || '',
+          );
+        } catch {}
+      }
+    } finally {
+      facesRunning = false;
+    }
+  }
   async function request(path, options = {}) {
     const auth = options.auth !== false;
     if (auth) await keepLogin();
@@ -1740,6 +1767,7 @@
       onClose: stopWork,
       onToken: tokenPanel,
       onGuest: enterGuest,
+      onPickerOpen: () => keepAllFaces(),
       guest,
       legal: hooks.legal,
     });

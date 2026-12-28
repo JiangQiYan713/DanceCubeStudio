@@ -193,8 +193,12 @@
       else hide();
       return true;
     }
-    function openPicker() {
+    // 6.18.16: the × on each account shows only after 管理账号 (kept while the picker repaints)
+    let managing = false;
+    function openPicker(keep = false) {
+      const wasManaging = keep && managing;
       closePicker();
+      managing = wasManaging;
       const layer = document.createElement('div'),
         rows = h.accounts();
       layer.id = 'accountPicker';
@@ -209,12 +213,18 @@
             ? '<span class="session-state warn">已过期 · 点击自动续期</span>'
             : '<span class="session-state bad">需要重新登录</span>'
           : `<span class="session-state ok">登录有效 · 至 ${e(until(a.expiresAt))}</span>`;
-      layer.innerHTML = `<div class="account-picker-panel" role="dialog" aria-modal="true" aria-label="选择账号"><div class="account-picker-head"><h3>选择账号 <small>${rows.length ? rows.length + ' 个已保存' : '还没有登录'}</small></h3><button type="button" class="account-picker-close" id="accountPickerClose" aria-label="关闭">×</button></div><div class="account-picker-list">${rows.map((a) => `<div class="account-picker-row ${a.active ? 'active' : ''} ${a.expired ? 'expired' : ''}"><button data-account-open="${e(a.key)}" title="${offline ? '离线：需要联网才能使用账号' : e(a.user.name)}" ${offline ? 'disabled' : ''}>${face(a.user, 'large')}<b>${e(a.user.name)}</b>${a.active ? '<small>当前账号</small>' : ''}${offline ? '<span class="session-state bad">离线 · 需要联网</span>' : state(a)}</button><button class="account-remove" data-account-remove="${e(a.key)}" aria-label="移除 ${e(a.user.name)}" title="从本机移除">×</button></div>`).join('')}<div class="account-picker-row guest-row"><button id="accountGuest" title="不登录，只看官方公开数据"><span class="account-face large guest">${icon('chart')}</span><b>游客查看</b><small>排行榜 · 商店 · 评论</small></button></div><div class="account-picker-row"><button id="accountAdd" title="${offline ? '离线：需要联网才能登录' : '登录' + (rows.length ? '另一个' : '') + '账号'}" ${offline ? 'disabled' : ''}><span class="account-face large empty">${icon('plus')}</span><b>${rows.length ? '添加账号' : '登录'}</b><small>扫码或短信</small></button></div></div>${offline ? '<p class="merge-warning account-offline">当前没有网络：已保存的账号和登录暂不可用，只能以游客身份进入。</p>' : ''}<p class="field-hint">点头像进入该账号的主页。每个账号的背包、成绩与设置各自独立；登录信息只保存在本机。“游客查看”不需要登录，只能看排行榜、自制谱商店和评论等官方公开数据。</p></div>`;
+      layer.innerHTML = `<div class="account-picker-panel" role="dialog" aria-modal="true" aria-label="选择账号"><div class="account-picker-head"><h3>选择账号 <small>${rows.length ? rows.length + ' 个已保存' : '还没有登录'}</small></h3><button type="button" class="account-picker-close" id="accountPickerClose" aria-label="关闭">×</button></div><div class="account-picker-list">${rows.map((a) => `<div class="account-picker-row ${a.active ? 'active' : ''} ${a.expired ? 'expired' : ''}"><button data-account-open="${e(a.key)}" title="${offline ? '离线：需要联网才能使用账号' : e(a.user.name)}" ${offline ? 'disabled' : ''}>${face(a.user, 'large')}<b>${e(a.user.name)}</b>${a.active ? '<small>当前账号</small>' : ''}${offline ? '<span class="session-state bad">离线 · 需要联网</span>' : state(a)}</button><button class="account-remove" data-account-remove="${e(a.key)}" aria-label="移除 ${e(a.user.name)}" title="从本机移除" ${managing ? '' : 'hidden'}>×</button></div>`).join('')}<div class="account-picker-row guest-row"><button id="accountGuest" title="不登录，只看官方公开数据"><span class="account-face large guest">${icon('chart')}</span><b>游客查看</b><small>排行榜 · 商店 · 评论</small></button></div><div class="account-picker-row"><button id="accountAdd" title="${offline ? '离线：需要联网才能登录' : '登录' + (rows.length ? '另一个' : '') + '账号'}" ${offline ? 'disabled' : ''}><span class="account-face large empty">${icon('plus')}</span><b>${rows.length ? '添加账号' : '登录'}</b><small>扫码或短信</small></button></div></div>${offline ? '<p class="merge-warning account-offline">当前没有网络：已保存的账号和登录暂不可用，只能以游客身份进入。</p>' : ''}${rows.length ? `<div class="account-picker-manage"><button type="button" id="accountManage" class="${managing ? 'primary' : ''}" aria-pressed="${managing}">${managing ? '完成' : '管理账号'}</button>${managing ? '<small>点头像右上角的 × 从本机移除账号</small>' : ''}</div>` : ''}<p class="field-hint">点头像进入该账号的主页。每个账号的背包、成绩与设置各自独立；登录信息只保存在本机。“游客查看”不需要登录，只能看排行榜、自制谱商店和评论等官方公开数据。</p></div>`;
       document.body.append(layer);
       layer.onclick = (event) => {
         if (event.target === layer) closePicker();
       };
       $('accountPickerClose').onclick = closePicker;
+      if ($('accountManage'))
+        $('accountManage').onclick = () => {
+          managing = !managing;
+          openPicker(true);
+          $('accountManage')?.focus();
+        };
       $('accountGuest').onclick = () => {
         closePicker();
         h.onGuest?.();
@@ -234,16 +244,22 @@
           const account = rows.find((a) => a.key === b.dataset.accountRemove);
           askRemove(account, () => {
             h.onRemove(account.key);
-            if (h.accounts().length) openPicker();
+            if (h.accounts().length) openPicker(true);
             else closePicker();
           });
         };
       });
-      layer.querySelector('button').focus();
+      if (!keep) layer.querySelector('button').focus();
+      // 6.18.16: kept faces for accounts that have none yet (read with the current login)
+      if (!keep) h.onPickerOpen?.();
     }
+    // a newly kept face shows at once
+    root.addEventListener?.('dc-account-faces', () => {
+      if ($('accountPicker') && !$('accountConfirm')) openPicker(true);
+    });
     // The picker follows the network while it is open.
     root.DCNet?.on(() => {
-      if ($('accountPicker') && !$('accountConfirm')) openPicker();
+      if ($('accountPicker') && !$('accountConfirm')) openPicker(true);
     });
     function closePicker() {
       $('accountPicker')?.remove();

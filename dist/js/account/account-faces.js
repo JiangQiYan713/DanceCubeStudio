@@ -41,6 +41,7 @@
     urls.set(id, {
       face: record?.face ? URL.createObjectURL(record.face) : '',
       frame: record?.frame ? URL.createObjectURL(record.frame) : '',
+      at: record?.at || 0,
     });
   }
   /** Reads every kept picture once (at start); afterwards `get` answers at once. */
@@ -56,6 +57,8 @@
   }
   /** { face, frame } object URLs kept for this user ID ('' when none). */
   const get = (id) => urls.get(key(id)) || { face: '', frame: '' };
+  /** When this account's pictures were last checked (ms), 0 when never. */
+  const checked = (id) => urls.get(key(id))?.at || 0;
   async function fetchPicture(url) {
     if (!url) return null;
     const answer = await fetch(url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' });
@@ -70,8 +73,12 @@
     if (!k) return false;
     await load();
     const old = (await run('readonly', (s) => s.get(k)).catch(() => null)) || {};
-    if (old.faceUrl === (faceUrl || '') && old.frameUrl === (frameUrl || '') && (old.face || !faceUrl))
+    if (old.faceUrl === (faceUrl || '') && old.frameUrl === (frameUrl || '') && (old.face || !faceUrl)) {
+      const same = { ...old, at: Date.now() };
+      await run('readwrite', (s) => s.put(same, k)).catch(() => {});
+      if (urls.get(k)) urls.get(k).at = same.at;
       return false;
+    }
     const record = { faceUrl: faceUrl || '', frameUrl: frameUrl || '', at: Date.now() };
     try {
       record.face = old.faceUrl === record.faceUrl && old.face ? old.face : await fetchPicture(faceUrl);
@@ -91,6 +98,6 @@
     show(k, null);
     urls.delete(k);
   }
-  root.DCAccountFaces = { load, get, remember, forget };
+  root.DCAccountFaces = { load, get, checked, remember, forget };
   load();
 })(window);

@@ -343,6 +343,20 @@
      { ReceiverID, Content }. The official app shows a message as plain text, so formats and emoji are kept
      only when asked (they would show as HTML there). */
   const previews = new Map(); // other user ID → { time, text }
+  const frames = new Map(); // other user ID → a promise of the avatar frame address ('' when none)
+  function frameOf(id, request) {
+    if (!frames.has(id))
+      frames.set(
+        id,
+        request('/api/User/GetInfo', { params: { userId: id } })
+          .then((info) => A.mediaURL(info?.HeadimgBoxPath) || '')
+          .catch(() => {
+            frames.delete(id);
+            return '';
+          }),
+      );
+    return frames.get(id);
+  }
   const CHAT_MAX = 200; // as the player page's message box
   async function chats(h, box) {
     const { request, esc: e, status, isCurrent, openPlayer } = h;
@@ -468,7 +482,7 @@
         pane = box.querySelector('#msgChat');
       for (const x of box.querySelectorAll('[data-chat]')) x.classList.toggle('active', x === b);
       pane.hidden = false;
-      pane.innerHTML = `<header class="msg-head"><button type="button" class="chat-back" aria-label="返回会话列表">‹</button>${faceHtml(p.face, e)}<h4>${e(p.name || '玩家')}</h4>${p.id ? `<button type="button" class="link-button chat-profile">ID ${p.id}</button>` : ''}</header><div class="empty-state">正在读取…</div><div class="chat-send">${
+      pane.innerHTML = `<header class="msg-head"><button type="button" class="chat-back" aria-label="返回会话列表">‹</button><span class="chat-face-box">${faceHtml(p.face, e)}</span><h4>${e(p.name || '玩家')}</h4>${p.id ? `<button type="button" class="link-button chat-profile">ID ${p.id}</button>` : ''}</header><div class="empty-state">正在读取…</div><div class="chat-send">${
         F()
           ? F().editorView(e, {
               tips: '写私信…',
@@ -480,6 +494,16 @@
             })
           : ''
       }<label class="check chat-rich"><input type="checkbox" id="chatRich"> 保留格式与表情（官方 App 按纯文本显示私信，对方会看到 HTML 代码）</label></div>`;
+      // 6.18.16: the other person's avatar frame (their public profile), once per person
+      if (p.id)
+        frameOf(p.id, request).then((frame) => {
+          const box = pane.querySelector('.chat-face-box');
+          if (!frame || !box || box.querySelector('.chat-face-frame')) return;
+          box.insertAdjacentHTML(
+            'beforeend',
+            `<img class="chat-face-frame" src="${e(frame)}" alt="" aria-hidden="true" referrerpolicy="no-referrer">`,
+          );
+        });
       box.querySelector('.msg-chats').classList.add('open');
       pane.querySelector('.chat-back').onclick = () => {
         pane.hidden = true;
