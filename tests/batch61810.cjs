@@ -34,6 +34,8 @@ const PIC = 'https://dance-user-file.oss-cn-shanghai.aliyuncs.com/topic/1_2.jpg'
 // the rules, in order
 const kind = (Content, Url = '') => M.kindOf({ Content, Url });
 assert.equal(kind('恭喜您获得 头像框'), 'award');
+assert.equal(kind('恭喜您获得福运新春宝箱+1'), 'chest');
+assert.equal(kind('【RYC联动】游玩有礼-活动一：恭喜您完成联动曲，获得S3高级宝箱×1'), 'chest');
 assert.equal(kind('有人赞了你啦，去看看吧~', 'pages/home/topicDetail?id=1'), 'topicLike');
 assert.equal(kind('有人赞了你啦，去看看吧~', 'pages/home/repliesDetail?id=2'), 'topicLike');
 assert.equal(kind('有人赞了你啦，去看看吧~', 'pages/mall/detail?id=3&type=2'), 'chartLike');
@@ -50,6 +52,13 @@ assert.equal(kind('经举报核实，您因为发表引战内容，现已禁止�
 assert.equal(kind('有人评论你的谱面《A》啦，去看看吧~'), 'chartComment');
 assert.equal(kind('作者已回复你对谱面《A》的评论啦'), 'chartComment');
 assert.equal(kind('自制谱活动说明'), 'custom');
+// 6.18.13
+assert.equal(kind('尊敬的“某人”，距您上次使用APP至今，您已累计获得了86金币！'), 'coinGain');
+assert.equal(kind('您在[2025春节金币翻倍]中获得了“100金币”。'), 'coinDouble');
+assert.equal(kind('您已满足[2025年春节打歌有礼]的奖励条件，奖励“头像框”已发放。'), 'award');
+assert.equal(kind('本赛季全民星赛已结束，您获得了“星耀”排位称号，奖励已发放。'), 'star');
+assert.equal(kind('本赛季天梯赛已结束，您获得了“钻石”段位，奖励已发放。'), 'ladder');
+assert.equal(kind('您在某地召唤了“歌”，已发放10金币奖励。'), 'other');
 assert.deepEqual(
   { ...M.targetOf({ Url: 'pages/home/repliesDetail?id=400002' }) },
   { kind: 'reply', id: 400002 },
@@ -57,13 +66,17 @@ assert.deepEqual(
 assert.deepEqual(
   [...M.KINDS.map((k) => k[0])],
   [
+    'chest',
     'award',
+    'coinDouble',
+    'coinGain',
     'gift',
     'customIncome',
     'customReview',
     'topicReport',
     'topicComment',
     'chartComment',
+    'star',
     'ladder',
     'team',
     'topicLike',

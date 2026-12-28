@@ -3641,3 +3641,9 @@ html[data-device='phone'] .bag-filters select {
   max-width: none;
   width: 100%;
 }
+/* 6.18.13: a line above and below the first row of notice groups */
+.notice-kinds:not(.notice-subkinds) {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}

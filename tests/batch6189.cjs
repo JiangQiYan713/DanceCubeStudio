@@ -165,7 +165,7 @@ const h = (part) => ({
   await M.render(h('notices'));
   // 6.18.11: two levels — groups first, kinds under a group of several
   const tabs = [...body.querySelectorAll('[data-group]')].map((b) => b.firstChild.textContent);
-  assert.deepEqual(tabs, ['全部', '奖励与赠送', '自制谱', '话题圈', '天梯赛', '战队', '未分类']);
+  assert.deepEqual(tabs, ['全部', '奖励与赠送', '自制谱', '话题圈', '排位赛', '战队', '旧版提醒', '未分类']);
   assert.equal(body.querySelector('[data-group="all"]').getAttribute('aria-selected'), 'true');
   assert.ok(body.querySelector('.notice-subkinds').hidden);
   assert.equal(body.querySelectorAll('#msgNotices [data-notice]').length, notices.length);
@@ -177,12 +177,12 @@ const h = (part) => ({
   assert.ok(!body.querySelector('.notice-subkinds').hidden);
   assert.deepEqual(
     [...body.querySelectorAll('.notice-subkinds [data-kind]')].map((b) => b.firstChild.textContent),
-    ['活动奖励', '用户赠送'],
+    ['宝箱', '活动奖励', '用户赠送', '金币翻倍'],
   );
   assert.ok(!body.querySelector('#msgNotices [data-notice]'), 'nothing until a kind is picked');
   body.querySelector('[data-kind="award"]').click();
   assert.equal(body.querySelectorAll('#msgNotices [data-notice]').length, 2);
-  body.querySelector('[data-group="ladder"]').click(); // one kind: its notices at once
+  body.querySelector('[data-group="team"]').click(); // one kind: its notices at once
   assert.ok(body.querySelector('.notice-subkinds').hidden);
   assert.equal(body.querySelectorAll('#msgNotices [data-notice]').length, 1);
   body.querySelector('[data-group="topic"]').click();

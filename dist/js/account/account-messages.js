@@ -35,11 +35,19 @@
   // “starts with” means the notice itself
   const has = (t, ...words) => words.every((w) => t.includes(w));
   const KINDS = [
+    // 6.18.13: 宝箱 first, before 恭喜您获得 (the user's rule)
+    ['chest', '宝箱', (t) => t.includes('宝箱')],
+    // 6.18.13: 活动 + 奖励, or 满足 … 条件 + 奖励 (打歌有礼), or 恭喜你 / 您获得
     [
       'award',
       '活动奖励',
-      (t) => has(t, '活动', '奖励') || t.includes('恭喜你获得') || t.includes('恭喜您获得'),
+      (t) =>
+        (t.includes('奖励') && (t.includes('活动') || has(t, '满足', '条件'))) ||
+        t.includes('恭喜你获得') ||
+        t.includes('恭喜您获得'),
     ],
+    ['coinDouble', '金币翻倍', (t) => t.includes('金币翻倍')],
+    ['coinGain', '金币获得', (t) => has(t, '距您上次使用', '金币')],
     // from a player, not from the system or 舞立方基地
     ['gift', '用户赠送', (t) => t.includes('赠送') && !/^(系统|舞立方基地)/.test(t)],
     ['customIncome', '自制谱收益', (t) => has(t, '自制谱', '金币')],
@@ -48,6 +56,7 @@
     ['topicComment', '话题评论', (t) => t.includes('评论') && !t.includes('谱面')],
     // comments with 谱面 are on custom charts (有人评论你的谱面 / 作者已回复你对谱面…的评论)
     ['chartComment', '自制谱评论', (t) => has(t, '评论', '谱面')],
+    ['star', '全民星', (t) => t.includes('全民星')],
     ['ladder', '天梯赛', (t) => t.includes('天梯赛')],
     ['team', '战队', (t) => t.includes('战队')],
     // likes, by where the notice leads (its link)
@@ -58,11 +67,12 @@
   /* The two levels of 系统通知 (6.18.11; groups of 6.18.12 as the user decided): a first row of groups, and
      under a group its kinds; a group with one kind opens it at once. */
   const GROUPS = [
-    ['reward', '奖励与赠送', ['award', 'gift']],
+    ['reward', '奖励与赠送', ['chest', 'award', 'gift', 'coinDouble']],
     ['custom', '自制谱', ['customIncome', 'customReview', 'chartComment', 'chartLike', 'custom']],
     ['topic', '话题圈', ['topicLike', 'topicComment', 'topicReport']],
-    ['ladder', '天梯赛', ['ladder']],
+    ['rank', '排位赛', ['star', 'ladder']],
     ['team', '战队', ['team']],
+    ['old', '旧版提醒', ['coinGain']],
     ['other', '未分类', ['other']],
   ];
   const groupOf = (kind) => (GROUPS.find(([, , kinds]) => kinds.includes(kind)) || GROUPS.at(-1))[0];
