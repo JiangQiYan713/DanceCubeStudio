@@ -52,7 +52,7 @@ const FACE = 'https://dance-user-file.oss-cn-shanghai.aliyuncs.com/head/1.jpg';
   });
   page.show('bag');
   // 6.18.19: 返回 · 概览 · 切换账号 always in the bar; the section title inside the frame
-  assert.equal(d.getElementById('accountBackText').textContent, '返回');
+  assert.equal(d.getElementById('accountBackText').textContent, '返回主页');
   assert.match(d.getElementById('accountSwitch').textContent, /切换账号/);
   assert.ok(!/官方账号管理/.test(d.getElementById('accountSwitch').textContent));
   assert.ok(d.querySelector('.account-frame #accountSectionHead #accountTitle'), 'title inside the frame');

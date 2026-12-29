@@ -4023,3 +4023,70 @@ html[data-device='phone'] .account-page .account-frame {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+/* 6.18.21: 返回主页 on the left, 账号信息概览 in the middle, a larger 切换账号 on the right (its face ring is no
+   longer cut off: the label rule above clipped every span of the button) */
+.account-page .account-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  min-height: calc(72px + env(safe-area-inset-top));
+}
+html[data-device='phone'] .account-page .account-bar {
+  min-height: calc(72px + env(safe-area-inset-top));
+  gap: 6px;
+}
+.account-page .account-bar > #accountBack {
+  justify-self: start;
+}
+.account-page .account-bar > .account-overview {
+  justify-self: center;
+}
+.account-page .account-bar > .account-switch {
+  justify-self: end;
+}
+.account-page .account-switch > .account-switch-face {
+  overflow: visible;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+}
+.account-page .account-switch {
+  gap: 8px;
+  max-width: none;
+  min-height: 56px;
+  padding: 4px 14px 4px 6px;
+  border-radius: 30px;
+  overflow: visible;
+}
+.account-switch-face .account-face {
+  width: 38px;
+  height: 38px;
+}
+html[data-device='phone'] .account-page .account-switch {
+  flex-direction: column;
+  gap: 2px;
+  min-height: 62px;
+  padding: 3px 8px 4px;
+  border-radius: 16px;
+  font-size: 11px;
+}
+html[data-device='phone'] .account-page .account-switch > .account-switch-face {
+  padding: 3px;
+}
+html[data-device='phone'] .account-switch-face .account-face {
+  width: 34px;
+  height: 34px;
+}
+html[data-device='phone'] #accountBack.account-home,
+html[data-device='phone'] .account-overview {
+  height: 42px;
+  min-height: 42px;
+  padding: 0 10px 0 6px;
+  font-size: 14px;
+}
+/* 6.18.21: the frame stops a little higher, with an empty strip below (very round screen corners) */
+.account-page .account-frame {
+  margin-bottom: max(16px, calc(env(safe-area-inset-bottom) + 8px));
+}
+html[data-device='phone'] .account-page .account-frame {
+  margin-bottom: max(16px, calc(env(safe-area-inset-bottom) + 8px));
+}

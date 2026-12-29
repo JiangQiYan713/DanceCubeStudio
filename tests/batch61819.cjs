@@ -83,8 +83,9 @@ const vm = require('node:vm'),
       ...css.matchAll(/html\[data-device='phone'\] \.account-page \.account-frame \{([^}]*)\}/g),
     ].map((m) => m[1]);
     assert.ok(rules.length, 'phone frame rules');
-    assert.match(rules.at(-1), /overflow-y: auto/, 'the last phone rule lets the frame scroll');
-    assert.ok(!/overflow: visible/.test(rules.at(-1)));
+    const scroll = rules.filter((r) => /overflow/.test(r)).at(-1);
+    assert.match(scroll, /overflow-y: auto/, 'the last phone rule about overflow lets the frame scroll');
+    assert.ok(!/overflow: visible/.test(scroll));
     assert.match(css, /\.account-page \.account-bar \{[^}]*margin: 0;/);
   }
   // the vault keeps the frame address; faces are kept one by one

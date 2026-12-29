@@ -13,7 +13,7 @@
     // 6.18.7: an optional component: its worker is made from the kept files (DCOptional.worker)
     worker ||= root.DCOptional
       ? await root.DCOptional.worker('hands')
-      : new Worker('js/chart/hands-worker.js?v=6.18.20');
+      : new Worker('js/chart/hands-worker.js?v=6.18.21');
     const id = ++asked,
       { bpm, timings, audioBeat, offset, mode } = chart,
       notes = chart.notes.map(({ id, lane, beat, end }) => ({ id, lane, beat, end: end ?? null }));
@@ -101,9 +101,15 @@
   function stage(h, report, sound, chart = null) {
     const canvas = document.getElementById('handsCanvas');
     if (!canvas || !root.DCHandsStage) return;
+    // 6.18.21: signed, as on the editor's timeline (−00:01 before the music starts)
     const clock = (t) => {
-      const s = Math.max(0, t);
-      return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+      const s = Math.abs(t);
+      return (
+        (t < 0 ? '−' : '') +
+        String(Math.floor(s / 60)).padStart(2, '0') +
+        ':' +
+        String(Math.floor(s % 60)).padStart(2, '0')
+      );
     };
     const seekBar = document.getElementById('handsSeek'),
       playBtn = document.getElementById('handsPlay');
@@ -130,7 +136,9 @@
         // (The window may already show something else: its controls are gone then.)
         const shown = document.getElementById('handsClock');
         if (!view || !shown) return;
-        if (!dragging) seekBar.value = String(Math.round((t / view.duration) * 1000));
+        // (the bar runs from where playing begins — below 0 when the notes start before the music — to the end)
+        if (!dragging)
+          seekBar.value = String(Math.round(((t - view.begin) / (view.duration - view.begin)) * 1000));
         shown.textContent = clock(t);
         if (!playBtn.disabled) playBtn.textContent = view.playing ? '❚❚ 暂停' : '▶ 播放';
       },
@@ -178,7 +186,7 @@
       root.__handsEffort = x;
     });
     playBtn.onclick = () => (view.playing ? view.pause() : !playBtn.disabled && view.play());
-    seekBar.oninput = () => view.seek((+seekBar.value / 1000) * view.duration);
+    seekBar.oninput = () => view.seek(view.begin + (+seekBar.value / 1000) * (view.duration - view.begin));
     seekBar.onpointerdown = () => (dragging = true);
     seekBar.onpointerup = seekBar.onpointercancel = seekBar.onchange = () => (dragging = false);
     document.getElementById('handsSpeed').onchange = (e) => view.setSpeed(+e.target.value);

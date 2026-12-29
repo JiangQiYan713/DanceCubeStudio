@@ -265,7 +265,9 @@
       usesKnee = tr.K.length > 0,
       last = report.notes.reduce((m, n) => Math.max(m, n.end ?? n.t, n.t), 0),
       first = report.notes.length ? report.notes[0].t : 0,
-      begin = lead > 0 ? first - lead : Math.max(0, first - 1.5);
+      // 6.18.21: as on the editor's timeline — from 0:00 when the first note (less the two beats) comes after
+      // the music starts, from below 0 (−0:0x) when it comes earlier
+      begin = lead > 0 ? Math.min(0, first - lead) : Math.max(0, first - 1.5);
 
     /* The texture and where its pixels sit on the plane. */
     /*
@@ -1793,15 +1795,24 @@
         try {
           await panel?.prepare?.();
         } catch {}
-        const keep = clock,
-          times = [...new Set(report.notes.slice(0, 40).map((n) => n.t))].slice(0, 12);
-        for (const t of times) {
-          if (dead) return null;
-          clock = t + 0.05;
-          draw();
-          await tick();
-        }
-        clock = keep;
+        // (6.18.21: into the hidden texture only — drawn on the stage, the robot flashed other poses)
+        const times = [...new Set(report.notes.slice(0, 40).map((n) => n.t))].slice(0, 12);
+        if (map)
+          for (const t of times) {
+            if (dead) return null;
+            try {
+              tg.setTransform(
+                texRatio * ZOOM_TEX,
+                0,
+                0,
+                texRatio * ZOOM_TEX,
+                texRatio * shift,
+                texRatio * shift,
+              );
+              panel.paint(tg, TEX, TEX, t + 0.05, new Array(6).fill(false), marks);
+            } catch {}
+            await tick();
+          }
         draw();
         progress(1, '准备完成');
         return x;
@@ -1819,7 +1830,7 @@
     function seek(t) {
       const was = playing;
       if (was) pause();
-      clock = Math.max(Math.min(0, begin), t);
+      clock = Math.max(begin, t);
       if (was) play();
       else draw();
     }

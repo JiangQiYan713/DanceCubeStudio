@@ -549,16 +549,20 @@
     scan.show();
   }
   /* 6.16.0: an account opens only when the official service answers; otherwise the picker stays. */
+  /* 6.18.21: only “offline” is decided before the page opens (at once); whether the official service answers is
+     checked in the background — waiting for it (up to 5 s) with the picker already closed looked like the
+     app had frozen after 添加账号 / choosing an account. */
   async function reachable() {
     if (!root.DCNet) return true;
-    if (root.DCNet.online() && (await root.DCNet.reach(A.BASE + '/', 5000))) return true;
-    hooks.toast(
-      root.DCNet.state() === 'offline'
-        ? '当前没有网络，账号暂不可用；可以用游客身份查看'
-        : '无法连接舞立方官方服务，请检查网络后重试',
-    );
-    page.openPicker();
-    return false;
+    if (!root.DCNet.online()) {
+      hooks.toast('当前没有网络，账号暂不可用；可以用游客身份查看');
+      page.openPicker();
+      return false;
+    }
+    root.DCNet.reach(A.BASE + '/', 5000)
+      .then((ok) => ok || hooks.toast('无法连接舞立方官方服务，请检查网络后重试'))
+      .catch(() => {});
+    return true;
   }
   async function switchAccount(key) {
     if (!(await reachable())) return;

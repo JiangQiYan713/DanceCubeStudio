@@ -101,7 +101,7 @@
       page.id = 'accountPage';
       page.className = 'account-page';
       page.setAttribute('aria-label', '舞立方账号');
-      page.innerHTML = `<header class="account-bar"><button id="accountBack" class="account-home" aria-label="离开账号页">${icon('back')}<span id="accountBackText">返回</span></button><button id="accountOverview" class="account-overview" aria-label="账号概览">${icon('home')}<span>概览</span></button><span class="account-bar-space"></span><button id="accountSwitch" class="account-switch" aria-haspopup="dialog" title="切换账号"></button></header><div class="account-frame"><aside class="account-side"><div id="accountHero" class="account-hero"></div><button id="accountScan" class="primary account-scan-button">${icon('scan')}<span>扫码登录机台</span></button><nav class="account-tabs" aria-label="账号功能">${SECTIONS.map(
+      page.innerHTML = `<header class="account-bar"><button id="accountBack" class="account-home" aria-label="返回主页">${icon('back')}<span id="accountBackText">返回主页</span></button><button id="accountOverview" class="account-overview" aria-label="账号信息概览">${icon('home')}<span>账号信息概览</span></button><button id="accountSwitch" class="account-switch" aria-haspopup="dialog" title="切换账号"></button></header><div class="account-frame"><aside class="account-side"><div id="accountHero" class="account-hero"></div><button id="accountScan" class="primary account-scan-button">${icon('scan')}<span>扫码登录机台</span></button><nav class="account-tabs" aria-label="账号功能">${SECTIONS.map(
         ([title, items]) =>
           `<div class="account-tab-group"><h3>${title}</h3><div>${items.map(([key, label, name]) => `<button data-account-tab="${key}">${icon(name)}<span>${label}</span></button>`).join('')}</div></div>`,
       ).join(
@@ -149,7 +149,7 @@
       // Not the nickname: this opens the list of saved accounts, not the profile.
       // 6.18.19: the account being viewed (its face ringed), not the whole group
       $('accountSwitch').innerHTML =
-        `<span class="account-switch-face">${face(user)}</span><span>${user ? '切换账号' : '选择账号'}</span>`;
+        `<span class="account-switch-face">${face(user)}</span><span class="account-switch-label">${user ? '切换账号' : '选择账号'}</span>`;
       const usable = (!!user && !account.expired) || !!h.guest?.();
       $('accountOverview').hidden = !usable || ['login', 'scan'].includes(view);
       $('accountOverview').classList.toggle('active', view === 'overview');
