@@ -866,7 +866,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         // 6.18.24: the launcher icon follows the theme; switched only now, with the app out of sight.
-        icons.applyPending();
+        try {
+            icons.applyPending();
+        } catch (Throwable ignored) {
+            // (6.20.0: an icon switch must never take the app down)
+        }
         super.onStop();
     }
 

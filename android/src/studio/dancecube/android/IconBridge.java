@@ -17,11 +17,20 @@ final class IconBridge {
     static final String[] THEMES = IconThemes.IDS;
     private static final String PREFS = "app-icon";
     private final Activity activity;
-    private final SharedPreferences prefs;
+    private SharedPreferences prefs;
 
+    /*
+     * 6.20.0: nothing here may touch the Activity's Context. MainActivity makes this bridge as a field, before
+     * the Activity is attached; 6.19.0 read SharedPreferences in this constructor and the app crashed at start
+     * (NullPointerException in ContextWrapper). The preferences are opened on first use.
+     */
     IconBridge(Activity activity) {
         this.activity = activity;
-        prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    private SharedPreferences prefs() {
+        if (prefs == null) prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return prefs;
     }
 
     private static boolean known(String id) {
@@ -33,22 +42,31 @@ final class IconBridge {
     @JavascriptInterface
     public void set(String id) {
         if (id == null || !known(id)) id = "neon";
-        prefs.edit().putString("want", id).apply();
+        try {
+            prefs().edit().putString("want", id).apply();
+        } catch (RuntimeException ignored) {
+            // (the icon is only decoration: never let it break the page)
+        }
     }
 
     /** The theme whose icon the launcher shows now. */
     @JavascriptInterface
     public String current() {
-        return prefs.getString("now", "neon");
+        try {
+            return prefs().getString("now", "neon");
+        } catch (RuntimeException e) {
+            return "neon";
+        }
     }
 
     /** Called from onStop: enables the wanted launcher entry and disables the others. */
     void applyPending() {
-        String want = prefs.getString("want", null), now = prefs.getString("now", "neon");
-        if (want == null || want.equals(now)) return;
-        PackageManager pm = activity.getPackageManager();
-        String pkg = activity.getPackageName();
         try {
+            SharedPreferences prefs = prefs();
+            String want = prefs.getString("want", null), now = prefs.getString("now", "neon");
+            if (want == null || want.equals(now)) return;
+            PackageManager pm = activity.getPackageManager();
+            String pkg = activity.getPackageName();
             // (the new one first, so there is never a moment without a launcher entry)
             pm.setComponentEnabledSetting(new ComponentName(pkg, pkg + ".Icon_" + want),
                     PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
@@ -59,7 +77,7 @@ final class IconBridge {
                                     : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
                             PackageManager.DONT_KILL_APP);
             prefs.edit().putString("now", want).apply();
-        } catch (RuntimeException ignored) {
+        } catch (Throwable ignored) {
             // A launcher entry is missing (an older build): keep the icon as it is.
         }
     }
