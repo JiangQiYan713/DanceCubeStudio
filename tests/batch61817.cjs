@@ -63,7 +63,12 @@ const FACE = 'https://dance-user-file.oss-cn-shanghai.aliyuncs.com/head/1.jpg';
   assert.equal([...sections].join(), 'overview', '概览 goes home');
   page.show('overview');
   assert.ok(d.getElementById('accountSectionHead').hidden, 'no section title on the overview');
-  assert.ok(d.getElementById('accountOverview').classList.contains('active'));
+  // (6.18.24: 账号信息概览 is the breadcrumb's first step inside the frame; the overview has no head at all)
+  assert.ok(d.querySelector('.account-frame #accountSectionHead #accountOverview'), '概览 in the breadcrumb');
+  assert.ok(!d.querySelector('.account-bar #accountOverview'), 'not in the bar');
+  page.show('scan');
+  assert.ok(!d.getElementById('accountOverview').hidden, '扫码登录机台 keeps the way back');
+  page.show('overview');
   d.getElementById('accountBack').click();
   assert.equal(closed, 1, '返回 leaves the page');
   // the frame CSS: the profile's proportions, a square face under a frame

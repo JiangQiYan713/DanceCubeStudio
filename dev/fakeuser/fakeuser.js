@@ -313,9 +313,22 @@
           }
         : { TeamID: 0 };
     },
-    'Team/GetTeamMemberList': () => ({
-      List: users.map((u) => ({ UserID: u.UserID, UserName: u.UserName })),
-    }),
+    // 6.18.24: the fields the real list has (fictional values); the service returns the whole team at once
+    'Team/GetTeamMemberList': () =>
+      users.map((u, i) => ({
+        TeamMemberID: 5000 + i,
+        UserID: u.UserID,
+        UserName: u.UserName,
+        HeadimgURL: i % 4 ? MEDIA + 'face-' + (i + 3) : '',
+        MemberType: i === 0 ? 1 : i < 3 ? 2 : i % 3 === 0 ? 4 : 3,
+        MemberTypeText: i === 0 ? '队长' : i < 3 ? '副队长' : i % 3 === 0 ? '精英成员' : '普通成员',
+        AddTime: stamp(-30 * i),
+        PointTotal: (i * 7919) % 90000,
+        PointCurMonth: (i * 311) % 4000,
+        LvRatio: 300 + ((i * 523) % 1600),
+        IsVIP: i % 5 === 0,
+        LastAccessText: ['今日', '3日内', '1周内', '1个月内'][i % 4],
+      })),
     // Every third play is an official song: those have no page in the shop, so no cover either.
     'User/GetLastPlay': (me) =>
       owned(me)

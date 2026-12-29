@@ -67,7 +67,10 @@ $$('.theme-group button').forEach(
   (b) =>
     (b.onclick = () => {
       settings().theme = b.dataset.theme;
-      applyTheme();
+      // 6.18.24: the old look fades into the new one where the browser can (View Transitions)
+      if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+        document.startViewTransition(() => applyTheme());
+      else applyTheme();
       save();
       drawTimeline();
     }),

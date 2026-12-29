@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ExportBridge exports = new ExportBridge(this);
+    private final IconBridge icons = new IconBridge(this); // 6.18.24 应用图标随主题
     private ScreenBridge direction;
     private final GitHubSource source = new GitHubSource();
     private SiteInstaller installer;
@@ -574,6 +575,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(exports, "DCAndroid");
         web.addJavascriptInterface(direction, "DCScreen");
         web.addJavascriptInterface(new UpdateBridge(), "DCUpdate");
+        web.addJavascriptInterface(icons, "DCIcon");
         watchNetwork();
         sync = new SyncBridge(this, (function, json) -> runOnUiThread(() -> {
             if (web != null)
@@ -859,6 +861,13 @@ public class MainActivity extends Activity {
             web.onPause();
         }
         super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        // 6.18.24: the launcher icon follows the theme; switched only now, with the app out of sight.
+        icons.applyPending();
+        super.onStop();
     }
 
     @Override

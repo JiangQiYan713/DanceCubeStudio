@@ -56,6 +56,8 @@ assert.equal(R.lastSession([]), null);
 
 const items = [
   { ItemType: 1, Title: '游戏昵称', Content: '某人', IsEnabled: true },
+  { ItemType: 2, Title: '我的战队', Content: '某队', IsEnabled: true },
+  { ItemType: 3, Title: '称号', Content: '某称号', IsEnabled: true },
   { ItemType: 13, Title: '对战胜率', Content: '50.00%', IsEnabled: true },
   { ItemType: 10, Title: '新增金币', Content: '943', IsEnabled: true },
   {
@@ -78,7 +80,7 @@ assert.match(box.querySelector('.last-play-stats').textContent, /96\.00%/);
 assert.match(box.querySelector('.last-play-stats').textContent, /全连2 首/);
 assert.match(box.querySelector('.last-play-light').innerHTML, /某店）<br>\[点灯玩家/);
 const titles = [...box.querySelectorAll('.last-play-figures dt')].map((x) => x.textContent);
-assert.equal(titles.join(), '游戏昵称,对战胜率,游玩次数');
+assert.equal(titles.join(), '对战胜率,游玩次数'); // (6.18.24: 游戏昵称 / 称号 / 战队 are on the page already)
 assert.ok(!/943|广告|隐藏/.test(text), '新增金币, the advertisement and disabled rows left out');
 assert.ok(!box.querySelector('.last-play-figures b'), 'content is text');
 // without the official page: the visit only

@@ -114,6 +114,146 @@
   --note: #eda07d;
   color-scheme: dark;
 }
+/* 6.18.24 樱花 · 春粉 */
+:root[data-theme='sakura'] {
+  --bg: #fbf1f4;
+  --panel: #fffafb;
+  --panel2: #f8e9ee;
+  --border: #ecd3dc;
+  --text: #33212a;
+  --muted: #86636f;
+  --accent: #d9487a;
+  --accent2: #f08bb0;
+  --on-accent: #ffffff;
+  --grid: #fdf6f8;
+  --laneA: #fbeff3;
+  --laneB: #f5e3ea;
+  --gridline: #e8cdd7;
+  --strongline: #b88c9c;
+  --danger: #c0304f;
+  --note: #d9487a;
+  color-scheme: light;
+}
+/* 6.18.24 薄荷 · 汽水 */
+:root[data-theme='mint'] {
+  --bg: #eef8f5;
+  --panel: #fbfffd;
+  --panel2: #e5f4ef;
+  --border: #cde6de;
+  --text: #15302a;
+  --muted: #55776d;
+  --accent: #139a7b;
+  --accent2: #3bb8d6;
+  --on-accent: #ffffff;
+  --grid: #f5fbf9;
+  --laneA: #edf7f4;
+  --laneB: #e1f1ec;
+  --gridline: #c4e0d7;
+  --strongline: #7fae9f;
+  --danger: #c23a4f;
+  --note: #139a7b;
+  color-scheme: light;
+}
+/* 6.18.24 墨白 · 极简 */
+:root[data-theme='mono'] {
+  --bg: #f2f2f0;
+  --panel: #ffffff;
+  --panel2: #ececea;
+  --border: #d4d4d0;
+  --text: #161616;
+  --muted: #636360;
+  --accent: #1f1f1f;
+  --accent2: #5c5c58;
+  --on-accent: #ffffff;
+  --grid: #f8f8f6;
+  --laneA: #f1f1ef;
+  --laneB: #e7e7e4;
+  --gridline: #cfcfcb;
+  --strongline: #8a8a85;
+  --danger: #b3263c;
+  --note: #2a2a2a;
+  color-scheme: light;
+}
+/* 6.18.24 落日 · 晚霞 */
+:root[data-theme='sunset'] {
+  --bg: #1b1020;
+  --panel: #26162b;
+  --panel2: #321d38;
+  --border: #4b2c50;
+  --text: #fbe9ef;
+  --muted: #bb93a8;
+  --accent: #ff8a5c;
+  --accent2: #e45ca8;
+  --on-accent: #2a0c05;
+  --grid: #1f1224;
+  --laneA: #291830;
+  --laneB: #321e3a;
+  --gridline: #553258;
+  --strongline: #a8678c;
+  --danger: #ff7a90;
+  --note: #ffa07a;
+  color-scheme: dark;
+}
+/* 6.18.24 森林 · 萤火 */
+:root[data-theme='forest'] {
+  --bg: #0c1410;
+  --panel: #131d17;
+  --panel2: #1a271f;
+  --border: #2a3d31;
+  --text: #e3efe5;
+  --muted: #8fac97;
+  --accent: #a8d672;
+  --accent2: #e6cf5c;
+  --on-accent: #132006;
+  --grid: #0f1813;
+  --laneA: #16211a;
+  --laneB: #1c2a21;
+  --gridline: #30483a;
+  --strongline: #64886f;
+  --danger: #ff8f80;
+  --note: #b8e07f;
+  color-scheme: dark;
+}
+/* 6.18.24 黑金 · 鎏金 */
+:root[data-theme='gold'] {
+  --bg: #0e0d0b;
+  --panel: #181612;
+  --panel2: #221f19;
+  --border: #3a3427;
+  --text: #f4ecda;
+  --muted: #a89c80;
+  --accent: #e0b453;
+  --accent2: #f2d58a;
+  --on-accent: #241a04;
+  --grid: #12110e;
+  --laneA: #1b1914;
+  --laneB: #221f18;
+  --gridline: #3e372a;
+  --strongline: #8c7a52;
+  --danger: #ff8a7a;
+  --note: #ecc46a;
+  color-scheme: dark;
+}
+/* 6.18.24 街机 · 霓彩 */
+:root[data-theme='arcade'] {
+  --bg: #07091c;
+  --panel: #0e122b;
+  --panel2: #151a3a;
+  --border: #262e5c;
+  --text: #eaf2ff;
+  --muted: #8e9ccc;
+  --accent: #2fe0ff;
+  --accent2: #ffe14d;
+  --on-accent: #021a22;
+  --grid: #0a0d24;
+  --laneA: #111633;
+  --laneB: #171d40;
+  --gridline: #2b356b;
+  --strongline: #5a6bb8;
+  --danger: #ff5c8a;
+  --note: #5ae8ff;
+  color-scheme: dark;
+}
 * {
   box-sizing: border-box;
 }

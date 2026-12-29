@@ -4090,3 +4090,313 @@ html[data-device='phone'] .account-overview {
 html[data-device='phone'] .account-page .account-frame {
   margin-bottom: max(16px, calc(env(safe-area-inset-bottom) + 8px));
 }
+
+/* 6.18.24: the bar holds 返回主页 and 切换账号; 账号信息概览 is the first step of the breadcrumb at the top left
+   of the frame — (house) 账号信息概览 › 订单 — level with the title, where a thumb finds it under 返回主页 */
+.account-page .account-bar {
+  display: flex;
+  justify-content: space-between;
+}
+.account-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.account-crumbs .account-overview {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 999px;
+}
+.account-crumbs .account-overview .icon {
+  width: 18px;
+  height: 18px;
+}
+.account-crumb-sep {
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+.account-crumb-sep[hidden],
+.account-crumbs .account-overview[hidden] {
+  display: none;
+}
+.account-crumbs h2 {
+  margin: 0;
+  font-size: 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+html[data-device='phone'] .account-crumbs .account-overview {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px 0 6px;
+  font-size: 13px;
+}
+html[data-device='phone'] .account-crumbs h2 {
+  font-size: 17px;
+}
+
+/* 6.18.24: 上次游玩 first, the last thirty plays below it */
+.recent-heading {
+  margin-top: 18px;
+}
+/* 6.18.24 我的 · 战队: the team card and the sortable member list */
+.team-card {
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  border-radius: 16px;
+  background:
+    radial-gradient(120% 90% at 0 0, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%),
+    var(--panel2);
+}
+.team-card-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.team-logo {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  border-radius: 16px;
+  object-fit: cover;
+  background: var(--panel);
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 3.5px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.team-logo.empty {
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: var(--accent);
+}
+.team-card-name {
+  min-width: 0;
+}
+.team-card-name h4 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.team-card-name p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.team-card-name small {
+  color: var(--muted);
+}
+.team-badge {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+.team-intro {
+  margin: 12px 0 0;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.team-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+.team-figures > div {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--panel);
+}
+.team-figures small,
+.team-member-num small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.team-figures b {
+  font-size: 17px;
+}
+.team-fill {
+  height: 6px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--panel);
+}
+.team-fill i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  transform-origin: left;
+  transition: transform 0.6s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+.team-me {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.team-me b {
+  color: var(--text);
+}
+.team-role {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--panel);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+.team-role.role-1 {
+  background: #f2c94c;
+  border-color: #f2c94c;
+  color: #2b2000;
+}
+.team-role.role-2 {
+  background: color-mix(in srgb, var(--accent) 80%, transparent);
+  border-color: transparent;
+  color: var(--on-accent);
+}
+.team-role.role-4 {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.team-vip {
+  color: #f2a93b;
+  font-weight: 700;
+  font-size: 11px;
+}
+.team-members {
+  margin-top: 18px;
+}
+.team-members-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.team-members-head h4 {
+  margin: 0;
+}
+.team-members-head small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.team-members-head input {
+  width: min(220px, 100%);
+}
+/* The list's top bar: three sort levels, each a key and a direction; it stays in view while scrolling */
+.team-sort {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 10px 0 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 94%, var(--accent) 6%);
+}
+.team-sort label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.team-sort select {
+  width: auto;
+  min-height: 32px;
+  padding: 2px 6px;
+}
+.team-sort [data-team-dir] {
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  font-weight: 700;
+}
+.team-member-list {
+  display: grid;
+  gap: 6px;
+}
+.team-member {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  text-align: left;
+}
+.team-member > img,
+.team-member-face {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  background: var(--panel2);
+}
+.team-member-name {
+  display: grid;
+  min-width: 0;
+}
+.team-member-name b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-member-name small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.team-member-num {
+  min-width: 64px;
+  text-align: right;
+}
+html[data-device='phone'] .team-member {
+  grid-template-columns: 36px minmax(0, 1fr) auto auto;
+  gap: 8px;
+}
+html[data-device='phone'] .team-member > img,
+html[data-device='phone'] .team-member-face {
+  width: 36px;
+  height: 36px;
+}
+html[data-device='phone'] .team-member-num {
+  min-width: 52px;
+}
+html[data-device='phone'] .team-member-num.wide-only {
+  display: none;
+}
+html[data-device='phone'] .team-figures b {
+  font-size: 15px;
+}

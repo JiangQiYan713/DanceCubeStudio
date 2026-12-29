@@ -1769,6 +1769,116 @@ html[data-theme='ember'] .home-fx-dots i {
   box-shadow: 0 0 10px #e68a63;
   animation-duration: calc(5s + var(--i) % 5 * 0.9s);
 }
+/* 6.18.24 樱花 · 春粉: petals falling and turning. */
+@keyframes fx-petal {
+  0% {
+    transform: translate(0, -10vh) rotate(0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(60px, 110vh) rotate(320deg);
+    opacity: 0;
+  }
+}
+html[data-theme='sakura'] .home-fx-dots i {
+  top: 0;
+  bottom: auto;
+  width: 12px;
+  height: 9px;
+  border-radius: 80% 0 80% 0;
+  background: linear-gradient(135deg, #ffd3e1, #f08bb0);
+  animation: fx-petal calc(10s + var(--i) % 5 * 1.6s) linear calc(var(--i) * -1.7s) infinite;
+}
+/* 薄荷 · 汽水: fizz rising quickly. */
+html[data-theme='mint'] .home-fx-dots i {
+  width: calc(5px + var(--i) % 3 * 4px);
+  height: calc(5px + var(--i) % 3 * 4px);
+  background: transparent;
+  border: 1.5px solid color-mix(in srgb, var(--accent2) 60%, transparent);
+  animation-duration: calc(5s + var(--i) % 4 * 0.8s);
+}
+/* 墨白 · 极简: nothing moves. */
+html[data-theme='mono'] .home-fx-dots,
+html[data-theme='mono'] .home-fx-grid {
+  display: none;
+}
+html[data-theme='mono'] .home-fx-glow {
+  opacity: 0.25;
+}
+/* 落日 · 晚霞: a low warm sun and slow dust. */
+html[data-theme='sunset'] .home-fx-glow {
+  inset: 30% -30% -50%;
+  background: radial-gradient(
+    closest-side at 50% 90%,
+    rgb(255 138 92 / 0.38),
+    rgb(228 92 168 / 0.12) 60%,
+    transparent
+  );
+}
+html[data-theme='sunset'] .home-fx-dots i {
+  width: 3px;
+  height: 3px;
+  background: #ffc29e;
+  animation-duration: calc(14s + var(--i) % 5 * 1.2s);
+}
+/* 森林 · 萤火: fireflies drifting and glowing. */
+html[data-theme='forest'] .home-fx-dots i {
+  bottom: auto;
+  top: calc(var(--i) * 43% % 88% + 6%);
+  left: calc(var(--i) * 61% % 94% + 3%);
+  width: 4px;
+  height: 4px;
+  background: #e6f59a;
+  box-shadow: 0 0 10px #c8e86a;
+  animation:
+    fx-twinkle calc(3s + var(--i) % 4 * 0.7s) ease-in-out calc(var(--i) * -0.6s) infinite,
+    fx-sway calc(9s + var(--i) % 3 * 2s) ease-in-out calc(var(--i) * -1.3s) infinite;
+}
+/* 黑金 · 鎏金: a slow sheen across the page and gold dust. */
+@keyframes fx-sheen {
+  from {
+    transform: translateX(-60%) skewX(-20deg);
+  }
+  to {
+    transform: translateX(160%) skewX(-20deg);
+  }
+}
+html[data-theme='gold'] .home-fx-grid {
+  display: block;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgb(242 213 138 / 0.08), transparent);
+  animation: fx-sheen 7s ease-in-out infinite;
+}
+html[data-theme='gold'] .home-fx-dots i {
+  width: 2px;
+  height: 2px;
+  background: #f2d58a;
+  box-shadow: 0 0 6px #e0b453;
+}
+/* 街机 · 霓彩: a cyan and yellow floor running toward you. */
+html[data-theme='arcade'] .home-fx-grid {
+  display: block;
+  top: 55%;
+  bottom: -10%;
+  left: -40%;
+  right: -40%;
+  background:
+    linear-gradient(transparent 62px, rgb(47 224 255 / 0.5) 62px 64px),
+    linear-gradient(90deg, transparent 62px, rgb(255 225 77 / 0.35) 62px 64px);
+  background-size: 64px 64px;
+  transform: perspective(380px) rotateX(62deg);
+  transform-origin: top;
+  mask-image: linear-gradient(transparent, #000 40%);
+  animation: fx-floor 1.2s linear infinite;
+}
+html[data-theme='arcade'] .home-fx-dots i {
+  background: #ffe14d;
+  box-shadow: 0 0 10px #ffe14d;
+}
 @media (prefers-reduced-motion: reduce) {
   .home-fx,
   .home-fx * {

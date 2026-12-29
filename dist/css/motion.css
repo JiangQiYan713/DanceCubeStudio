@@ -152,6 +152,103 @@ html:is([data-device='phone'], [data-device='tablet']) :is(button, summary) {
 #accountContent > * {
   animation: page-in 0.2s ease-out;
 }
+
+/* 6.18.24 更多平滑动画. Only opacity and transform move (the compositor does them, no layout or repaint),
+   short and eased; the looping ones stop while the app is out of sight (html.app-hidden, ui.js). */
+/* Changing the theme: the old look fades into the new one (View Transitions; others switch at once). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.32s;
+  animation-timing-function: cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+/* Toasts rise and settle. */
+#toast {
+  transition:
+    opacity 0.22s,
+    transform 0.32s cubic-bezier(0.22, 1.2, 0.36, 1);
+  transform: translate(-50%, 14px) scale(0.96);
+}
+#toast.show {
+  transform: translate(-50%, 0) scale(1);
+}
+/* Desktop: tiles and cards lift a little under the pointer; buttons fade their colours. */
+@media (hover: hover) and (pointer: fine) {
+  .home-tile,
+  .account-tile,
+  .theme-group button {
+    transition:
+      transform 0.18s cubic-bezier(0.22, 0.8, 0.3, 1),
+      border-color 0.15s,
+      background-color 0.15s;
+  }
+  .home-tile:hover,
+  .account-tile:hover {
+    transform: translateY(-2px);
+  }
+  .theme-group button:hover {
+    transform: translateY(-1px);
+  }
+  button,
+  .button-link {
+    transition:
+      background-color 0.15s,
+      border-color 0.15s,
+      color 0.15s;
+  }
+}
+/* The theme in use: its swatch grows a little. */
+.theme-group button i {
+  transition: transform 0.2s cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+.theme-group button.active i {
+  transform: scale(1.12);
+}
+/* Song rows: the selection slides its colour in. */
+.song-row {
+  transition:
+    background-color 0.16s,
+    border-color 0.16s;
+}
+/* Lists on the account pages come in one after another (the first ten; the rest at once). */
+@keyframes item-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+#accountContent :is(ul, ol, .account-list) > :nth-child(-n + 10) {
+  animation: item-in 0.24s ease-out both;
+}
+#accountContent :is(ul, ol, .account-list) > :nth-child(2) {
+  animation-delay: 0.02s;
+}
+#accountContent :is(ul, ol, .account-list) > :nth-child(3) {
+  animation-delay: 0.04s;
+}
+#accountContent :is(ul, ol, .account-list) > :nth-child(4) {
+  animation-delay: 0.06s;
+}
+#accountContent :is(ul, ol, .account-list) > :nth-child(5) {
+  animation-delay: 0.08s;
+}
+#accountContent :is(ul, ol, .account-list) > :nth-child(n + 6):nth-child(-n + 10) {
+  animation-delay: 0.1s;
+}
+/* Phone tabs: the active one's icon pops once. */
+@keyframes tab-pop {
+  50% {
+    transform: scale(1.14);
+  }
+}
+html[data-device='phone'] .mobile-tabs button.active .icon {
+  animation: tab-pop 0.28s ease-out;
+}
+/* Out of sight (another app, screen off): nothing loops. */
+html.app-hidden *,
+html.app-hidden *::before,
+html.app-hidden *::after {
+  animation-play-state: paused !important;
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

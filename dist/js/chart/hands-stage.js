@@ -976,11 +976,24 @@
      * sized). The pose is sampled at 60 per second; for each part its kinetic energy (moving its centre plus
      * turning it: ½·m·v² + ½·(m/12)·|vA − vB|² for a rod A–B) and potential energy (m·g·height, so bending
      * down and straightening up count, thighs included) are followed, and every rise is work the muscles
-     * had to do (moJ, 模拟焦耳). Holding still in a bent pose is not counted.
+     * had to do (moJ, 模拟焦耳). 6.18.24 静力: holding still costs too — the trunk and head bent forward over
+     * the hips (leaning down for the elbows) and a lifted leg (a knee on the panel) are held against gravity:
+     * per second, STATIC × m·g × the lever (how far the part's centre is out from the joint carrying it,
+     * horizontally). Burn 23 级 played the confirmed way empties the reserve (体力槽耗尽型), as players say.
      */
     const MASS = { head: 4.9, trunk: 29.8, upper: 1.7, fore: 1.3, thigh: 6, shin: 3.7 },
       G = 9.8,
-      CARRY = 0.5;
+      CARRY = 0.5,
+      STATIC = 0.6,
+      // (a lifted leg: the other leg carries the body alone and the knee presses down — far more tiring than
+      // its lever alone says)
+      STATIC_LEG = 3;
+    // (the lever of a part held out: its centre from its joint, along the floor; standing straight costs nothing)
+    const leverOf = (a, b, base) => {
+      const mid = lerp(a, b, 0.5),
+        from = base || a;
+      return Math.hypot(mid[0] - from[0], mid[2] - from[2]);
+    };
     function partsOf(t) {
       const limbs = limbsAt(t),
         body = bodyAt(t, limbs),
@@ -1018,6 +1031,12 @@
         perSecond = [],
         cum = []; // spent so far, every 0.1 s (for the stamina bar)
       let prev = partsOf(from),
+        // (the rest pose's leans, before the first note)
+        rest = Object.fromEntries(
+          prev
+            .filter(([k]) => k === 'head' || k === 'trunk')
+            .map(([k, a, b]) => [k, leverOf(a, b, prev[1][1])]),
+        ),
         spentSoFar = 0,
         prevE = null,
         slice = Date.now();
@@ -1044,6 +1063,30 @@
               own = 0.5 * m * dot(v, v) + 0.5 * (m / 12) * dot(rel, rel) + m * G * mid[1];
             return s ? [own, (0.5 * m * dot(vs, vs) + m * G * s[1]) * CARRY] : [own, 0];
           });
+        // 静力 (6.18.24): trunk and head from the hips, a leg from its hip once its foot is off the floor
+        {
+          const hip = cur[1][1];
+          let held = 0,
+            legsHeld = 0;
+          cur.forEach(([kind, a, b], i) => {
+            // (beyond the way the player stands at rest: leaning over the panel at all is free)
+            if (kind === 'head' || kind === 'trunk')
+              held += MASS[kind] * G * Math.max(0, leverOf(a, b, hip) - (rest[kind] || 0));
+            else if (kind === 'thigh' && cur[i + 1][2][1] > 0.05) {
+              // (the shin hangs from the knee, which the thigh holds up: both from the hip)
+              const top = a;
+              legsHeld +=
+                MASS.thigh * G * leverOf(a, b, top) +
+                MASS.shin * G * leverOf(cur[i + 1][1], cur[i + 1][2], top);
+            }
+          });
+          const still = (held * STATIC + legsHeld * STATIC_LEG) * step;
+          by.torso += held * STATIC * step;
+          by.legs += legsHeld * STATIC_LEG * step;
+          const sec = Math.floor(t - from);
+          perSecond[sec] = (perSecond[sec] || 0) + still;
+          spentSoFar += still;
+        }
         if (prevE)
           cur.forEach(([, , , group], i) => {
             const own = Math.max(0, energy[i][0] - prevE[i][0]),

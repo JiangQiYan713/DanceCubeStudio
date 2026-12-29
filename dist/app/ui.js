@@ -6,6 +6,10 @@ function toast(s) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $('toast').classList.remove('show'), 4200);
 }
+// 6.18.24 低功耗: looping animations pause while the page cannot be seen (css/motion.css, html.app-hidden).
+document.addEventListener('visibilitychange', () =>
+  document.documentElement.classList.toggle('app-hidden', document.hidden),
+);
 function esc(s) {
   return String(s).replace(
     /[&<>"']/g,

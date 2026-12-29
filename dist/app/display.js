@@ -3,6 +3,8 @@
 function applyTheme() {
   DCWebSettings.theme(settings());
   DCWebSettings.apply();
+  // 6.18.24: the tab / launcher icon in the theme's colours
+  globalThis.DCAppIcon?.apply(settings());
   $$('.theme-group button').forEach((b) =>
     b.classList.toggle('active', b.dataset.theme === settings().theme),
   );

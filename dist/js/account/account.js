@@ -1370,7 +1370,8 @@
   async function recentPlays(run) {
     const rows = A.list(await request('/api/User/GetLastPlay')).slice(0, 30);
     if (run !== viewRun) return;
-    content().innerHTML = `<div class="account-list-heading"><h4>最近 ${rows.length} 次游玩</h4><button id="listRefresh">刷新</button></div><div id="lastPlay"></div>${R.recentSummary(rows)}<div id="recordRows" class="play-list"></div>`;
+    // 6.18.24: one page — 上次游玩 first, then the last thirty plays under their own heading
+    content().innerHTML = `<div id="lastPlay"></div><div class="account-list-heading recent-heading"><h4>最近 ${rows.length} 次游玩</h4><button id="listRefresh">刷新</button></div>${R.recentSummary(rows)}<div id="recordRows" class="play-list"></div>`;
     $('listRefresh').onclick = render;
     $('recordRows').innerHTML =
       rows.map((row, i) => R.playRow(row, i, { esc: hooks.esc })).join('') ||
@@ -1688,7 +1689,16 @@
       draw();
     } else {
       if (kind === 'team') {
-        content().innerHTML = R.teamView(data, { esc: hooks.esc });
+        // 6.18.24: the team card and the sortable member list (account-team.js)
+        const run = viewRun;
+        root.DCAccountTeam.render({
+          team: data,
+          request,
+          esc: hooks.esc,
+          body: content,
+          openPlayer,
+          isCurrent: () => run === viewRun && !!content(),
+        });
         return;
       }
       content().innerHTML = '<div id="recordBody"></div>';

@@ -101,12 +101,12 @@
       page.id = 'accountPage';
       page.className = 'account-page';
       page.setAttribute('aria-label', '舞立方账号');
-      page.innerHTML = `<header class="account-bar"><button id="accountBack" class="account-home" aria-label="返回主页">${icon('back')}<span id="accountBackText">返回主页</span></button><button id="accountOverview" class="account-overview" aria-label="账号信息概览">${icon('home')}<span>账号信息概览</span></button><button id="accountSwitch" class="account-switch" aria-haspopup="dialog" title="切换账号"></button></header><div class="account-frame"><aside class="account-side"><div id="accountHero" class="account-hero"></div><button id="accountScan" class="primary account-scan-button">${icon('scan')}<span>扫码登录机台</span></button><nav class="account-tabs" aria-label="账号功能">${SECTIONS.map(
+      page.innerHTML = `<header class="account-bar"><button id="accountBack" class="account-home" aria-label="返回主页">${icon('back')}<span id="accountBackText">返回主页</span></button><button id="accountSwitch" class="account-switch" aria-haspopup="dialog" title="切换账号"></button></header><div class="account-frame"><aside class="account-side"><div id="accountHero" class="account-hero"></div><button id="accountScan" class="primary account-scan-button">${icon('scan')}<span>扫码登录机台</span></button><nav class="account-tabs" aria-label="账号功能">${SECTIONS.map(
         ([title, items]) =>
           `<div class="account-tab-group"><h3>${title}</h3><div>${items.map(([key, label, name]) => `<button data-account-tab="${key}">${icon(name)}<span>${label}</span></button>`).join('')}</div></div>`,
       ).join(
         '',
-      )}</nav><button id="accountLogout" class="danger-text">退出此账号</button></aside><div class="account-content"><header id="accountSectionHead" class="account-section-head"><h2 id="accountTitle"></h2></header><p id="accountMessage" class="account-message" role="status"></p><div id="accountLoading" class="account-loading" hidden><label id="accountLoadingText"></label><progress id="accountLoadProgress" max="1" value="0"></progress></div><div id="accountBody"></div><p class="account-footnote">第三方玩家工具，直接连接官方服务。只有点击保存、装备、机台显示或扫码登录才会提交操作；歌曲与编辑内容始终留在本机。<button id="accountLegal" class="text-button">法律与数据说明 ↗</button></p></div></div>`;
+      )}</nav><button id="accountLogout" class="danger-text">退出此账号</button></aside><div class="account-content"><header id="accountSectionHead" class="account-section-head"><nav class="account-crumbs" aria-label="位置"><button type="button" id="accountOverview" class="account-overview" aria-label="账号信息概览">${icon('home')}<span>账号信息概览</span></button><span id="accountCrumbSep" class="account-crumb-sep" aria-hidden="true">›</span><h2 id="accountTitle"></h2></nav></header><p id="accountMessage" class="account-message" role="status"></p><div id="accountLoading" class="account-loading" hidden><label id="accountLoadingText"></label><progress id="accountLoadProgress" max="1" value="0"></progress></div><div id="accountBody"></div><p class="account-footnote">第三方玩家工具，直接连接官方服务。只有点击保存、装备、机台显示或扫码登录才会提交操作；歌曲与编辑内容始终留在本机。<button id="accountLegal" class="text-button">法律与数据说明 ↗</button></p></div></div>`;
       document.body.append(page);
       // 6.18.17: ‹ 概览 goes straight to the overview from any section (switching accounts keeps the section
       // that was open; this is the way home); on the overview it leaves the page
@@ -151,9 +151,10 @@
       $('accountSwitch').innerHTML =
         `<span class="account-switch-face">${face(user)}</span><span class="account-switch-label">${user ? '切换账号' : '选择账号'}</span>`;
       const usable = (!!user && !account.expired) || !!h.guest?.();
-      $('accountOverview').hidden = !usable || ['login', 'scan'].includes(view);
-      $('accountOverview').classList.toggle('active', view === 'overview');
-      $('accountOverview').setAttribute('aria-current', view === 'overview' ? 'page' : 'false');
+      // 6.18.24: 账号信息概览 opens the breadcrumb at the top left of the frame, level with the section's title
+      // (on every page that has one, 扫码登录机台 included); the overview itself has no head
+      $('accountOverview').hidden = !usable || view === 'login';
+      $('accountCrumbSep').hidden = $('accountOverview').hidden;
       $('accountSectionHead').hidden = view === 'overview';
       const guest = !user && !!h.guest?.();
       $('accountHero').innerHTML = user
