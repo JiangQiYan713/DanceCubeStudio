@@ -538,7 +538,10 @@
         if (group.scatter && !hold) c += W.scatter;
       } else if (p.limb === 'LE' || p.limb === 'RE') {
         c += hold ? W.forearmHold : W.forearm;
-        if (p.keys.some((k) => k === 1 || k === 4)) c += W.forearmHigh;
+        // (6.18.19: lying flat across the top edge, 1 + 4, in a 多押 chart's run of arm pairs, the forearm does
+        // not point down — Burn combo 1117 and 1202)
+        const flatTop = group.armPair && p.keys.length === 2 && p.keys.includes(1) && p.keys.includes(4);
+        if (p.keys.some((k) => k === 1 || k === 4) && !flatTop) c += W.forearmHigh;
         if (
           p.keys.length === 1 &&
           !group.fastChords &&
@@ -578,9 +581,14 @@
         if (p.keys.length === 1 && sideOf(p.keys[0]) !== p.limb[0]) c += W.cross + W.elbowReach;
         // 6.17.13: lying across two keys while its own hand is free: players take one with the elbow and the
         // other with the hand (5867 Burn combo 476: 2+5+6 is left elbow 2, right elbow 6, right hand 5).
-        if (p.keys.length === 2 && !at[p.limb[0]] && state.limbs[p.limb[0]].busy <= t + EPS) c += 1;
+        // (6.18.19: not in a 多押 chart's run of arm pairs — there the forearm across both is how it is played,
+        // even across the top: Burn combo 1117, right elbow on 14; combo 1202, left elbow on 14)
+        const pairRun = group.armPair && p.keys.length === 2;
+        if (p.keys.length === 2 && !pairRun && !at[p.limb[0]] && state.limbs[p.limb[0]].busy <= t + EPS)
+          c += 1;
         // (lying across both sides — 3 + 6, 1 + 4 — its elbow end is over there too: half of it, 6.17.12)
-        if (p.keys.length === 2 && sideOf(p.keys[0]) !== sideOf(p.keys[1])) c += W.elbowReach * 0.5;
+        if (p.keys.length === 2 && !pairRun && sideOf(p.keys[0]) !== sideOf(p.keys[1]))
+          c += W.elbowReach * 0.5;
         // (6.17.13: at most 1.5 for the hurry when it has just let go of a hold and slides along to the next
         // key — 5867 Burn beat 136, the right elbow from the 6 hold to 5; quick elbow taps keep the full price)
         const slid =
@@ -690,6 +698,15 @@
         .sort()
         .join('');
       if (!['LLE', 'RRE'].includes(limbs)) cost += W.oneArm;
+    }
+    // 6.18.19 全身打法: an arm pair split between the two hands costs (see g.armPair)
+    if (
+      group.armPair &&
+      picks.length === 2 &&
+      picks.every((p) => (p.limb === 'L' || p.limb === 'R') && p.keys.length === 1)
+    ) {
+      cost += W.armPair;
+      for (const n of notes) n.why.push('多押谱双手分接同侧双押');
     }
     return explain ? { cost, notes } : cost;
   }
@@ -882,6 +899,32 @@
         for (let k = i; k <= j; k++) groups[k].fastChords = true;
       i = j + 1;
     }
+    // 6.18.19 全身打法: in a chart where three keys and more are down at a fifth of all moments or more (5867
+    // Burn 23 级, 14384 Minecraft 0 级, 6079 苹果铃声 0 级), players think in arms and elbows, not in two hands:
+    // a double on one arm's pair (1+2, 2+3, 4+5, 5+6, or 1+4 / 3+6) among other notes is that arm's — its hand
+    // and elbow, or the forearm across both — so the other hand stays free for the single notes and nothing
+    // has to travel far (Burn combo 1025–1109: elbows on the guards; combo 1134: left elbow 12, right elbow 45,
+    // left hand 6, right elbow 45, left elbow 12; combo 1199: right elbow 56, left hand 3, right elbow 56,
+    // left elbow 14). A chart for two hands keeps its two-hand doubles.
+    const DENSE = 0.2,
+      fullBody =
+        options.fullBody ??
+        (groups.length > 0 && groups.filter((g) => g.peak > 2).length >= 0.2 * groups.length);
+    groups.forEach((g, i) => {
+      const keys = [...new Set(g.notes.map((n) => n.key))],
+        // (dense: notes less than 0.2 s before and after — Burn's runs at 200 BPM come every 0.15 s; slower
+        // passages leave the hands time to travel, and the confirmed 苹果铃声 / Minecraft charts keep their hands)
+        near = (h) => h && Math.abs(h.t - g.t) < DENSE + EPS;
+      g.armPair =
+        fullBody &&
+        !g.fastChords &&
+        keys.length === 2 &&
+        g.notes.length === 2 &&
+        Math.abs(g.notes[0].te - g.notes[1].te) < 0.1 + EPS &&
+        (armChord(keys, 'LE') || armChord(keys, 'RE')) &&
+        near(groups[i - 1]) &&
+        near(groups[i + 1]);
+    });
     markSlides(groups); // again, now that the fast runs of doubles are known
     const beam = Math.max(4, Math.min(256, options.beam || 24));
     let states = [startState()];
@@ -917,12 +960,12 @@
           LE:
             need > 2 ||
             (g.peak > 2 && keys.some((k) => g.byKey[k].hold)) ||
-            ((g.seesaw || g.shape) && armChord(keys, 'LE')) ||
+            ((g.seesaw || g.shape || g.armPair) && armChord(keys, 'LE')) ||
             (g.fastChords && keys.length >= 2),
           RE:
             need > 2 ||
             (g.peak > 2 && keys.some((k) => g.byKey[k].hold)) ||
-            ((g.seesaw || g.shape) && armChord(keys, 'RE')) ||
+            ((g.seesaw || g.shape || g.armPair) && armChord(keys, 'RE')) ||
             (g.fastChords && keys.length >= 2),
           // The head from five keys down (TAPE ERROR - 41's ending), a knee when the arms are full (four
           // or more, as in 5867 Burn), the body (肚子) only for six (6079).
