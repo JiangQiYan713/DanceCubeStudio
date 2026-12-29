@@ -151,6 +151,30 @@
   }
   /* 散点 / 交互, 保护套 followed by one hand */
   function markScatter(groups) {
+    // 6.18.23 无规则散点 (全身打法): in a long run of single notes (16 or more, each under 0.155 s after the last), a short
+    // slide of three or four keys is chance, not a slide — 交互 throughout, the hands taking turns even when
+    // they end up crossed (Burn combo 1536–1637: … 2 3 6 5 … is left 2, right 3, left 6, right 5).
+    for (let i = 0; i < groups.length;) {
+      let j = i;
+      while (
+        j + 1 < groups.length &&
+        groups[j].notes.length === 1 &&
+        groups[j + 1].notes.length === 1 &&
+        groups[j + 1].t - groups[j].t < 0.155 + EPS
+      )
+        j++;
+      // (in a 全身打法 chart only — g.fullBody, set by hands.js before its second pass: 18727 combo 1093 keeps
+      // its slides)
+      if (j - i >= 15 && groups[i].fullBody) {
+        const notes = groups.slice(i, j + 1).map((g) => g.notes[0]),
+          // (the slides there, by their first note's arcLen; a long one stays)
+          short = notes.filter((n) => n.arc && (n.arcLen || 0) <= 4);
+        for (const n of short)
+          for (const k of ['arc', 'arcFrom', 'arcT', 'arcUntil', 'arcHand', 'arcLen', 'arcSecond', 'arcWeak'])
+            delete n[k];
+      }
+      i = j + 1;
+    }
     for (let i = 0; i < groups.length;) {
       let j = i;
       const single = (g) => g.notes.length === 1 && !g.notes[0].arc;

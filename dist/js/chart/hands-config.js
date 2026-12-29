@@ -120,7 +120,7 @@
     forearmHigh: 3, // a forearm on an upper key (1 / 4): the arm has to point down (an elbow tap on 4 is awkward)
     body: 7, // body or head
     knee: 12, // a knee on 3 or 6: the player stands on one leg, dearer than the head
-    kneeLight: 4, // … where no more than three keys are down
+    kneeLight: 8, // … where no more than three keys are down (6.18.23: 4 → 8, Burn combo 1235: the right hand holds 6, the left forearm 14)
     headHold: 3, // per second the head stays on a key
     kneeHold: 1, // per second a knee stays on a key
     slowRepeat: 5, // head or knee again within 0.6 s
@@ -135,8 +135,14 @@
     tooFast: 12, // a third press in a row less than FAST apart by one limb
     pairFast: 4, // a forearm across two keys for a tap inside a fast run of chords
     crossUneven: 20, // 6.18.22 a forearm across both sides (3+6, 1+4) on a hold and a tap
-    armPair: 4,
-    lock: 12, // 6.18.22 一肘压保护套: the repeated guard pair not by its arm, or that arm taking a note between // 6.18.19 全身打法: a double on one arm's pair split between the two hands in a 多押 chart
+    armPair: 4, // 6.18.19 全身打法: a double on one arm's pair split between the two hands in a 多押 chart
+    // 6.18.23 (6.18.22 had these as W.lock, which the 锁手 weight below overrode)
+    guardArm: 12, // 一肘压保护套: the repeated guard pair not by its arm
+    elbowLift: 8, // 6.18.23 an elbow tapping alone right after its arm's hand + elbow (全身打法)
+    kneeElbow: 8, // 6.18.23 an elbow while a knee is down (全身打法)
+    kneeCrossHold: 6, // 6.18.23 with a knee down, a hand holding a key on the far side (全身打法)
+    crossDouble: 8, // 6.18.23 a double on one side with the other side's hand in it (全身打法)
+    guardFocus: 12, // 一肘压保护套: the arm on the guards taking a note between
     elbowReach: 6, // an elbow on the far bottom key (right elbow 3, left elbow 6), on top of W.cross
     slide: 0.2, // going on round a slide with the same hand (no lift)
     slideBreak: 3, // another hand taking the next note of a slide

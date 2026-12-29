@@ -265,6 +265,7 @@
     walk(keys, new Set(), []);
     return out;
   }
+  const DENSE_PAIR = 0.2;
   function stepCost(state, picks, group, held, explain) {
     let cost = 0;
     const t = group.t,
@@ -288,7 +289,12 @@
             const gone = t - state.limbs[y].ends[k],
               // (Not after a tap: in a fast jack the other hand taking the key is the point — 18727 combo 351.)
               // (Single notes only: in chords the same limbs keep their keys — 苹果铃声 1:43.)
-              tapped = group.notes.length === 1 && state.limbs[y].ends[k] - state.limbs[y].used < 0.1 + EPS;
+              tapped =
+                group.notes.length === 1 &&
+                state.limbs[y].ends[k] - state.limbs[y].used < 0.1 + EPS &&
+                // (6.18.23: but not a tap then a hold with a knee down in a 全身打法 chart — Burn combo 231: the
+                // right hand taps 6 and takes the 6 hold, 不需要拆手)
+                !(group.fullBody && state.limbs.K.busy > t + EPS && group.byKey[k].hold);
             // (Nor right after 交互, where the hands pass over each other's keys by turns — 18727 combo 2245:
             // left 2, right 3, then 3+6 is left 3 / right 6.)
             const turns =
@@ -426,6 +432,9 @@
         // (the same run: 18727 combo 2102, the next sweep of 保护套 0.225 s later starts afresh)
         t - before.t < 0.155 + EPS &&
         Math.abs(limb.used - before.t) < EPS &&
+        // (6.18.23: nor a tap then a hold on the same key with a knee down in a 全身打法 chart — the hand that
+        // tapped takes the hold, 点条不拆手: Burn combo 231, right hand 6 then the 6 hold)
+        !(group.fullBody && hold && from === key && state.limbs.K.busy > t + EPS) &&
         // (6.18.5: nor before the hands have started taking turns — the run's second note, straight out of a
         // double, one step along the hand's own side with 0.14 s or more to get there: 18727 combo 905, after
         // 1 + 6 the right hand takes 5 then the 4 hold. Once 交互 is going it is kept: combo 2226.)
@@ -451,6 +460,13 @@
         why.push('保护套后滑到相邻键');
       } else if (p.limb === 'L' || p.limb === 'R') {
         c += W.travel * d;
+        // 6.18.23 膝盖压条: the hand on its own side takes a hold, the other one comes over for the taps (Burn
+        // combo 347: left knee on 3, right hand on the 6 hold, the left hand taps 5 4 1; mirrored, the left hand
+        // holds 3 and the right one taps 2 1 4) — a hand held over on the far side is stuck there
+        if (group.fullBody && hold && sideOf(key) !== p.limb && (at.K || state.limbs.K.busy > t + EPS)) {
+          c += W.kneeCrossHold;
+          why.push('膝盖压条时本侧手按条');
+        }
         const speed = d / gap,
           // (off the end of a parallel slide of 保护套 the keys' spring sends the hand on: 5867 Burn, beat
           // 460.5 — 45 right after the 14 25 36 sweep)
@@ -627,6 +643,47 @@
         )
           c -= W.lieDown;
         why.push(p.keys.length === 2 ? '肘压两键' : '肘部按键');
+        // 6.18.23 肘交互之后: an elbow tapping alone just after its arm pressed hand + elbow together (under
+        // 0.2 s) — the elbow lifts, the hand is the nimble one (Burn combo 1253 / 1331: after 4 + 5, 1 + 2 by
+        // hands and elbows, the right hand 6 5 6 5)
+        if (
+          group.fullBody &&
+          p.keys.length === 1 &&
+          // (not one pressing its key again: combo 1023, 4 + 5 then 1 2 + 5, the right elbow stays on 5)
+          from !== key &&
+          !at[p.limb[0]] &&
+          group.index > 0 &&
+          t - group.list[group.index - 1].t < DENSE_PAIR + EPS &&
+          Math.abs(limb.used - state.limbs[p.limb[0]].used) < EPS &&
+          t - limb.used < 0.35 + EPS &&
+          !(state.limbs[p.limb[0]].busy > t + EPS)
+        ) {
+          c += W.elbowLift;
+          why.push('肘交互后用手');
+        }
+        // 6.18.23 膝盖压条时能不肘就不肘: with a knee down the body leans on one leg, and the hands are the
+        // nimble ones (Burn combo 222: left knee on 3, right hand 6 6, left hand 1 1, right hand 5 5, left hand 2 2)
+        // (only an elbow alone whose own hand is free: one holding a key, or pressing with it, needs the elbow —
+        // combo 570: the left hand holds 3, the left elbow taps 2; combo 568: 1 + 4 by the right forearm)
+        // (but with the other arm idle it comes over: combo 359, right hand on the 6 hold, the left hand 5 4 1)
+        const own = p.limb[0],
+          far = own === 'L' ? 'R' : 'L',
+          otherArmFree =
+            !at[far] &&
+            !at[far + 'E'] &&
+            [far, far + 'E'].every(
+              (l) => !(state.limbs[l].busy > t + EPS) && t - state.limbs[l].used > 0.4 - EPS,
+            );
+        if (
+          group.fullBody &&
+          p.keys.length === 1 &&
+          !at[own] &&
+          (!(state.limbs[own].busy > t + EPS) || otherArmFree) &&
+          (at.K || state.limbs.K.busy > t + EPS)
+        ) {
+          c += W.kneeElbow;
+          why.push('膝盖压条时少用肘');
+        }
       } else {
         // Head (5 keys and more), knee (one, on 3 or 6) and body (6 keys): only where arms are not enough.
         // A knee holding 3 / 6 while the hands roam (5867 Burn): with only three keys down at the most, a hand
@@ -706,7 +763,21 @@
         .map((p) => p.limb)
         .sort()
         .join('');
-      if (!['LLE', 'RRE'].includes(limbs)) cost += W.oneArm;
+      // (6.18.23: twice that in a 全身打法 chart — Burn combo 1245: 45 12 45 12, not the left hand over on 4)
+      if (!['LLE', 'RRE'].includes(limbs)) cost += W.oneArm * (group.fullBody ? 2 : 1);
+    }
+    // 6.18.23: a double on one side with the other side's hand in it — the hands cross for nothing (Burn
+    // combo 459: 56 by the right arm, not the left hand; combo 1286 / 1359: 56 / 45 by the right arm, 23 / 12
+    // by the left)
+    if (group.sideArm) {
+      const keys = group.notes.map((n) => n.key);
+      {
+        const away = sideOf(keys[0]) === 'L' ? 'R' : 'L';
+        if (picks.some((p) => p.limb === away)) {
+          cost += W.crossDouble;
+          for (const n of notes) n.why.push('同侧双押不交叉双手');
+        }
+      }
     }
     // 6.18.22: one arm's hand and elbow across both sides on a hold and a tap (right hand on the 3 hold, right
     // elbow on 6): as the forearm lying across them, the hands take it (Burn combo 1330)
@@ -721,14 +792,19 @@
       )
         cost += W.crossUneven;
     }
+    // 6.18.23 四押保护套接肘交互: the second double by the two elbows (see g.fourArms)
+    if (group.fourArms && !(picks.length === 2 && picks.every((p) => p.limb === 'LE' || p.limb === 'RE'))) {
+      cost += W.guardArm;
+      for (const n of notes) n.why.push('四押保护套用双手双肘');
+    }
     // 6.18.22 一肘压保护套: the locked pair by its arm only, and nothing else by that arm (see g.lockArm)
     const armOf = (l) => (l === 'L' || l === 'LE' ? 'L' : l === 'R' || l === 'RE' ? 'R' : null);
     if (group.lockArm && picks.length && !picks.every((p) => armOf(p.limb) === group.lockArm)) {
-      cost += W.lock;
+      cost += W.guardArm;
       for (const n of notes) n.why.push('保护套由一侧手臂压住');
     }
     if (group.focusAway && picks.some((p) => armOf(p.limb) === group.focusAway)) {
-      cost += W.lock;
+      cost += W.guardFocus;
       for (const n of notes) n.why.push('压保护套的手臂不接单点');
     }
     // 6.18.19 全身打法: an arm pair split between the two hands costs (see g.armPair)
@@ -938,11 +1014,37 @@
     // has to travel far (Burn combo 1025–1109: elbows on the guards; combo 1134: left elbow 12, right elbow 45,
     // left hand 6, right elbow 45, left elbow 12; combo 1199: right elbow 56, left hand 3, right elbow 56,
     // left elbow 14). A chart for two hands keeps its two-hand doubles.
-    const DENSE = 0.2,
+    const SIDE_OF_PAIR = (g) => {
+        const k = g.notes.map((n) => n.key);
+        return k[0] !== k[1] && sideOf(k[0]) === sideOf(k[1]);
+      },
+      DENSE = 0.2,
       fullBody =
         options.fullBody ??
         (groups.length > 0 && groups.filter((g) => g.peak > 2).length >= 0.2 * groups.length);
     groups.forEach((g, i) => {
+      g.fullBody = fullBody;
+      // 6.18.23 同侧双押用这一侧手臂: in a 全身打法 chart, a double on one side that is two 保护套 (Burn combo
+      // 1286 / 1288 / 1359 / 1361: 56, 23, 45, 12), or that comes as the other side's two-key hold lets go
+      // (combo 459: the left forearm leaves 12 as 56 comes) goes to that side's arm, not a hand from over there
+      // (a plain tap double keeps its hands: combo 302, 1 + 2 by the right and left hand)
+      {
+        const ks = g.notes.map((n) => n.key);
+        g.sideArm =
+          fullBody &&
+          g.notes.length === 2 &&
+          ks[0] !== ks[1] &&
+          sideOf(ks[0]) === sideOf(ks[1]) &&
+          (g.notes.every((n) => n.guard) ||
+            // (a lone tap double: one repeated at once keeps its hands — combo 428 / 430, 2 + 3 twice)
+            (!(groups[i + 1] && groups[i + 1].t - g.t < 0.35 + EPS) &&
+              groups.slice(Math.max(0, i - 4), i).some((h) => {
+                const far = h.notes.filter(
+                  (n) => sideOf(n.key) !== sideOf(ks[0]) && Math.abs(n.te - g.t) < 0.05 + EPS,
+                );
+                return far.length >= 2;
+              })));
+      }
       const keys = [...new Set(g.notes.map((n) => n.key))],
         // (dense: notes less than 0.2 s before and after — Burn's runs at 200 BPM come every 0.15 s; slower
         // passages leave the hands time to travel, and the confirmed 苹果铃声 / Minecraft charts keep their hands)
@@ -988,7 +1090,16 @@
             last + 1 < groups.length && groups[last + 1].t - groups[last].t < DENSE + EPS ? last + 1 : last;
         // (and the press just before, as just after: Burn combo 1220, the 36 before the left arm's 23 run is
         // the right arm's; combo 1075, the right hand's 6 ends the 交互 before it)
-        const start = at[0] > 0 && groups[at[0]].t - groups[at[0] - 1].t < DENSE + EPS ? at[0] - 1 : at[0];
+        // (a double only: a single just before is the run's own hand coming in — Burn combo 1131, right hand 4 4
+        // then right arm 45)
+        const start =
+          at[0] > 0 &&
+          groups[at[0]].t - groups[at[0] - 1].t < DENSE + EPS &&
+          groups[at[0] - 1].notes.length > 1 &&
+          // (6.18.23: nor the last of a run of one double — combo 1100, 36 by the two hands three times)
+          !(at[0] > 1 && pairKey(groups[at[0] - 2]) === pairKey(groups[at[0] - 1]))
+            ? at[0] - 1
+            : at[0];
         for (let k = start; k <= end; k++) {
           const g = groups[k],
             keys = [...new Set(g.notes.map((n) => n.key))];
@@ -1001,8 +1112,36 @@
         i = last;
       }
     }
+    // 6.18.23 四押保护套接肘交互: two guard doubles under 0.05 s apart making 1245 or 2356 (14 then 25: drawn
+    // as a slide), with a same-side pair under 0.35 s after, are no slide but the two arms — hands on the first,
+    // elbows on the second: the elbow 交互 follows at once, and hands that slid down would have no time to lift
+    // for it (Burn combo 1319: 14 25, then 45 12 45 12 by hands and elbows)
+    if (fullBody)
+      groups.forEach((g, i) => {
+        const a = groups[i - 1],
+          next = groups[i + 1],
+          guards2 = (h) => h && h.notes.length === 2 && h.notes.every((n) => n.guard),
+          ks =
+            guards2(a) && guards2(g)
+              ? [...a.notes, ...g.notes]
+                  .map((n) => n.key)
+                  .sort()
+                  .join('')
+              : '';
+        if (
+          (ks === '1245' || ks === '2356') &&
+          g.t - a.t < 0.05 + EPS &&
+          next &&
+          next.t - g.t < 0.35 + EPS &&
+          next.notes.length === 2 &&
+          SIDE_OF_PAIR(next)
+        )
+          g.fourArms = true;
+      });
     markSlides(groups); // again, now that the fast runs of doubles are known
-    const beam = Math.max(4, Math.min(256, options.beam || 24));
+    // (6.18.23: 40 in a 全身打法 chart, where hands, elbows and a knee give many more ways through — at 24 Burn
+    // combo 1446 lost its last way without a conflict)
+    const beam = Math.max(4, Math.min(256, options.beam || (fullBody ? 40 : 24)));
     let states = [startState()];
     const problems = [];
     groups.forEach((g, i) => ((g.list = groups), (g.index = i)));
@@ -1037,11 +1176,17 @@
             need > 2 ||
             (g.peak > 2 && keys.some((k) => g.byKey[k].hold)) ||
             ((g.seesaw || g.shape || g.armPair || g.lockArm === 'L') && armChord(keys, 'LE')) ||
+            // (6.18.23: see g.sideArm)
+            (g.sideArm && armChord(keys, 'LE')) ||
+            g.fourArms ||
             (g.fastChords && keys.length >= 2),
           RE:
             need > 2 ||
             (g.peak > 2 && keys.some((k) => g.byKey[k].hold)) ||
             ((g.seesaw || g.shape || g.armPair || g.lockArm === 'R') && armChord(keys, 'RE')) ||
+            // (6.18.23: see g.sideArm)
+            (g.sideArm && armChord(keys, 'RE')) ||
+            g.fourArms ||
             (g.fastChords && keys.length >= 2),
           // The head from five keys down (TAPE ERROR - 41's ending), a knee when the arms are full (four
           // or more, as in 5867 Burn), the body (肚子) only for six (6079).
