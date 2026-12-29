@@ -9,6 +9,10 @@
     if (typeof value !== 'string') return NaN;
     return Date.parse(/^\d{4}-\d\d-\d\d \d\d:\d\d/.test(value) ? value.replace(' ', 'T') + '+08:00' : value);
   }
+  /* 6.18.18: IDs longer than a JavaScript number keeps exactly (a machine's MachineID has 19 digits) become
+     strings before parsing; rounded, the service no longer finds the machine. Only fields named …ID / …Id. */
+  const exactIds = (text) =>
+    String(text).replace(/("[A-Za-z_]*I[Dd]"\s*:\s*)(-?\d{16,})(?=\s*[,}\]])/g, '$1"$2"');
   function mediaURL(value, { qr = false } = {}) {
     try {
       const url = new URL(
@@ -740,6 +744,7 @@
     return name(info);
   }
   root.DCAccountCore = {
+    exactIds,
     PAGE_SIZE,
     BASE,
     KEY,

@@ -3911,3 +3911,76 @@ html[data-device='phone'] .account-page .account-frame {
   height: 100%;
   object-fit: contain;
 }
+/* 6.18.17 上次游玩 */
+.last-play {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  border-radius: 14px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--panel)), var(--panel));
+}
+.last-play header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.last-play h4 {
+  margin: 0;
+  font-size: 16px;
+}
+.last-play-when {
+  color: var(--muted);
+  font-size: 13px;
+}
+.last-play-sync {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+.last-play-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 8px;
+}
+.last-play-stats > div,
+.last-play-figures > div {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel2) 85%, transparent);
+}
+.last-play-stats small,
+.last-play-figures dt {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.last-play-stats b {
+  font-size: 18px;
+}
+.last-play-light {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, #f5c542 12%, var(--panel2));
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.last-play-light span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.last-play-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  margin: 8px 0;
+}
+.last-play-figures dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

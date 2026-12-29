@@ -1,6 +1,6 @@
 /* Audio feature extraction runs outside the UI thread. No upload or remote model. */
 'use strict';
-importScripts('../core/timing.js?v=6.18.17');
+importScripts('../core/timing.js?v=6.18.18');
 let paused = false,
   cancelled = false;
 onmessage = (e) => {

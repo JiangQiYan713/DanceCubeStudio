@@ -215,7 +215,68 @@
       limit = count(team.MaxMember);
     return `<section class="team-head">${logo ? `<img src="${e(logo)}" alt="战队标志" referrerpolicy="no-referrer">` : ''}<div><h4>${e(team.TeamName || '战队')}</h4><p>ID ${e(team.TeamID)}${team.AddTime ? ' · 创建于 ' + e(String(team.AddTime).slice(0, 10)) : ''}</p></div></section>${team.Intro ? `<p class="account-note">${e(team.Intro)}</p>` : ''}<div class="account-metrics">${metric('战队等级', shown(count(team.TeamLv)))}${metric('全国排名', shown(count(team.TeamRank)))}${metric('战队积分', shown(count(team.TeamPoint)))}${metric('战队金币', shown(count(team.TeamGold)))}${metric('成员', shown(members) + (limit ? ' / ' + shown(limit) : ''))}</div>${me ? `<section class="account-group"><h4>我在战队</h4><div class="account-metrics">${metric('身份', me.MemberTypeText || '成员')}${metric('本月积分', shown(count(me.PointCurMonth)))}${metric('累计积分', shown(count(me.PointTotal)))}</div></section>` : ''}`;
   }
+  /* 6.18.17 上次游玩: the plays of the last visit — the newest plays in a row on the same machine, at most 30
+     minutes apart (GetLastPlay is newest first). Times are China time, as the service gives them. */
+  const timeOf = (row) => {
+    const t = String(row?.RecordTime || '');
+    const ms = /^\/Date\((\d+)/.exec(t)?.[1];
+    const d = ms ? new Date(+ms) : new Date(t.replace(' ', 'T') + (/[+Z]/.test(t.slice(10)) ? '' : '+08:00'));
+    return Number.isNaN(d.getTime()) ? 0 : d.getTime();
+  };
+  function lastSession(rows, gap = 30 * 60000) {
+    const list = (rows || []).filter((r) => r && timeOf(r));
+    if (!list.length) return null;
+    const machine = String(list[0].MachineID ?? ''),
+      session = [list[0]];
+    for (let i = 1; i < list.length; i++) {
+      if (String(list[i].MachineID ?? '') !== machine || timeOf(session.at(-1)) - timeOf(list[i]) > gap)
+        break;
+      session.push(list[i]);
+    }
+    return { machine, rows: session, end: timeOf(session[0]), start: timeOf(session.at(-1)) };
+  }
+  /* The official page 玩家游戏参数详情 (ReplyTextItem/GetAllList for that machine): the player's figures and
+     the machine's 点灯状态. Left out: 新增金币 (the machine passes the gold of that game; without it the figure
+     is the service's own, of unclear meaning) and the advertisement rows (ItemType 0). */
+  const SKIP_ITEMS = [0, 10];
+  function lastPlayCard(session, items, h) {
+    const e = h.esc;
+    if (!session) return '';
+    const clock = (ms) =>
+      new Date(ms).toLocaleString('zh-CN', {
+        timeZone: 'Asia/Shanghai',
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    const hm = (ms) =>
+      new Date(ms).toLocaleTimeString('zh-CN', {
+        timeZone: 'Asia/Shanghai',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    const ago = Math.max(0, Date.now() - session.end),
+      agoText =
+        ago < 60000
+          ? '刚刚'
+          : ago < 3600000
+            ? Math.round(ago / 60000) + ' 分钟前'
+            : ago < 86400000
+              ? Math.round(ago / 3600000) + ' 小时前'
+              : Math.round(ago / 86400000) + ' 天前';
+    const list = (Array.isArray(items) ? items : []).filter(
+      (x) => x && x.IsEnabled !== false && !SKIP_ITEMS.includes(Number(x.ItemType)),
+    );
+    const light = list.find((x) => Number(x.ItemType) === 8),
+      figures = list.filter((x) => x !== light);
+    const scores = session.rows.map(score),
+      percents = scores.map((x) => x.percent).filter((x) => x !== null);
+    return `<section class="last-play" aria-label="上次游玩"><header><h4>上次游玩</h4><span class="last-play-when">${e(agoText)} · ${e(session.rows.length > 1 ? clock(session.start) + ' – ' + hm(session.end) : clock(session.end))}</span><small id="lastPlaySync" class="last-play-sync"></small></header><div class="last-play-stats"><div><small>这次游玩</small><b>${session.rows.length} 首</b></div><div><small>平均准确率</small><b>${percents.length ? (percents.reduce((a, b) => a + b, 0) / percents.length).toFixed(2) + '%' : '—'}</b></div><div><small>全连</small><b>${scores.filter(noMiss).length} 首</b></div></div>${light ? `<p class="last-play-light"><span>💡 ${e(light.Title || '点灯状态')}</span>${e(String(light.ContentText ?? light.Content ?? '')).replace(/\r?\n/g, '<br>')}</p>` : ''}${figures.length ? `<dl class="last-play-figures">${figures.map((x) => `<div><dt>${e(x.Title || '')}</dt><dd>${e(String(x.ContentText ?? x.Content ?? '—'))}</dd></div>`).join('')}</dl>` : ''}<p class="field-hint">机台扫码后看到的“玩家游戏参数详情”，按你最近一次游玩的机台读取；打开本页时每分钟自动同步一次。</p></section>`;
+  }
   root.DCAccountRecords = {
+    lastSession,
+    lastPlayCard,
     SONG_GROUPS,
     OLD_TAGS,
     oldTag,

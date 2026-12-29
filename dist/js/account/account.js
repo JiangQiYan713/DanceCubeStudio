@@ -445,7 +445,7 @@
       const text = await response.text();
       let data = text;
       try {
-        data = text ? JSON.parse(text) : null;
+        data = text ? JSON.parse(A.exactIds(text)) : null;
       } catch {}
       if ((response.status === 401 || data?.error === 'invalid_token') && !pending) {
         const refused = Error('登录已失效，请重新登录');
@@ -1366,12 +1366,44 @@
   async function recentPlays(run) {
     const rows = A.list(await request('/api/User/GetLastPlay')).slice(0, 30);
     if (run !== viewRun) return;
-    content().innerHTML = `<div class="account-list-heading"><h4>最近 ${rows.length} 次游玩</h4><button id="listRefresh">刷新</button></div>${R.recentSummary(rows)}<div id="recordRows" class="play-list"></div>`;
+    content().innerHTML = `<div class="account-list-heading"><h4>最近 ${rows.length} 次游玩</h4><button id="listRefresh">刷新</button></div><div id="lastPlay"></div>${R.recentSummary(rows)}<div id="recordRows" class="play-list"></div>`;
     $('listRefresh').onclick = render;
     $('recordRows').innerHTML =
       rows.map((row, i) => R.playRow(row, i, { esc: hooks.esc })).join('') ||
       '<p class="empty-state">还没有游玩记录</p>';
     fillCovers(rows, (row, i) => R.playRow(row, i, { esc: hooks.esc }));
+    // 6.18.17 上次游玩: the official 玩家游戏参数详情 for the last machine, kept in step while this page is open
+    const newest = (list) => String(list[0]?.RecordTime || '') + ':' + list.length;
+    const drawLast = async (list) => {
+      const session = R.lastSession(list);
+      if (!session) return;
+      let items = [];
+      if (session.machine && session.machine !== '0')
+        items = await request('/api/ReplyTextItem/GetAllList', {
+          params: { machineId: session.machine, gold: '' },
+        }).catch(() => []);
+      if (run !== viewRun || !$('lastPlay')) return;
+      $('lastPlay').innerHTML = R.lastPlayCard(session, items, { esc: hooks.esc });
+      synced();
+    };
+    const synced = () => {
+      if ($('lastPlaySync'))
+        $('lastPlaySync').textContent = '已同步 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    };
+    drawLast(rows).catch(() => {});
+    const seen = newest(rows);
+    const timer = setInterval(async () => {
+      if (run !== viewRun || !$('lastPlay')) return clearInterval(timer);
+      if (document.hidden) return;
+      try {
+        const now = A.list(await request('/api/User/GetLastPlay')).slice(0, 30);
+        if (run !== viewRun) return clearInterval(timer);
+        if (newest(now) !== seen) {
+          clearInterval(timer);
+          recentPlays(run).catch(() => {}); // new plays: the whole list again
+        } else await drawLast(now);
+      } catch {}
+    }, 60000);
   }
   /* 最佳成绩 (6.6.0): one row per song and difficulty. Every condition is free; 不限 leaves it out. */
   const BEST_SORTS = [
