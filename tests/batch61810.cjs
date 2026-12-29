@@ -216,7 +216,7 @@ const h = (part) => ({
   assert.ok(!body.querySelector('.topic-photos a'));
   body.querySelector('.topic-card [data-image]').click();
   assert.ok(d.querySelector('.image-view'), 'viewer open');
-  assert.equal(d.querySelector('.image-view-info b').textContent, '1_2.jpg');
+  assert.equal(d.querySelector('.image-view-head b').textContent, '1_2.jpg'); // 6.18.17: the name in the title bar
   const img = d.querySelector('.image-view img');
   await until(() => img.getAttribute('src') === 'blob:https://fixture.invalid/1', 'read as a blob');
   Object.defineProperty(img, 'naturalWidth', { value: 640 });

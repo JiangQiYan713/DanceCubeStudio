@@ -35,12 +35,13 @@
   }
 
   /** Shows one picture. url: an official address (already passed through mediaURL); esc: HTML escaping. */
-  async function open(url, esc, { title = '' } = {}) {
+  async function open(url, esc, { title = '', fit = false } = {}) {
     close();
     const name = nameOf(url);
     layer = document.createElement('div');
-    layer.className = 'image-view';
-    layer.innerHTML = `<div class="image-view-stage"><img alt="${esc(title || name)}" draggable="false" referrerpolicy="no-referrer"></div><button type="button" class="image-view-close" aria-label="关闭"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg></button><div class="image-view-info"><b>${esc(name)}</b><span data-image-facts>正在读取…</span><small>双指或滚轮缩放 · 双击放大 / 还原</small></div>`;
+    layer.className = 'image-view' + (fit ? ' image-view-fit' : '');
+    // 6.18.17: a window over the page (title bar, the picture, its details), not the whole screen
+    layer.innerHTML = `<div class="image-view-window"><header class="image-view-head"><b>${esc(title || name)}</b><button type="button" class="image-view-close" aria-label="关闭"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg></button></header><div class="image-view-stage"><img alt="${esc(title || name)}" draggable="false" referrerpolicy="no-referrer"></div><div class="image-view-info"><span>${esc(name)}</span><span data-image-facts>正在读取…</span><small>双指或滚轮缩放 · 双击放大 / 还原</small></div></div>`;
     layer.setAttribute('role', 'dialog');
     layer.setAttribute('aria-modal', 'true');
     layer.setAttribute('aria-label', '查看图片');
@@ -54,6 +55,9 @@
     layer.querySelector('.image-view-close').focus();
     stage.onclick = (event) => {
       if (event.target === stage && view.scale === 1) close();
+    };
+    layer.onclick = (event) => {
+      if (event.target === layer) close();
     };
 
     // zoom and move
@@ -159,5 +163,14 @@
       img.onerror = () => layer === mine && (facts.textContent = '图片读取失败');
     }
   }
+  // 6.18.17: anything marked data-zoom-image (a player's avatar) opens in the viewer
+  const escape = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  root.document?.addEventListener('click', (event) => {
+    const el = event.target.closest?.('[data-zoom-image]');
+    if (!el?.dataset.zoomImage) return;
+    event.preventDefault();
+    event.stopPropagation();
+    open(el.dataset.zoomImage, escape, { title: el.dataset.zoomTitle || '', fit: true });
+  });
   root.DCImageView = { open, close, nameOf, formatOf, kb };
 })(window);

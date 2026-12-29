@@ -114,7 +114,7 @@
     const face = A.mediaURL(info.HeadimgURL || info.HeadImgUrl),
       frame = A.mediaURL(info.HeadimgBoxPath),
       title = A.mediaURL(info.TitleUrl);
-    return `<div class="profile-portrait ${title ? 'has-title' : ''}"><div class="portrait-face">${face ? `<img src="${e(face)}" alt="公开头像" referrerpolicy="no-referrer">` : '♙'}</div>${frame ? `<img class="portrait-frame" src="${e(frame)}" alt="公开头像框" referrerpolicy="no-referrer">` : ''}${title ? `<img class="portrait-title" src="${e(title)}" alt="公开称号" referrerpolicy="no-referrer">` : ''}</div>`;
+    return `<div class="profile-portrait ${title ? 'has-title' : ''}"><div class="portrait-face"${face ? ` data-zoom-image="${e(face)}" data-zoom-title="${e((info.UserName || '玩家') + ' 的头像')}" role="button" tabindex="0" title="查看头像"` : ''}>${face ? `<img src="${e(face)}" alt="公开头像" referrerpolicy="no-referrer">` : '♙'}</div>${frame ? `<img class="portrait-frame" src="${e(frame)}" alt="公开头像框" referrerpolicy="no-referrer">` : ''}${title ? `<img class="portrait-title" src="${e(title)}" alt="公开称号" referrerpolicy="no-referrer">` : ''}</div>`;
   }
   async function render(h) {
     const { request, esc: e, body, status, isCurrent } = h;

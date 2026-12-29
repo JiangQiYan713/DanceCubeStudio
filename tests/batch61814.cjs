@@ -1,7 +1,6 @@
 'use strict';
-/* 6.18.14: 私信 rows keep “名字 | ID” on the first line (the preview no longer replaces the ID); tabs by year of
-   the last message, newest first, only years with conversations; conversations with unread messages are not
-   read and take the year of the one above; 最近游玩 / 最佳成绩 rows show “曲名 | 歌曲 ID”. */
+/* 6.18.14: 私信 rows keep “名字 | ID” on the first line (the preview no longer replaces the ID); (6.18.17: the
+   year tabs are gone: nothing is read per conversation for the list); 最近游玩 / 最佳成绩 rows show “曲名 | 歌曲 ID”. */
 const distFile = require('./dist-file.cjs');
 const fs = require('node:fs'),
   assert = require('node:assert/strict'),
@@ -62,30 +61,20 @@ const request = async (path, { params = {} } = {}) => {
     isCurrent: () => true,
     openPlayer: () => {},
   });
-  // the ID on the first line, before and after the preview
+  // the ID on the first line; 6.18.17: no year tabs and nothing read per conversation for the list
   const first = (id) =>
     body.querySelector(`[data-chat="${chats.findIndex((c) => c.UserID === id)}"] .chat-name`);
   assert.match(first(501).textContent, /^甲 \| 501$/);
   assert.equal(first(501).querySelector('.row-id').textContent, ' | 501');
-  await until(() => !/还剩/.test(body.querySelector('#chatYearsLoad').textContent), 'every time read');
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(!body.querySelector('.chat-years'), 'no year tabs');
+  assert.ok(!calls.some((c) => c[0] === '/api/Message/GetMessageListByOtherID'), 'nothing read for the list');
+  assert.equal(body.querySelectorAll('.chat-list > li:not([hidden])').length, chats.length);
+  // opening one reads it; its row then shows the last message and keeps the ID
+  body.querySelector('[data-chat="0"]').click();
+  await until(() => /你好 501/.test(body.querySelector('[data-chat="0"] small').textContent), 'last message');
   assert.match(first(501).textContent, /^甲 \| 501$/, 'the preview does not replace the ID');
-  assert.match(body.querySelector('[data-chat="0"] small').textContent, /你好 501/);
-  // unread is not read
-  assert.ok(!calls.some((c) => c[1].otherId === 503));
-  // tabs: this year, last year, three years ago; none for two years ago
-  const tabs = [...body.querySelectorAll('.chat-years [data-year]')].map((b) => +b.textContent);
-  assert.deepEqual(tabs, [now, now - 1, now - 3]);
-  const shown = () =>
-    [...body.querySelectorAll('.chat-list > li')]
-      .filter((li) => !li.hidden)
-      .map((li) => li.querySelector('b').textContent)
-      .join('');
-  assert.equal(body.querySelector('.chat-years [aria-selected="true"]').textContent, String(now));
-  assert.equal(shown(), '甲');
-  body.querySelector(`[data-year="${now - 1}"]`).click();
-  assert.equal(shown(), '乙丙丁', 'unread 丙 takes the year of 乙 above it');
-  body.querySelector(`[data-year="${now - 3}"]`).click();
-  assert.equal(shown(), '戊己', 'no time: the year above');
+  assert.equal(calls.filter((c) => c[0] === '/api/Message/GetMessageListByOtherID').length, 1);
 
   // records: “曲名 | 歌曲 ID”
   const play = {

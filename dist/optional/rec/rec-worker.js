@@ -2,10 +2,10 @@
 // (6.17.13: an optional component; started from a blob the scripts are already in — see rec-lab.js)
 if (!self.DC_REC_BUNDLED)
   importScripts(
-    '../../js/core/core.js?v=6.18.16',
-    '../../js/rec/rec-core.js?v=6.18.16',
-    'rec-robust.js?v=6.18.16',
-    'rec-continuity.js?v=6.18.16',
+    '../../js/core/core.js?v=6.18.17',
+    '../../js/rec/rec-core.js?v=6.18.17',
+    'rec-robust.js?v=6.18.17',
+    'rec-continuity.js?v=6.18.17',
   );
 let tracker,
   background,

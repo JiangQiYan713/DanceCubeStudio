@@ -3370,9 +3370,41 @@ html[data-device='phone'] .guest-entries {
   position: fixed;
   inset: 0;
   z-index: 10050;
-  background: rgb(0 0 0 / 0.88);
+  background: rgb(0 0 0 / 0.72);
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  place-items: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+/* 6.18.17: the viewer is a window */
+.image-view-window {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(960px, 100%);
+  height: min(88dvh, 100%);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+}
+.image-view-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.image-view-head b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.image-view-window .image-view-stage {
+  background: rgb(0 0 0 / 0.55);
 }
 .image-view-stage {
   position: relative;
@@ -3391,14 +3423,12 @@ html[data-device='phone'] .guest-entries {
 }
 /* 6.18.16: a drawn cross in the middle of a round glass button (the × letter sat off centre on phones) */
 .image-view-close {
-  position: absolute;
-  top: max(12px, env(safe-area-inset-top));
-  right: max(12px, env(safe-area-inset-right));
-  z-index: 2;
+  position: static;
+  flex: none;
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
   min-width: 0;
   min-height: 0;
   padding: 0;
@@ -3427,14 +3457,15 @@ html[data-device='phone'] .guest-entries {
 .image-view-info {
   display: grid;
   gap: 2px;
-  padding: 10px 16px max(12px, env(safe-area-inset-bottom));
-  color: #eee;
-  background: rgb(0 0 0 / 0.6);
+  padding: 10px 16px 12px;
+  color: var(--text);
+  background: var(--panel2);
+  border-top: 1px solid var(--border);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 .image-view-info small {
-  color: #aaa;
+  color: var(--muted);
 }
 .topic-photo {
   padding: 0;
@@ -3766,4 +3797,117 @@ html[data-device='phone'] .bag-filters select {
 }
 .login-agree.login-agree-first:has(input:not(:checked)) {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+/* 6.18.17: the bar is its own card above the page: ‹ 概览 on the left, 切换账号 on the right */
+.account-page .account-bar {
+  margin: max(10px, env(safe-area-inset-top)) 12px 10px;
+  padding: 6px 8px;
+  min-height: 56px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 8%);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+}
+html[data-device='phone'] .account-page .account-bar {
+  min-height: 56px;
+  margin: max(8px, env(safe-area-inset-top)) 10px 8px;
+  padding: 6px max(8px, env(safe-area-inset-right)) 6px max(6px, env(safe-area-inset-left));
+}
+.account-page .account-bar h2 {
+  text-align: center;
+  font-size: 15px;
+}
+#accountBack.account-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  width: auto;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 12px 0 6px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+}
+#accountBack.account-home .icon {
+  width: 20px;
+  height: 20px;
+}
+.account-page .account-switch {
+  flex: none;
+  min-height: 40px;
+  white-space: nowrap;
+}
+.account-page .account-frame {
+  margin: 0 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--panel);
+}
+html[data-device='phone'] .account-page .account-frame {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  background: none;
+}
+/* 6.18.17: frames as the official pictures expect them — the frame about 163 % of the face (as on the profile:
+   124 px around 76 px), and the face square (slightly rounded) when a frame is worn, since some frames are
+   drawn for a square avatar. Before, the picker drew the frame at 132 %, so its ring sat on the face. */
+.account-face-box:has(.account-face-frame) {
+  width: 104px;
+  height: 104px;
+}
+.account-face-box:has(.account-face-frame) .account-face.large {
+  width: 64px;
+  height: 64px;
+  border-radius: 10%;
+  outline: 0;
+}
+.account-face-box .account-face-frame {
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  width: 163%;
+  height: 163%;
+  max-width: none;
+  transform: translate(-50%, -50%);
+}
+.account-face-box:has(.account-face-frame) .account-face-frame {
+  width: 104px;
+  height: 104px;
+}
+.chat-face-box:has(.chat-face-frame) {
+  width: 54px;
+  height: 54px;
+  margin: 0 2px;
+}
+.chat-face-box:has(.chat-face-frame) .msg-face {
+  width: 33px;
+  height: 33px;
+  border-radius: 10%;
+}
+.chat-face-box .chat-face-frame {
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  transform: translate(-50%, -50%);
+}
+.profile-portrait:has(.portrait-frame) .portrait-face {
+  border-radius: 10%;
+}
+
+.portrait-face[data-zoom-image] {
+  cursor: zoom-in;
+}
+/* small pictures (avatars) fill the window */
+.image-view-fit .image-view-stage img {
+  width: min(100%, 100%);
+  height: 100%;
+  object-fit: contain;
 }

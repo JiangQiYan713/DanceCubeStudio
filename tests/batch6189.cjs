@@ -1,6 +1,6 @@
 'use strict';
 /* 6.18.9: 系统通知 categories (by priority), new keywords, jumps to a topic / custom chart, unread shown as
-   有 / 没有, mark all read; 私信 previews only for conversations without unread messages, sending plain text
+   有 / 没有, mark all read; 私信 (6.18.17: no previews read for the list), sending plain text
    by default and HTML when asked; 发布话题 with the official payload; another player's best scores drawn like
    one's own (difficulty, time, cover). Shapes as the official service answers. */
 const distFile = require('./dist-file.cjs');
@@ -208,16 +208,13 @@ const h = (part) => ({
   assert.equal(calls.find((c) => c[1] === '/api/Message/SetRead')[2].msgType, 1);
   await until(() => body.querySelector('#msgUnread').textContent === '没有未读', 'none unread now');
 
-  // chats: previews only where nothing is unread (reading would mark it read)
+  // chats: 6.18.17 — no conversation is read for the list (neither preview nor time)
   await M.render(h('chats'));
   assert.equal(body.querySelectorAll('[data-chat]').length, 2, 'the system row (UserID 0) is left out');
-  await until(() => /最后一条 201/.test(body.textContent), 'preview of a read conversation');
-  assert.ok(body.querySelector('[data-chat="0"] time').textContent.includes('2026'));
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(!calls.some((c) => c[1] === '/api/Message/GetMessageListByOtherID'), 'nothing read for the list');
+  assert.match(body.querySelector('[data-chat="0"] small').textContent, /点开查看消息/);
   assert.ok(/2 条未读/.test(body.querySelector('[data-chat="1"]').textContent));
-  assert.ok(
-    !calls.some((c) => c[1] === '/api/Message/GetMessageListByOtherID' && c[2].otherId === 202),
-    'an unread conversation is not read for a preview',
-  );
   // sending: plain text by default, formats only when asked
   body.querySelector('[data-chat="0"]').click();
   await until(() => body.querySelector('#msgChat .chat-talk'), 'conversation');

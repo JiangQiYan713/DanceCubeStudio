@@ -206,7 +206,7 @@ const tab = (id) => doc.querySelector('[data-account-tab="' + id + '"]').click()
     const home = doc.getElementById('officialMetrics').textContent;
     for (const word of ['战力与成就', '积分', '金币与星券', '战绩与天梯', '满分成绩', '满分率'])
       assert(home.includes(word), word);
-    assert.equal(doc.getElementById('accountSwitch').textContent.trim(), '官方账号管理');
+    assert.equal(doc.getElementById('accountSwitch').textContent.trim(), '切换账号'); // 6.18.17: renamed
     assert(!calls.some((c) => c.url.pathname.endsWith('/GetLvRatioHistory')), 'the chart waits for a tap');
 
     // Best scores: one row per song and difficulty, deduplicated, newest first.
