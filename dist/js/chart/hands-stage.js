@@ -231,6 +231,9 @@
       answer = null,
       // 6.18.7 主音量 (0–100): the song and the 正解音 go through it
       volume = 100,
+      // 6.18.19 预留: seconds before the first note where playing from the start begins (two beats, like
+      // the two beats before the editor's writable area), so the robot does not start on the first frame
+      lead = 0,
     },
   ) {
     const COLORS = { ...(SCHEMES[colors] || SCHEMES['blue-gold']), body: BODY },
@@ -261,7 +264,8 @@
       usesElbow = { L: tr.LE.length > 0, R: tr.RE.length > 0 },
       usesKnee = tr.K.length > 0,
       last = report.notes.reduce((m, n) => Math.max(m, n.end ?? n.t, n.t), 0),
-      first = report.notes.length ? report.notes[0].t : 0;
+      first = report.notes.length ? report.notes[0].t : 0,
+      begin = lead > 0 ? first - lead : Math.max(0, first - 1.5);
 
     /* The texture and where its pixels sit on the plane. */
     /*
@@ -997,7 +1001,15 @@
       return out;
     }
     /* Runs in slices of ~30 ms so the page stays responsive; resolves with the totals (null if closed). */
-    async function effort(step = 1 / 60) {
+    /* 6.18.19: worked out once (the window's figures and the preparation share it). */
+    let effortRun = null;
+    function effort(step = 1 / 60, progress = null) {
+      if (step === 1 / 60 && effortRun) return effortRun;
+      const run = effortWork(step, progress);
+      if (step === 1 / 60) effortRun = run.then((x) => x || ((effortRun = null), x));
+      return run;
+    }
+    async function effortWork(step, progress) {
       const from = Math.max(0, first - 0.5),
         to = last + 0.5,
         by = { arms: 0, torso: 0, legs: 0 },
@@ -1009,6 +1021,7 @@
         slice = Date.now();
       for (let t = from + step; t <= to; t += step) {
         if (Date.now() - slice > 30) {
+          progress?.((t - from) / (to - from));
           await new Promise((done) => setTimeout(done, 0));
           if (dead) return null;
           slice = Date.now();
@@ -1326,7 +1339,7 @@
     let yaw = 0,
       playing = false,
       speed = 1,
-      clock = Math.max(0, first - 1.5),
+      clock = begin,
       started = 0,
       startClock = 0,
       frame = 0,
@@ -1688,7 +1701,7 @@
     }
     function play() {
       if (playing) return;
-      if (clock >= last + 1) clock = Math.max(0, first - 1);
+      if (clock >= last + 1) clock = begin;
       playing = true;
       startClock = clock;
       if (sound) {
@@ -1742,6 +1755,59 @@
         });
       } catch {}
     }
+    /*
+     * 6.18.19 准备: everything the first seconds of playing would otherwise work out between frames — the
+     * planned making way, the simulated effort (power curve, stamina, faces), the 正解音 sound and a first
+     * picture — done before playing is allowed. Doing it while playing made the opening stutter.
+     * progress(share 0–1, what) reports along the way.
+     */
+    let prepared = null;
+    function prepare(progress = () => {}) {
+      prepared ||= (async () => {
+        const tick = () => new Promise((done) => setTimeout(done, 0));
+        progress(0, '规划动作');
+        await tick();
+        planOf();
+        progress(0.08, '模拟体力');
+        await tick();
+        const x = await effort(1 / 60, (k) => progress(0.08 + 0.8 * k, '模拟体力'));
+        if (dead) return null;
+        progress(0.9, '体力与功率曲线');
+        await tick();
+        fatigueOf();
+        powerOf();
+        progress(0.95, '正解音');
+        const p = answer?.prefs,
+          Player = root.DCBeatSound?.Player;
+        if (sound && p?.enabled && Player) {
+          try {
+            answers ||= new Player({ audio: () => sound.ctx, output: () => mainOut() });
+            answers.setRecord(answer.record || null);
+            await answers.prepare(p).catch(() => answers.prepare({ type: 'wood' }));
+          } catch {}
+        }
+        if (dead) return null;
+        // the skin's pictures, then a few frames over the opening notes (pictures decoded and effects made
+        // the first time they are drawn)
+        progress(0.97, '载入皮肤');
+        try {
+          await panel?.prepare?.();
+        } catch {}
+        const keep = clock,
+          times = [...new Set(report.notes.slice(0, 40).map((n) => n.t))].slice(0, 12);
+        for (const t of times) {
+          if (dead) return null;
+          clock = t + 0.05;
+          draw();
+          await tick();
+        }
+        clock = keep;
+        draw();
+        progress(1, '准备完成');
+        return x;
+      })();
+      return prepared;
+    }
     function pause() {
       if (!playing) return;
       clock = now();
@@ -1753,7 +1819,7 @@
     function seek(t) {
       const was = playing;
       if (was) pause();
-      clock = Math.max(0, t);
+      clock = Math.max(Math.min(0, begin), t);
       if (was) play();
       else draw();
     }
@@ -1808,6 +1874,11 @@
       pause,
       seek,
       draw,
+      prepare,
+      /** Where playing from the start begins (two beats before the first note when `lead` is given). */
+      get begin() {
+        return begin;
+      },
       /** The pose at time t, for checks: bone lengths, head and lanes. */
       pose(t) {
         const limbs = limbsAt(t);

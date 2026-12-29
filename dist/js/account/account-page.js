@@ -77,9 +77,11 @@
     const face = (user, size = '') => {
       const kept = (user?.id && root.DCAccountFaces?.get(user.id)) || {},
         src = kept.face || user?.avatar,
+        // 6.18.19: the kept copy of the frame, else its official address (shown while online)
+        frame = kept.frame || user?.frame || '',
         inner = `<span class="account-face ${size}">${src ? `<img src="${e(src)}" alt="" referrerpolicy="no-referrer">` : icon('user')}</span>`;
-      return size === 'large' && kept.frame
-        ? `<span class="account-face-box">${inner}<img class="account-face-frame" src="${e(kept.frame)}" alt="" aria-hidden="true"></span>`
+      return size === 'large' && frame
+        ? `<span class="account-face-box">${inner}<img class="account-face-frame" src="${e(frame)}" alt="" aria-hidden="true" referrerpolicy="no-referrer"></span>`
         : inner;
     };
 
@@ -99,20 +101,19 @@
       page.id = 'accountPage';
       page.className = 'account-page';
       page.setAttribute('aria-label', '舞立方账号');
-      page.innerHTML = `<header class="account-bar"><button id="accountBack" class="account-home" aria-label="返回概览">${icon('back')}<span id="accountBackText">概览</span></button><h2 id="accountTitle"></h2><button id="accountSwitch" class="account-switch" aria-haspopup="dialog" title="切换账号"></button></header><div class="account-frame"><aside class="account-side"><div id="accountHero" class="account-hero"></div><button id="accountScan" class="primary account-scan-button">${icon('scan')}<span>扫码登录机台</span></button><nav class="account-tabs" aria-label="账号功能">${SECTIONS.map(
+      page.innerHTML = `<header class="account-bar"><button id="accountBack" class="account-home" aria-label="离开账号页">${icon('back')}<span id="accountBackText">返回</span></button><button id="accountOverview" class="account-overview" aria-label="账号概览">${icon('home')}<span>概览</span></button><span class="account-bar-space"></span><button id="accountSwitch" class="account-switch" aria-haspopup="dialog" title="切换账号"></button></header><div class="account-frame"><aside class="account-side"><div id="accountHero" class="account-hero"></div><button id="accountScan" class="primary account-scan-button">${icon('scan')}<span>扫码登录机台</span></button><nav class="account-tabs" aria-label="账号功能">${SECTIONS.map(
         ([title, items]) =>
           `<div class="account-tab-group"><h3>${title}</h3><div>${items.map(([key, label, name]) => `<button data-account-tab="${key}">${icon(name)}<span>${label}</span></button>`).join('')}</div></div>`,
       ).join(
         '',
-      )}</nav><button id="accountLogout" class="danger-text">退出此账号</button></aside><div class="account-content"><p id="accountMessage" class="account-message" role="status"></p><div id="accountLoading" class="account-loading" hidden><label id="accountLoadingText"></label><progress id="accountLoadProgress" max="1" value="0"></progress></div><div id="accountBody"></div><p class="account-footnote">第三方玩家工具，直接连接官方服务。只有点击保存、装备、机台显示或扫码登录才会提交操作；歌曲与编辑内容始终留在本机。<button id="accountLegal" class="text-button">法律与数据说明 ↗</button></p></div></div>`;
+      )}</nav><button id="accountLogout" class="danger-text">退出此账号</button></aside><div class="account-content"><header id="accountSectionHead" class="account-section-head"><h2 id="accountTitle"></h2></header><p id="accountMessage" class="account-message" role="status"></p><div id="accountLoading" class="account-loading" hidden><label id="accountLoadingText"></label><progress id="accountLoadProgress" max="1" value="0"></progress></div><div id="accountBody"></div><p class="account-footnote">第三方玩家工具，直接连接官方服务。只有点击保存、装备、机台显示或扫码登录才会提交操作；歌曲与编辑内容始终留在本机。<button id="accountLegal" class="text-button">法律与数据说明 ↗</button></p></div></div>`;
       document.body.append(page);
       // 6.18.17: ‹ 概览 goes straight to the overview from any section (switching accounts keeps the section
       // that was open; this is the way home); on the overview it leaves the page
-      $('accountBack').onclick = () => {
-        const usable = h.accounts().some((a) => a.active && !a.expired) || !!h.guest?.();
-        if (view !== 'overview' && usable) h.onSection('overview');
-        else hide();
-      };
+      // 6.18.19: the bar always holds 返回 (leave the page), 概览 (this account's home) and 切换账号; a
+      // section's own title sits inside the page's frame, under the bar.
+      $('accountBack').onclick = hide;
+      $('accountOverview').onclick = () => h.onSection('overview');
       $('accountSwitch').onclick = openPicker;
       $('accountScan').onclick = h.onScan;
       $('accountLegal').onclick = h.legal;
@@ -134,7 +135,9 @@
       document.documentElement.classList.add('account-open');
       page.dataset.view = next === 'overview' ? 'home' : ['login', 'scan'].includes(next) ? next : 'section';
       refresh();
-      if (moved) for (const el of [page, page.querySelector('.account-content')]) el.scrollTop = 0;
+      if (moved)
+        for (const el of [page, page.querySelector('.account-frame'), page.querySelector('.account-content')])
+          el.scrollTop = 0;
     }
     /* Everything outside the section body: name, avatar, active entry. */
     function refresh() {
@@ -144,10 +147,14 @@
       $('accountTitle').textContent =
         view === 'login' ? '登录舞立方账号' : view === 'scan' ? '扫码登录机台' : labels[view] || '';
       // Not the nickname: this opens the list of saved accounts, not the profile.
-      $('accountSwitch').innerHTML = `${group()}<span>${user ? '切换账号' : '选择账号'}</span>`;
-      const home = view !== 'overview' && (!!user || !!h.guest?.());
-      $('accountBackText').textContent = home ? '概览' : '返回';
-      $('accountBack').setAttribute('aria-label', home ? '返回概览' : '离开账号页');
+      // 6.18.19: the account being viewed (its face ringed), not the whole group
+      $('accountSwitch').innerHTML =
+        `<span class="account-switch-face">${face(user)}</span><span>${user ? '切换账号' : '选择账号'}</span>`;
+      const usable = (!!user && !account.expired) || !!h.guest?.();
+      $('accountOverview').hidden = !usable || ['login', 'scan'].includes(view);
+      $('accountOverview').classList.toggle('active', view === 'overview');
+      $('accountOverview').setAttribute('aria-current', view === 'overview' ? 'page' : 'false');
+      $('accountSectionHead').hidden = view === 'overview';
       const guest = !user && !!h.guest?.();
       $('accountHero').innerHTML = user
         ? `${h.portrait() || face(user, 'large')}<div><b>${e(user.name)}</b><small>ID ${e(user.id || '待读取')}</small><small>${account.expired ? '登录已过期' : '登录有效至 ' + until(account.expiresAt) + (account.renewable ? ' · 到期前自动续期' : '')}</small><button type="button" id="accountToken" class="account-token">Token 刷新与记录</button></div>`

@@ -265,6 +265,13 @@ function handsPanel(ch) {
         ys = all.map((p) => p[1]);
       return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     },
+    /** 6.18.19: the preview's pictures (holds, hit effects) loaded and decoded before playing. */
+    async prepare() {
+      await DCPreviewAssets.load?.();
+      await Promise.all(
+        [...(DCPreviewAssets.sprites?.values() || [])].map((img) => img.decode?.().catch(() => {})),
+      );
+    },
     paint(c, w, h, time, held, marks = null) {
       const l = classicFrame(c, w, h, s, { ...view, position: time, marks });
       DCPlayStatus.draw(c, l, status, held);

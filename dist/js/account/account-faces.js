@@ -67,29 +67,43 @@
     if (!/^image\//.test(blob.type) || blob.size > MAX) throw Error('不是可用的图片');
     return blob;
   }
-  /** Keeps the account's current avatar and frame (official addresses, already checked by mediaURL). */
+  /** Keeps the account's current avatar and frame (official addresses, already checked by mediaURL).
+      6.18.19: the two pictures are kept on their own — a picture that cannot be read keeps the copy there was
+      (or none) without dropping the other — and a missing copy is read again. The picture is kept as the
+      official file, so moving (animated) frames keep moving. */
   async function remember(id, faceUrl, frameUrl) {
     const k = key(id);
     if (!k) return false;
     await load();
+    faceUrl = faceUrl || '';
+    frameUrl = frameUrl || '';
     const old = (await run('readonly', (s) => s.get(k)).catch(() => null)) || {};
-    if (old.faceUrl === (faceUrl || '') && old.frameUrl === (frameUrl || '') && (old.face || !faceUrl)) {
-      const same = { ...old, at: Date.now() };
-      await run('readwrite', (s) => s.put(same, k)).catch(() => {});
-      if (urls.get(k)) urls.get(k).at = same.at;
-      return false;
-    }
-    const record = { faceUrl: faceUrl || '', frameUrl: frameUrl || '', at: Date.now() };
-    try {
-      record.face = old.faceUrl === record.faceUrl && old.face ? old.face : await fetchPicture(faceUrl);
-      record.frame = old.frameUrl === record.frameUrl && old.frame ? old.frame : await fetchPicture(frameUrl);
-    } catch {
-      return false; // offline or refused: keep what was there
-    }
-    await run('readwrite', (s) => s.put(record, k));
-    show(k, record);
-    root.dispatchEvent?.(new CustomEvent('dc-account-faces', { detail: { id: k } }));
-    return true;
+    const keep = async (name, url) => {
+      if (!url) return { url: '', blob: null };
+      if (old[name + 'Url'] === url && old[name]) return { url, blob: old[name] };
+      try {
+        return { url, blob: await fetchPicture(url) };
+      } catch {
+        // offline or refused: the old copy, if any, stays shown
+        return { url: old[name] ? old[name + 'Url'] : '', blob: old[name] || null, failed: true };
+      }
+    };
+    let f = await keep('face', faceUrl),
+      fr = await keep('frame', frameUrl);
+    // when a read failed (likely offline), an empty address does not clear the copy kept before either
+    const failed = f.failed || fr.failed,
+      kept = (name) => ({ url: old[name] ? old[name + 'Url'] : '', blob: old[name] || null });
+    if (failed && !faceUrl) f = kept('face');
+    if (failed && !frameUrl) fr = kept('frame');
+    const record = { faceUrl: f.url, face: f.blob, frameUrl: fr.url, frame: fr.blob, at: Date.now() };
+    const changed = record.face !== (old.face || null) || record.frame !== (old.frame || null);
+    // a failed read is tried again next time (not counted as checked)
+    if (failed) record.at = old.at || 0;
+    await run('readwrite', (s) => s.put(record, k)).catch(() => {});
+    if (changed || !urls.get(k)) show(k, record);
+    else urls.get(k).at = record.at;
+    if (changed) root.dispatchEvent?.(new CustomEvent('dc-account-faces', { detail: { id: k } }));
+    return changed;
   }
   async function forget(id) {
     const k = key(id);

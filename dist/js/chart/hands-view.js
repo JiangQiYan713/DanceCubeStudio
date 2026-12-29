@@ -13,7 +13,7 @@
     // 6.18.7: an optional component: its worker is made from the kept files (DCOptional.worker)
     worker ||= root.DCOptional
       ? await root.DCOptional.worker('hands')
-      : new Worker('js/chart/hands-worker.js?v=6.18.18');
+      : new Worker('js/chart/hands-worker.js?v=6.18.19');
     const id = ++asked,
       { bpm, timings, audioBeat, offset, mode } = chart,
       notes = chart.notes.map(({ id, lane, beat, end }) => ({ id, lane, beat, end: end ?? null }));
@@ -98,7 +98,7 @@
       return null;
     }
   }
-  function stage(h, report, sound) {
+  function stage(h, report, sound, chart = null) {
     const canvas = document.getElementById('handsCanvas');
     if (!canvas || !root.DCHandsStage) return;
     const clock = (t) => {
@@ -109,9 +109,12 @@
       playBtn = document.getElementById('handsPlay');
     let view = null,
       dragging = false; // the progress bar is not moved under the finger
+    // 6.18.19: two beats before the first note (the first tempo), as the editor keeps two beats unwritable
+    const bpm = Number(chart?.bpm) || 0;
     view = root.DCHandsStage.create(canvas, {
       report,
       sound,
+      lead: bpm > 0 ? 120 / bpm : 1.5,
       volume: h.volume?.() ?? 100,
       colors: h.colors,
       outline: h.outline !== false,
@@ -129,14 +132,42 @@
         if (!view || !shown) return;
         if (!dragging) seekBar.value = String(Math.round((t / view.duration) * 1000));
         shown.textContent = clock(t);
-        playBtn.textContent = view.playing ? '❚❚ 暂停' : '▶ 播放';
+        if (!playBtn.disabled) playBtn.textContent = view.playing ? '❚❚ 暂停' : '▶ 播放';
       },
     });
     view.draw();
     root.__handsDuration = view.duration; // for checks
     root.__handsSeek = (t) => view.seek(t);
     root.__handsPose = (t) => view.pose(t);
-    // Simulated effort, worked out from the 3D poses in the background (see DCHandsStage `effort`).
+    // 6.18.19 准备: playing waits until the stage has worked everything out, with a progress bar over the
+    // picture (simulated effort, power curve, 正解音); before, this ran during the first seconds of playing.
+    const prep = document.createElement('div');
+    prep.className = 'hands-prep';
+    prep.setAttribute('role', 'status');
+    prep.innerHTML =
+      '<b>正在准备 3D 演出</b><progress id="handsPrepBar" max="1" value="0"></progress><small id="handsPrepText">规划动作…</small>';
+    canvas.parentElement.insertBefore(prep, canvas.nextSibling);
+    prep.style.top = canvas.offsetTop + 'px';
+    prep.style.height = (canvas.offsetHeight || 200) + 'px';
+    playBtn.disabled = true;
+    playBtn.textContent = '准备中…';
+    const ready = view.prepare
+      ? view.prepare((k, what) => {
+          const bar = document.getElementById('handsPrepBar');
+          if (!bar) return;
+          bar.value = k;
+          document.getElementById('handsPrepText').textContent = `${what}… ${Math.round(k * 100)}%`;
+        })
+      : Promise.resolve(null);
+    ready
+      .catch(() => null)
+      .then(() => {
+        prep.remove();
+        if (!document.getElementById('handsPlay')) return;
+        playBtn.disabled = false;
+        playBtn.textContent = view.playing ? '❚❚ 暂停' : '▶ 播放';
+      });
+    // Simulated effort, worked out from the 3D poses (see DCHandsStage `effort`).
     view.effort?.().then((x) => {
       const cell = document.getElementById('handsEffort');
       if (!x || !cell) return;
@@ -146,7 +177,7 @@
         `平均 ${Math.round(x.power)} moW · 最累 5 秒 ${Math.round(x.peak5)} moW（${clock(x.peakAt)}）· 手臂 ${part('arms')} / 躯干 ${part('torso')} / 腿 ${part('legs')}`;
       root.__handsEffort = x;
     });
-    playBtn.onclick = () => (view.playing ? view.pause() : view.play());
+    playBtn.onclick = () => (view.playing ? view.pause() : !playBtn.disabled && view.play());
     seekBar.oninput = () => view.seek((+seekBar.value / 1000) * view.duration);
     seekBar.onpointerdown = () => (dragging = true);
     seekBar.onpointerup = seekBar.onpointercancel = seekBar.onchange = () => (dragging = false);
@@ -175,7 +206,7 @@
       if (h.chart() !== chart) return;
       h.hasAudio = !!sound;
       h.open(h.header('玩法分析 · 实验室') + view(h, data), true);
-      stage(h, data.report, sound);
+      stage(h, data.report, sound, chart);
       document.getElementById('handsThanks').onclick = h.thanks;
       for (const b of document.querySelectorAll('[data-hand-jump]'))
         b.onclick = () => b.dataset.handJump && h.jump(b.dataset.handJump);

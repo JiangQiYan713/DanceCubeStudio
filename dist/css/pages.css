@@ -2234,3 +2234,33 @@ html[data-device='phone'] dialog::backdrop {
   content-visibility: auto;
   contain-intrinsic-size: auto 80px;
 }
+/* 6.18.19 3D 演出准备：进度条盖在画面上，准备完才能播放 */
+.hands-stage {
+  position: relative;
+}
+html[data-device='tablet'] .hands-layout .hands-stage {
+  position: sticky;
+}
+.hands-prep {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 12px;
+  background: rgb(10 11 18 / 0.72);
+  color: #fff;
+  text-align: center;
+  pointer-events: none;
+}
+.hands-prep progress {
+  width: min(320px, 70vw);
+  height: 10px;
+}
+.hands-prep small {
+  color: rgb(255 255 255 / 0.75);
+  font-variant-numeric: tabular-nums;
+}

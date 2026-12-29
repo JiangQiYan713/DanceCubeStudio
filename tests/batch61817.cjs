@@ -51,14 +51,21 @@ const FACE = 'https://dance-user-file.oss-cn-shanghai.aliyuncs.com/head/1.jpg';
     legal() {},
   });
   page.show('bag');
-  assert.equal(d.getElementById('accountBackText').textContent, '概览');
+  // 6.18.19: 返回 · 概览 · 切换账号 always in the bar; the section title inside the frame
+  assert.equal(d.getElementById('accountBackText').textContent, '返回');
   assert.match(d.getElementById('accountSwitch').textContent, /切换账号/);
   assert.ok(!/官方账号管理/.test(d.getElementById('accountSwitch').textContent));
+  assert.ok(d.querySelector('.account-frame #accountSectionHead #accountTitle'), 'title inside the frame');
+  assert.equal(d.getElementById('accountTitle').textContent, '自制谱背包');
+  assert.ok(!d.getElementById('accountSectionHead').hidden);
+  assert.ok(!d.getElementById('accountOverview').hidden);
+  d.getElementById('accountOverview').click();
+  assert.equal([...sections].join(), 'overview', '概览 goes home');
+  page.show('overview');
+  assert.ok(d.getElementById('accountSectionHead').hidden, 'no section title on the overview');
+  assert.ok(d.getElementById('accountOverview').classList.contains('active'));
   d.getElementById('accountBack').click();
-  assert.deepEqual([...sections], ['overview'], '‹ 概览 goes home');
-  assert.equal(d.getElementById('accountBackText').textContent, '返回');
-  d.getElementById('accountBack').click();
-  assert.equal(closed, 1, 'on the overview it leaves');
+  assert.equal(closed, 1, '返回 leaves the page');
   // the frame CSS: the profile's proportions, a square face under a frame
   const css = fs.readFileSync(require('node:path').join(__dirname, '../dist/css/account.css'), 'utf8');
   assert.match(css, /\.account-face-box \.account-face-frame \{[^}]*width: 163%/);

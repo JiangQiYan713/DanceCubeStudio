@@ -3798,61 +3798,100 @@ html[data-device='phone'] .bag-filters select {
 .login-agree.login-agree-first:has(input:not(:checked)) {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
 }
-/* 6.18.17: the bar is its own card above the page: ‹ 概览 on the left, 切换账号 on the right */
+/* 6.18.19: the bar at the very top, always 返回 · 概览 · 切换账号 (the face of the account being viewed, ringed);
+   below it one large frame holds everything of this account, a section's title included. The frame scrolls
+   on a phone; on larger screens its two columns scroll on their own. */
 .account-page .account-bar {
-  margin: max(10px, env(safe-area-inset-top)) 12px 10px;
-  padding: 6px 8px;
-  min-height: 56px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
+  margin: 0;
+  min-height: calc(64px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0
+    max(10px, env(safe-area-inset-left));
+  gap: 8px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
   background: color-mix(in srgb, var(--panel) 92%, var(--accent) 8%);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+  box-shadow: 0 2px 14px rgb(0 0 0 / 0.22);
 }
 html[data-device='phone'] .account-page .account-bar {
-  min-height: 56px;
-  margin: max(8px, env(safe-area-inset-top)) 10px 8px;
-  padding: 6px max(8px, env(safe-area-inset-right)) 6px max(6px, env(safe-area-inset-left));
+  min-height: calc(64px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) max(10px, env(safe-area-inset-right)) 0
+    max(8px, env(safe-area-inset-left));
 }
-.account-page .account-bar h2 {
-  text-align: center;
-  font-size: 15px;
+.account-bar-space {
+  flex: 1;
 }
-#accountBack.account-home {
+#accountBack.account-home,
+.account-overview {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   width: auto;
-  height: 40px;
-  min-height: 40px;
-  padding: 0 12px 0 6px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 14px 0 8px;
   border-radius: 999px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
   flex: none;
 }
-#accountBack.account-home .icon {
+.account-overview {
+  padding: 0 14px 0 10px;
+}
+#accountBack.account-home .icon,
+.account-overview .icon {
   width: 20px;
   height: 20px;
 }
+.account-overview.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
+  color: var(--text);
+}
 .account-page .account-switch {
   flex: none;
-  min-height: 40px;
+  min-height: 44px;
   white-space: nowrap;
 }
+.account-switch-face .account-face {
+  width: 34px;
+  height: 34px;
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 4px var(--accent);
+}
 .account-page .account-frame {
-  margin: 0 12px 12px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
+  margin: 10px max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left));
+  border: 1.5px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  border-radius: 18px;
   overflow: hidden;
   background: var(--panel);
 }
 html[data-device='phone'] .account-page .account-frame {
+  margin: 8px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
+  border-radius: 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.account-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -4px 0 14px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--border);
+}
+.account-section-head[hidden] {
+  display: none;
+}
+.account-section-head h2 {
   margin: 0;
-  border: 0;
-  border-radius: 0;
-  overflow: visible;
-  background: none;
+  font-size: 18px;
 }
 /* 6.18.17: frames as the official pictures expect them — the frame about 163 % of the face (as on the profile:
    124 px around 76 px), and the face square (slightly rounded) when a frame is worn, since some frames are

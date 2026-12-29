@@ -27,6 +27,8 @@
       id: String(user.id || '').slice(0, 100),
       name: String(user.name || '舞立方用户').slice(0, 100),
       avatar: A.mediaURL(user.avatar) || '',
+      // 6.18.19: the official frame's address (the picture itself is kept by DCAccountFaces)
+      frame: A.mediaURL(user.frame) || '',
     };
   }
   class Accounts {
@@ -203,6 +205,7 @@
         name: info.UserName || info.Nickname || info.Name || item.user.name,
         avatar:
           info.HeadimgURL || info.HeadImgUrl || info.HeadImg || info.Avatar || info.Icon || item.user.avatar,
+        frame: 'HeadimgBoxPath' in info ? info.HeadimgBoxPath : item.user.frame,
       });
       // The id may only be known now: keep a single entry per person, the newest login.
       if (item.user.id)

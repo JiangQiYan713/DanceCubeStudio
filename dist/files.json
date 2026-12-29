@@ -1,11 +1,11 @@
 {
  "format": "dc-files-1",
- "version": "6.18.18",
+ "version": "6.18.19",
  "files": [
   {
    "path": "DEVELOPMENT.md",
-   "size": 86039,
-   "sha256": "2c5ff3098ae20ea4bbb7052acec8ca29d26f2b957943885e48b40b737bedc4fa"
+   "size": 87385,
+   "sha256": "5360ecd4feb67fcc800624d8f14234327a52eb2f716753e822b9b44370dff1b4"
   },
   {
    "path": "HANDS.md",
@@ -19,8 +19,8 @@
   },
   {
    "path": "README.md",
-   "size": 72497,
-   "sha256": "6ce8e891ef8ef8a91ffc641f5d03c60132137b947ca703cb8cc8afd0caed693d"
+   "size": 73650,
+   "sha256": "fa2e01ee57a21ccc26f6cedda3592362fbdbfaec215c8cfe3654963a34179652"
   },
   {
    "path": "THANKS.md",
@@ -35,7 +35,7 @@
   {
    "path": "app/analysis.js",
    "size": 14108,
-   "sha256": "584d18374bbbc51dcb83da5fd8997476807327199157dc87b3fa565754cafa8f"
+   "sha256": "0e753e193108f286cce708e48b485e455d45956e7262e780cdd903704580ee6b"
   },
   {
    "path": "app/background-dialog.js",
@@ -65,7 +65,7 @@
   {
    "path": "app/convert.js",
    "size": 19820,
-   "sha256": "d890bafe1a9a2f766bf53beea1a2232795f6e9729c623f5e32a7b5c0ed82e972"
+   "sha256": "045a86b7f51ca439ad37eca27be19ae4258f7d69658d64ec23a819b273270f62"
   },
   {
    "path": "app/covers.js",
@@ -114,8 +114,8 @@
   },
   {
    "path": "app/labs.js",
-   "size": 15739,
-   "sha256": "3a31e362d3d13d0e61e44ee99991235e95436db32c646c80ef5c803563e8713f"
+   "size": 16040,
+   "sha256": "58d856a93c7b9d18292f6743c083fec51af03cec958cbe947442dea58ce72cd6"
   },
   {
    "path": "app/library-sync.js",
@@ -125,7 +125,7 @@
   {
    "path": "app/library.js",
    "size": 42140,
-   "sha256": "380647f5dbca71084b85b1aba1ae438459d7975126708de837a1c41042e0b522"
+   "sha256": "974cc49c6e367f8735a202d8023c37f679b7de974d4703d1c6753793db01b5c6"
   },
   {
    "path": "app/media.js",
@@ -180,7 +180,7 @@
   {
    "path": "app/tempo.js",
    "size": 23732,
-   "sha256": "2609aa8cfd6e4de355beae711e77495ba9bd722b45933758e5cf3f096ad1cf30"
+   "sha256": "dd40f0c6e56bf28ba5820e9ce6bf5661d8af6367fc6657e8c3401a3711a7e793"
   },
   {
    "path": "app/transfer.js",
@@ -1524,8 +1524,8 @@
   },
   {
    "path": "css/account.css",
-   "size": 77163,
-   "sha256": "8ceb04311ed7ec5ef5692d33175b476189b81076538003bdc97a5ca4eda376d8"
+   "size": 78428,
+   "sha256": "b678c1a816477dd7f2b8e525513ba37d5e8c5dd528d77357e6be501b95388e45"
   },
   {
    "path": "css/base.css",
@@ -1549,8 +1549,8 @@
   },
   {
    "path": "css/pages.css",
-   "size": 45022,
-   "sha256": "136ae54a655328efb936d58d3f6a3105944c2c0d9e7bd6d74cae31816d132984"
+   "size": 45660,
+   "sha256": "cbcdbbcf6c7c531736c4b68da6e92578c172fdd5be294aac3d9500fdc8a7af20"
   },
   {
    "path": "css/phone.css",
@@ -1595,7 +1595,7 @@
   {
    "path": "index.html",
    "size": 52942,
-   "sha256": "927baf8eafe0373572e286061befe4de8b3d2f0da533c200d09ab13f08694a19"
+   "sha256": "f2dbea72c7872fb958de7cf8124c3c6a230bef67f8b046bd07ece422f09e163e"
   },
   {
    "path": "js/account/account-avatar.js",
@@ -1614,8 +1614,8 @@
   },
   {
    "path": "js/account/account-faces.js",
-   "size": 4178,
-   "sha256": "40745f161ac2353e8bad74725520be6c56746e96002503fcf6795d87f00d1cdb"
+   "size": 5087,
+   "sha256": "19807ef74bf30258b98fddc76d6170e811b8390ca9665c2a5b26c5441cf792ab"
   },
   {
    "path": "js/account/account-favorites.js",
@@ -1644,8 +1644,8 @@
   },
   {
    "path": "js/account/account-page.js",
-   "size": 17686,
-   "sha256": "18708dcb6711348390f53e273b1cd8edac7d8d437039930257ad2c5cc7170e6c"
+   "size": 18489,
+   "sha256": "fdb54b6182bf922e94249bb8febdfeae839fc3215fbea873c9fff1bb307ca325"
   },
   {
    "path": "js/account/account-people.js",
@@ -1675,7 +1675,7 @@
   {
    "path": "js/account/account-scan.js",
    "size": 7144,
-   "sha256": "bdcf5c70fab4e269476754277632ae2629c28c8de0d39f658956da87d99b014c"
+   "sha256": "76c0535f52355bf3bf7d3c9d405368a91c26f3538a7ad5a59115447d7b9ed11b"
   },
   {
    "path": "js/account/account-snapshots.js",
@@ -1684,8 +1684,8 @@
   },
   {
    "path": "js/account/account-store.js",
-   "size": 9099,
-   "sha256": "3db04bc1c66cf11a473a448617a2b26e905288c28016b33baab47527e40f6fd9"
+   "size": 9317,
+   "sha256": "b632ef7977936cf8ae6e4a42ca6c375be0764adbc15c8df084a531bdf781dcd9"
   },
   {
    "path": "js/account/account.js",
@@ -1710,12 +1710,12 @@
   {
    "path": "js/chart/align-worker.js",
    "size": 599,
-   "sha256": "38037e57e8eaacb5fea8e64e2c03974c937d166a21f89a47413f04b966d89eba"
+   "sha256": "332249815d61aa9da07107c198ea8fa8b4a017ab6342852f6aae78baf2a91c53"
   },
   {
    "path": "js/chart/analysis-worker.js",
    "size": 9039,
-   "sha256": "799b45b41ecc1bf91abcee7e54c3a72940f4e2ffee123146f072ef68369c7a47"
+   "sha256": "dd1e7cd91baac679756673ae8f88201f39060d1da26844258da20bb506d64450"
   },
   {
    "path": "js/chart/fenglv-hands.js",
@@ -1737,20 +1737,20 @@
   },
   {
    "path": "js/chart/hands-stage.js",
-   "size": 78031,
-   "sha256": "3a5e24fd0c1214ad1036e7f262eb6a3208f5166421ed6d59ba746802b344b03b",
+   "size": 80973,
+   "sha256": "b633ece8b16b9c01d9fd63e5cbecf25178121cfc72469558901759f4b548e61b",
    "optional": true
   },
   {
    "path": "js/chart/hands-view.js",
-   "size": 11070,
-   "sha256": "c9a3132d4a4103fc457072f2d18684cbfdf57e613779e8c87e5065fa3595baab",
+   "size": 12646,
+   "sha256": "9034a7a8ef86ce61f6392c42da618251e9c8bd847c4f1c71b89ebf51757b1b1f",
    "optional": true
   },
   {
    "path": "js/chart/hands-worker.js",
    "size": 1111,
-   "sha256": "635febc4f6c60d27bedb58cea8b55aa815032af0dcecc57adfe91010d6080e35",
+   "sha256": "c75df6b97d43bab500d8b9b0aabc946d0b91569e16770816fac3400f9b29c671",
    "optional": true
   },
   {
@@ -1985,7 +1985,7 @@
   {
    "path": "optional/rec/rec-lab.js",
    "size": 54720,
-   "sha256": "5c1e24c6e4c351d89723a3df87b0188d85a6742c002091de859d4f271b92a053",
+   "sha256": "2d1d62026463447e6b4ef4fec6d76ce80b81aa3ee4f82f0bda55d7b130903d25",
    "optional": true
   },
   {
@@ -2009,7 +2009,7 @@
   {
    "path": "optional/rec/rec-worker.js",
    "size": 2403,
-   "sha256": "874ebcd39064d2dcb629f77fefbc061e86fa770bc4a6614fce8ef3364c2dac61",
+   "sha256": "e382380822ecb9ee6c64ff2c7783e983630fd46df00b8ca0ef046a936de047f6",
    "optional": true
   },
   {
