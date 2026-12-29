@@ -540,7 +540,8 @@
         c += hold ? W.forearmHold : W.forearm;
         // (6.18.19: lying flat across the top edge, 1 + 4, in a 多押 chart's run of arm pairs, the forearm does
         // not point down — Burn combo 1117 and 1202)
-        const flatTop = group.armPair && p.keys.length === 2 && p.keys.includes(1) && p.keys.includes(4);
+        const flatTop =
+          (group.armPair || group.lockArm) && p.keys.length === 2 && p.keys.includes(1) && p.keys.includes(4);
         if (p.keys.some((k) => k === 1 || k === 4) && !flatTop) c += W.forearmHigh;
         if (
           p.keys.length === 1 &&
@@ -583,9 +584,17 @@
         // other with the hand (5867 Burn combo 476: 2+5+6 is left elbow 2, right elbow 6, right hand 5).
         // (6.18.19: not in a 多押 chart's run of arm pairs — there the forearm across both is how it is played,
         // even across the top: Burn combo 1117, right elbow on 14; combo 1202, left elbow on 14)
-        const pairRun = group.armPair && p.keys.length === 2;
+        const pairRun = (group.armPair || group.lockArm) && p.keys.length === 2;
         if (p.keys.length === 2 && !pairRun && !at[p.limb[0]] && state.limbs[p.limb[0]].busy <= t + EPS)
           c += 1;
+        // 6.18.22: across both sides on a hold and a tap (3 hold + 6): the forearm stays down over the other
+        // side for nothing — the hands take it (Burn combo 1253 / 1330: left hand on the 3 hold, right hand 6)
+        if (
+          p.keys.length === 2 &&
+          sideOf(p.keys[0]) !== sideOf(p.keys[1]) &&
+          Math.abs(group.byKey[p.keys[0]].te - group.byKey[p.keys[1]].te) > 0.1 + EPS
+        )
+          c += W.crossUneven;
         // (lying across both sides — 3 + 6, 1 + 4 — its elbow end is over there too: half of it, 6.17.12)
         if (p.keys.length === 2 && !pairRun && sideOf(p.keys[0]) !== sideOf(p.keys[1]))
           c += W.elbowReach * 0.5;
@@ -698,6 +707,29 @@
         .sort()
         .join('');
       if (!['LLE', 'RRE'].includes(limbs)) cost += W.oneArm;
+    }
+    // 6.18.22: one arm's hand and elbow across both sides on a hold and a tap (right hand on the 3 hold, right
+    // elbow on 6): as the forearm lying across them, the hands take it (Burn combo 1330)
+    for (const side of ['L', 'R']) {
+      const h = picks.find((p) => p.limb === side && p.keys.length === 1),
+        e = picks.find((p) => p.limb === side + 'E' && p.keys.length === 1);
+      if (
+        h &&
+        e &&
+        sideOf(h.keys[0]) !== sideOf(e.keys[0]) &&
+        Math.abs(group.byKey[h.keys[0]].te - group.byKey[e.keys[0]].te) > 0.1 + EPS
+      )
+        cost += W.crossUneven;
+    }
+    // 6.18.22 一肘压保护套: the locked pair by its arm only, and nothing else by that arm (see g.lockArm)
+    const armOf = (l) => (l === 'L' || l === 'LE' ? 'L' : l === 'R' || l === 'RE' ? 'R' : null);
+    if (group.lockArm && picks.length && !picks.every((p) => armOf(p.limb) === group.lockArm)) {
+      cost += W.lock;
+      for (const n of notes) n.why.push('保护套由一侧手臂压住');
+    }
+    if (group.focusAway && picks.some((p) => armOf(p.limb) === group.focusAway)) {
+      cost += W.lock;
+      for (const n of notes) n.why.push('压保护套的手臂不接单点');
     }
     // 6.18.19 全身打法: an arm pair split between the two hands costs (see g.armPair)
     if (
@@ -922,9 +954,53 @@
         g.notes.length === 2 &&
         Math.abs(g.notes[0].te - g.notes[1].te) < 0.1 + EPS &&
         (armChord(keys, 'LE') || armChord(keys, 'RE')) &&
+        // (6.18.22: side pairs only — a 14 between 25 and a 交互 is two hands, Burn combo 1044 / 1070; 14 and 36
+        // go to an elbow inside a run with one arm on a guard pair, see g.lockArm)
+        sideOf(keys[0]) === sideOf(keys[1]) &&
         near(groups[i - 1]) &&
         near(groups[i + 1]);
     });
+    // 6.18.22 一肘压保护套: in a 全身打法 chart, a guard pair on one side (1+2, 2+3 left; 4+5, 5+6 right) repeated
+    // three times or more, each time under 0.35 s after the last with one other press between, is that arm's
+    // throughout — hand and elbow, the elbow not turning — while the other side takes everything between and
+    // the single right after: single notes the other hand, a pair of the other arm that arm (Burn combo 1024:
+    // left arm on 12, right hand 4 / 3; 1050: right arm on 45, left hand 1 / 6; 1134: right arm on 45, left
+    // arm 12, left hand 6; 1193: right arm on 56, left arm 14, left hand 3). The other arm then plays for
+    // precision; passages of whole-body coordination (Burn combo 1253) have no such repeated pair.
+    if (fullBody) {
+      const SIDE = { 12: 'L', 23: 'L', 45: 'R', 56: 'R' },
+        pairOfGroup = (g) =>
+          g.notes.length === 2 && new Set(g.notes.map((n) => n.key)).size === 2 ? pairKey(g) : null;
+      for (let i = 0; i < groups.length; i++) {
+        const P = pairOfGroup(groups[i]);
+        if (!SIDE[P] || groups[i].lockArm) continue;
+        const at = [i];
+        for (let j = i + 1; j < groups.length; j++) {
+          const last = at.at(-1);
+          if (j - last > 2 || groups[j].t - groups[last].t > 0.35 + EPS) break;
+          if (pairOfGroup(groups[j]) === P) at.push(j);
+        }
+        if (at.length < 3) continue;
+        const arm = SIDE[P],
+          other = arm === 'L' ? 'R' : 'L',
+          last = at.at(-1),
+          end =
+            last + 1 < groups.length && groups[last + 1].t - groups[last].t < DENSE + EPS ? last + 1 : last;
+        // (and the press just before, as just after: Burn combo 1220, the 36 before the left arm's 23 run is
+        // the right arm's; combo 1075, the right hand's 6 ends the 交互 before it)
+        const start = at[0] > 0 && groups[at[0]].t - groups[at[0] - 1].t < DENSE + EPS ? at[0] - 1 : at[0];
+        for (let k = start; k <= end; k++) {
+          const g = groups[k],
+            keys = [...new Set(g.notes.map((n) => n.key))];
+          if (at.includes(k)) g.lockArm = arm;
+          else if (g.lockArm)
+            continue; // (already another run's)
+          else if (keys.length === 1) g.focusAway = arm;
+          else if (armChord(keys, other + 'E')) g.lockArm = other;
+        }
+        i = last;
+      }
+    }
     markSlides(groups); // again, now that the fast runs of doubles are known
     const beam = Math.max(4, Math.min(256, options.beam || 24));
     let states = [startState()];
@@ -960,12 +1036,12 @@
           LE:
             need > 2 ||
             (g.peak > 2 && keys.some((k) => g.byKey[k].hold)) ||
-            ((g.seesaw || g.shape || g.armPair) && armChord(keys, 'LE')) ||
+            ((g.seesaw || g.shape || g.armPair || g.lockArm === 'L') && armChord(keys, 'LE')) ||
             (g.fastChords && keys.length >= 2),
           RE:
             need > 2 ||
             (g.peak > 2 && keys.some((k) => g.byKey[k].hold)) ||
-            ((g.seesaw || g.shape || g.armPair) && armChord(keys, 'RE')) ||
+            ((g.seesaw || g.shape || g.armPair || g.lockArm === 'R') && armChord(keys, 'RE')) ||
             (g.fastChords && keys.length >= 2),
           // The head from five keys down (TAPE ERROR - 41's ending), a knee when the arms are full (four
           // or more, as in 5867 Burn), the body (肚子) only for six (6079).
@@ -1030,6 +1106,8 @@
             end: n.te,
             guard: n.guard,
             fastChords: !!g.fastChords,
+            // (6.18.22: a run with one arm on a guard pair is ours as a whole — V26 does not know the lock)
+            locked: !!(g.lockArm || g.focusAway),
             anchor: g.anchor !== undefined,
             arc: !!n.arc,
             scatter: !!g.scatter,
@@ -1258,6 +1336,7 @@
             n.limb.length > 1 ||
             during(n) ||
             n.fastChords ||
+            n.locked ||
             n.anchor ||
             n.arc ||
             n.scatter ||

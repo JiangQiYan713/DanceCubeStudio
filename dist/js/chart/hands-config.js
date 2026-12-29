@@ -134,7 +134,9 @@
     jack: 2, // same hand, same key, faster than FAST (the second of two: still fine)
     tooFast: 12, // a third press in a row less than FAST apart by one limb
     pairFast: 4, // a forearm across two keys for a tap inside a fast run of chords
-    armPair: 4, // 6.18.19 全身打法: a double on one arm's pair split between the two hands in a 多押 chart
+    crossUneven: 20, // 6.18.22 a forearm across both sides (3+6, 1+4) on a hold and a tap
+    armPair: 4,
+    lock: 12, // 6.18.22 一肘压保护套: the repeated guard pair not by its arm, or that arm taking a note between // 6.18.19 全身打法: a double on one arm's pair split between the two hands in a 多押 chart
     elbowReach: 6, // an elbow on the far bottom key (right elbow 3, left elbow 6), on top of W.cross
     slide: 0.2, // going on round a slide with the same hand (no lift)
     slideBreak: 3, // another hand taking the next note of a slide

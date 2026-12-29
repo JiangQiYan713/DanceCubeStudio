@@ -10,6 +10,7 @@
      node tools/hands-cases.cjs --cut <谱面.txt> <bpm> <起拍> <止拍>
                                                 新增用例用：截出片段（自动加宽到与整谱结果相同），打印一条用例草稿
 
+   正解里一个音符可写几个可接受的肢体，用“/”隔开（如 4L/LE）。
    片段（notes）按谱面 TXT 的写法：键-拍[-条尾]，空格分隔。片段在截取时已核对过：分析结果与整张谱逐音符相同。
    status：confirmed 已给出正解，必须一致；pending 说法之间有冲突，等确认，不一致只提示。 */
 require('../tests/setup.cjs');
@@ -37,7 +38,8 @@ const parseNotes = (text) =>
   });
 const parseAnswer = (text) =>
   text.split(/\s+/).map((t) => {
-    const [, beat, key, limb] = t.match(/^([\d.]+):(\d)([A-Z]+)$/);
+    // (6.18.22: several limbs with “/” when the player accepts each — 4L/LE: left hand, or the left forearm)
+    const [, beat, key, limb] = t.match(/^([\d.]+):(\d)([A-Z]+(?:\/[A-Z]+)*)$/);
     return { beat: +beat, key: +key, limb };
   });
 
@@ -80,7 +82,7 @@ function check(c, notes) {
   const offOf = (answer) =>
     parseAnswer(answer)
       .map((a) => ({ at: a.beat + ':' + a.key, want: a.limb, got: got.get(a.beat + ':' + a.key) || '无' }))
-      .filter((x) => x.want !== x.got);
+      .filter((x) => !x.want.split('/').includes(x.got));
   const all = [c.answer, ...(c.alt || [])].map(offOf),
     fit = all.findIndex((off) => !off.length);
   return { c, off: fit >= 0 ? [] : all[0], which: fit };
