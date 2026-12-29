@@ -314,6 +314,23 @@
         : { TeamID: 0 };
     },
     // 6.18.24: the fields the real list has (fictional values); the service returns the whole team at once
+    // 6.19.0: the public score ranking (fictional players), for the ranking's player IDs
+    'User/ScoreRank': () =>
+      Array.from({ length: 30 }, (_, i) => ({
+        UserID: 900100 + i,
+        Name: '假玩家' + (i + 1),
+        Score: 99000 - i * 1234,
+        URL: '',
+        Index: i + 1,
+      })),
+    'User/ScoreRankMonth': () =>
+      Array.from({ length: 30 }, (_, i) => ({
+        UserID: 900200 + i,
+        Name: '假玩家 · 本月' + (i + 1),
+        Score: 9000 - i * 123,
+        URL: '',
+        Index: i + 1,
+      })),
     'Team/GetTeamMemberList': () =>
       users.map((u, i) => ({
         TeamMemberID: 5000 + i,
@@ -491,7 +508,7 @@
     const handler = api[path.replace(/^api\//, '')],
       me = users[Number(/fake-token-(\d+)/.exec(options.headers?.Authorization || '')?.[1] ?? NaN)];
     if (!handler) return reply({ Message: '假用户模块没有实现 ' + path }, 501);
-    if (!me && !/^(Goods|Common|MusicData)\/Get/.test(path.replace(/^api\//, '')))
+    if (!me && !/^(Goods|Common|MusicData)\/Get|^User\/ScoreRank/.test(path.replace(/^api\//, '')))
       return reply({ Message: '未登录' }, 401);
     try {
       const body = typeof options.body === 'string' ? JSON.parse(options.body) : null;

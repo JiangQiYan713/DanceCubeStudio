@@ -88,10 +88,19 @@
       )
       .join('')}<button type="button" id="teamSortReset" class="text-button">恢复默认</button></div>`;
   }
+  /** A date as 年月日 (the service writes "2024-10-20 18:00:00"). */
+  function day(v) {
+    const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(v || ''));
+    return m ? `${m[1]}年${+m[2]}月${+m[3]}日` : '—';
+  }
+  /* 6.18.25 one member: avatar, name and role on the left; on the right five figures, each name above its
+     value and both right-aligned: 最近活跃, 加入时间, 本月积分, 总积分, 战力值. */
   function row(m, e) {
     const face = A.mediaURL(m.HeadimgURL),
-      type = num(m.MemberType);
-    return `<button type="button" class="team-member" data-team-member="${e(m.UserID || '')}">${face ? `<img src="${e(face)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<i class="team-member-face">♪</i>'}<span class="team-member-name"><b>${e(m.UserName || '未提供名称')}</b><small><span class="team-role role-${type}">${e(m.MemberTypeText || ROLE_NAME[type] || '成员')}</span>${m.IsVIP ? '<span class="team-vip">VIP</span>' : ''}${m.LastAccessText ? `<span>${e(m.LastAccessText)}</span>` : ''}</small></span><span class="team-member-num"><small>战力值</small><b>${e(shown(m.LvRatio))}</b></span><span class="team-member-num"><small>总积分</small><b>${e(shown(m.PointTotal))}</b></span><span class="team-member-num wide-only"><small>本月</small><b>${e(shown(m.PointCurMonth))}</b></span></button>`;
+      type = num(m.MemberType),
+      cell = (label, value, cls = '') =>
+        `<span class="team-stat${cls}"><small>${label}</small><b>${e(value)}</b></span>`;
+    return `<button type="button" class="team-member" data-team-member="${e(m.UserID || '')}">${face ? `<img src="${e(face)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<i class="team-member-face">♪</i>'}<span class="team-member-name"><b>${e(m.UserName || '未提供名称')}</b><small><span class="team-role role-${type}">${e(m.MemberTypeText || ROLE_NAME[type] || '成员')}</span>${m.IsVIP ? '<span class="team-vip">VIP</span>' : ''}</small></span><span class="team-member-stats">${cell('最近活跃', m.LastAccessText || '—')}${cell('加入时间', day(m.AddTime), ' team-stat-date')}${cell('本月积分', shown(m.PointCurMonth))}${cell('总积分', shown(m.PointTotal))}${cell('战力值', shown(m.LvRatio))}</span></button>`;
   }
   /**
    * Draws the team into h.body(): h = { team, request, esc, body, isCurrent, openPlayer, status }.
@@ -184,5 +193,5 @@
       document.getElementById('teamRetry').onclick = () => render(h);
     }
   }
-  root.DCAccountTeam = { render, sorted, head, KEYS, DEFAULT, ROLE_RANK };
+  root.DCAccountTeam = { render, sorted, head, row, day, KEYS, DEFAULT, ROLE_RANK };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

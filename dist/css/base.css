@@ -273,7 +273,20 @@ body {
     var(--bg);
   background-attachment: fixed;
   color: var(--text);
-  font-family: Inter, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  /* 6.18.25: the font chosen in 设置 → 外观 → 字体 (app/fonts.js), else the system's */
+  font-family: var(
+    --app-font,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    'PingFang SC',
+    'Hiragino Sans GB',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
+    'Noto Sans SC',
+    Roboto,
+    sans-serif
+  );
   font-size: 13px;
   line-height: 1.5;
 }
@@ -897,7 +910,7 @@ td {
 .markdown-body code {
   font-size: 12px;
   color: var(--accent);
-  font-family: ui-monospace, monospace;
+  font-family: var(--app-mono, ui-monospace, monospace);
 }
 .onset-table {
   max-height: 55dvh;

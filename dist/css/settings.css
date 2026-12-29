@@ -198,7 +198,7 @@
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
 }
 .color-grid input[type='text'] {
-  font-family: monospace;
+  font-family: var(--app-mono, monospace);
   margin-top: 3px;
 }
 .line-style-table {
@@ -645,4 +645,61 @@
   padding: 4px 8px;
   border-bottom: 1px solid var(--border);
   text-align: left;
+}
+/* 6.18.25 设置 → 外观 → 字体 */
+.font-list {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+.font-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel2);
+  transition:
+    border-color 0.2s,
+    background-color 0.2s;
+}
+.font-row.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel2));
+}
+.font-row > label {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  align-items: flex-start;
+  min-width: 0;
+  cursor: pointer;
+}
+.font-row > label > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.font-row small {
+  color: var(--muted);
+}
+.font-sample {
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.font-panel.busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.font-row input[type='radio'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 3px 0 0;
+  padding: 0;
+  accent-color: var(--accent);
 }

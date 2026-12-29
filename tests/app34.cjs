@@ -192,7 +192,7 @@ async function until(test, message) {
     $('noteSpeed').value = '8';
     $('noteSpeed').dispatchEvent(new w.Event('input'));
     $('settingsBtn').click();
-    assert.equal(doc.querySelectorAll('.web-setting-group').length, 17); // 6.12.0: 保存与同步; 6.14.0: 制谱须知; 6.17.10: 15 pages; 6.18.7: 编辑区设置, 可选组件
+    assert.equal(doc.querySelectorAll('.web-setting-group').length, 18); // 6.19.0: 字体; 6.12.0: 保存与同步; 6.14.0: 制谱须知; 6.17.10: 15 pages; 6.18.7: 编辑区设置, 可选组件
     assert(doc.querySelector('[data-pref="hitFx"]'));
     assert.equal(doc.querySelectorAll('[data-line]').length, w.DCSettings.LINES.length);
     doc.querySelector('[data-pref="theme"]').value = 'custom';

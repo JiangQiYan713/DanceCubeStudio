@@ -706,6 +706,7 @@
   };
   const PAGES = [
     ['look', '外观主题'],
+    ['font', '字体'],
     ['wallpaper', '网站背景'],
     ['cursor', '光标'],
     ['device', '布局与操作'],
@@ -728,7 +729,7 @@
   // 6.18.7: 谱面编辑区 and 预览画面 live only in the editor's 编辑区设置 (set while looking at the editor; here a
   // pointer to them); 声音 is a group of its own, saying where each sound is heard.
   const GROUPS = [
-    ['appearance', '外观', ['look', 'wallpaper', 'cursor', 'device', 'other']],
+    ['appearance', '外观', ['look', 'font', 'wallpaper', 'cursor', 'device', 'other']],
     ['chart', '演出与编辑', ['stage', 'editorlink']],
     ['sound', '声音', ['sound']],
     ['play', '游玩与判定', ['keytest']],
@@ -956,6 +957,8 @@
         ),
       save: () => '<div id="saveCenter" class="save-center"></div>',
       parts: () => '<div id="optionalPanel" class="optional-panel"></div>',
+      // 6.18.25 字体 (app/fonts.js): applied when chosen, not with 应用设置
+      font: () => '<div id="fontPanel" class="font-panel"></div>',
       other: () => '<div id="sillyMode"></div>',
       editorlink: () =>
         group(
@@ -1278,6 +1281,7 @@
       if (openPage === key && !form.querySelector(`[data-settings-page="${key}"]`).hidden) lazy[key]();
     };
     once('cursor', () => root.DCCursors.bind(status));
+    once('font', () => root.DCFonts?.panel($('fontPanel')));
     async function commit(value) {
       ensureSoundReady();
       const local =

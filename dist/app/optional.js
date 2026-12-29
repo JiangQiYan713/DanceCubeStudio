@@ -49,6 +49,25 @@ const DCOptional = (() => {
         ready: () => !!window.DCHandsView && !!window.DCHandsStage && loaded.has('js/chart/hands.js'),
         about: '玩法分析的手序算法（含大枫树·枫律 V26）与 3D 演出（本机运行）。',
       },
+      // 6.18.25 字体: binary parts (a font file each), kept across site updates while unchanged; DCFonts uses them.
+      'font-minecraft': {
+        name: '字体 · Minecraft Pixel CJK',
+        path: 'optional/fonts/minecraft-cjk-pixel.woff2',
+        binary: true,
+        about: '像素风字体，含常用与生僻汉字、假名、韩文。',
+      },
+      'font-gelpen': {
+        name: '字体 · 衡水中性笔体',
+        path: 'optional/fonts/hengshui-gelpen.woff2',
+        binary: true,
+        about: '英文手写字体（中性笔），中文使用系统字体。',
+      },
+      'font-fountainpen': {
+        name: '字体 · 衡水钢笔体',
+        path: 'optional/fonts/hengshui-fountainpen.woff2',
+        binary: true,
+        about: '英文手写字体（钢笔），中文使用系统字体。',
+      },
     };
   const filesOf = (p) => [...(p.paths || [p.path]), ...(p.worker || [])],
     // Code of the files run or kept this session, by path (DCOptional.code).
@@ -225,7 +244,7 @@ const DCOptional = (() => {
       const p = PARTS[part];
       openModal(
         header('下载' + p.name) +
-          `<div class="modal-content"><p class="modal-copy">${esc(p.about)}这部分代码不随网站更新下载，第一次使用时才下载（约 ${Math.max(1, Math.round(size / 1024))} KB），校验后保存在本机。</p><label class="check-line"><input type="checkbox" id="optionalKeep" ${keep() ? 'checked' : ''}> 网站更新后保留（默认不保留，更新后用到时重新下载）</label><p class="field-hint">可在 设置 → 存储与数据 → 可选组件 提前下载或随时删除。</p><div class="modal-actions"><button type="button" id="optionalNo">取消</button><button type="button" class="primary" id="optionalYes">下载并使用</button></div></div>`,
+          `<div class="modal-content"><p class="modal-copy">${esc(p.about)}${p.binary ? '这个文件' : '这部分代码'}不随网站更新下载，第一次使用时才下载（约 ${kb(size)}），校验后保存在本机。</p><label class="check-line"><input type="checkbox" id="optionalKeep" ${keep() ? 'checked' : ''}> 网站更新后保留（默认不保留，更新后用到时重新下载）</label><p class="field-hint">可在 设置 → 存储与数据 → 可选组件 提前下载或随时删除。</p><div class="modal-actions"><button type="button" id="optionalNo">取消</button><button type="button" class="primary" id="optionalYes">下载并使用</button></div></div>`,
       );
       let done = false;
       const finish = (ok) => {
@@ -243,6 +262,7 @@ const DCOptional = (() => {
   /** Makes the component ready, asking before the first download. False when the user declined. */
   async function ensure(part, { quiet = false, run: use = true } = {}) {
     const p = PARTS[part];
+    if (p.binary) use = false;
     if (use && p.ready()) return true;
     const want = await entries(part),
       kept = await run('readonly', (s) => s.get(part)).catch(() => null);
@@ -269,7 +289,7 @@ const DCOptional = (() => {
             if (!answer.ok) throw Error('HTTP ' + answer.status);
             const data = new Uint8Array(await answer.arrayBuffer());
             if (data.length !== file.size || (await sha256(data)) !== file.sha256) throw Error('校验不一致');
-            code[file.path] = new TextDecoder().decode(data);
+            code[file.path] = p.binary ? data.buffer : new TextDecoder().decode(data);
             break;
           } catch (err) {
             if (err.name === 'AbortError') throw err;
@@ -324,6 +344,17 @@ const DCOptional = (() => {
   async function fetchOnly(part) {
     return ensure(part, { quiet: true, run: false });
   }
+  /** 6.18.25 A binary part's bytes when kept and current (null otherwise); never downloads. */
+  async function bytes(part) {
+    const kept = await run('readonly', (s) => s.get(part)).catch(() => null);
+    if (!kept || !(kept.code instanceof ArrayBuffer)) return null;
+    try {
+      if (kept.sha256 !== (await entries(part)).sha256) return null;
+    } catch {
+      // (no manifest, e.g. offline: the kept file is still the best there is)
+    }
+    return kept.code;
+  }
   async function remove(part) {
     await run('readwrite', (s) => s.delete(part)).catch(() => {});
   }
@@ -332,7 +363,8 @@ const DCOptional = (() => {
     const v = version();
     for (const id of Object.keys(PARTS)) {
       const kept = await run('readonly', (s) => s.get(id)).catch(() => null);
-      if (kept && kept.version !== v && !keep()) await remove(id);
+      // (6.18.25: fonts stay; one that changed is downloaded again when chosen)
+      if (kept && kept.version !== v && !keep() && !PARTS[id].binary) await remove(id);
     }
   }
   /* 6.18.7 设置 → 存储与数据 → 可选组件: every part with its size and version (from files.json, downloaded or
@@ -386,6 +418,6 @@ const DCOptional = (() => {
       panel(box);
     };
   }
-  return { panel, ensure, fetchOnly, list, remove, tidy, keep, setKeep, PARTS, sha256, code, worker };
+  return { panel, ensure, fetchOnly, list, remove, tidy, keep, setKeep, PARTS, sha256, code, worker, bytes };
 })();
 window.DCOptional = DCOptional;

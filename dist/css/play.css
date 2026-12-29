@@ -108,7 +108,19 @@
   overflow: hidden;
   background: #08070e;
   color: #f4effb;
-  font-family: system-ui, sans-serif;
+  font-family: var(
+    --app-font,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    'PingFang SC',
+    'Hiragino Sans GB',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
+    'Noto Sans SC',
+    Roboto,
+    sans-serif
+  );
   touch-action: none;
   overscroll-behavior: none;
   user-select: none;

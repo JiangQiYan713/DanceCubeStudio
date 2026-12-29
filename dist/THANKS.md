@@ -74,4 +74,14 @@ DanceCube Studio 的很多想法来自玩家与谱师社区。感谢下面这些
 
 </details>
 
+<details>
+<summary>字体 · Minecraft CJK Pixel、衡水中性笔体、衡水钢笔体</summary>
+
+设置 → 外观 → 字体 中可下载的三款字体（6.19.0），文件由维护者提供，本站改动见[开发文档](DEVELOPMENT.md)的 6.19.0。
+
+- **Minecraft CJK Pixel** 2.001：原始像素轮廓 AE；补充的 Unifont 像素 © 1998–2026 Roman Czyborra、Paul Hardy、Qianqian Fang 等，SIL Open Font License 1.1 与 GNU GPL 2+（附字体嵌入例外）双许可（[许可说明](https://unifoundry.com/LICENSE.txt)）；栅格化的 Noto 字形为 SIL Open Font License 1.1；参考字形 © 2014–2021 Adobe。原始输入的权利归各自权利人。
+- **衡水中性笔体 / 衡水钢笔体** 1.100：© 2026 Taizhou Jiangyan Zhongyu Information Technology Co., Ltd.，MIT 许可（[Hengshui_Fonts](https://github.com/pollybird/Hengshui_Fonts)）。hengshui_gelpen、hengshui_fountainpen 是其商标。
+
+</details>
+
 默认示例曲、谱面、背景和皮肤继续保留文件内的原始信息；文件可被本站读取不等于它可以自由传播。

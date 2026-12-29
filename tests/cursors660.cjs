@@ -86,7 +86,7 @@ const cold = (h) => h >= 90 && h < 300;
     assert(!doc.querySelector('[data-settings-page="stage"]').hidden);
     groups[0].click();
     doc.querySelector('[data-settings-tab="cursor"]').click();
-    assert.deepEqual(visible(), ['外观主题', '网站背景', '光标', '布局与操作', '趣味']);
+    assert.deepEqual(visible(), ['外观主题', '字体', '网站背景', '光标', '布局与操作', '趣味']);
     await until(
       () => doc.querySelectorAll('.builtin-cards [data-cursor-use]').length === 40,
       'built-in cards',

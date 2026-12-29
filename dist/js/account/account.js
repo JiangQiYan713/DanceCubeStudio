@@ -627,6 +627,7 @@
         content().replaceChildren(box);
         root.DCPublicData.render(box, {
           signed: active() ? (path, params, signal) => request(path, { params, signal }) : null,
+          openPlayer: active() ? openPlayer : null,
         });
         return;
       }

@@ -2374,3 +2374,23 @@ html[data-device='tablet'] .hands-layout .hands-stage {
   color: rgb(255 255 255 / 0.75);
   font-variant-numeric: tabular-nums;
 }
+/* 6.18.25 a ranking row's player ID (opens the player's page with an account) */
+.pub-id {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+button.pub-id {
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+button.pub-id:hover {
+  text-decoration-style: solid;
+}

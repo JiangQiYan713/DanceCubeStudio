@@ -4400,3 +4400,57 @@ html[data-device='phone'] .team-member-num.wide-only {
 html[data-device='phone'] .team-figures b {
   font-size: 15px;
 }
+/* 6.19.0 a member row: left avatar, name over role; right five figures (name above value, right-aligned). When
+   the row is too narrow the figures wrap below the name, still on the right. */
+.team-member {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.team-member > img,
+.team-member > .team-member-face {
+  flex: none;
+}
+.team-member-name {
+  flex: 1 1 140px;
+}
+.team-member-stats {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
+  gap: 16px;
+  margin-left: auto;
+}
+.team-stat {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+  white-space: nowrap;
+}
+.team-stat small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.team-stat b {
+  font-variant-numeric: tabular-nums;
+}
+html[data-device='phone'] .team-member-stats {
+  gap: 9px;
+}
+html[data-device='phone'] .team-stat small {
+  font-size: 11px;
+}
+html[data-device='phone'] .team-stat b {
+  font-size: 12.5px;
+}
+/* the five columns line up from row to row (fixed widths); on phones they share the row's full width */
+.team-member-stats {
+  grid-auto-flow: initial;
+  grid-template-columns: 60px 112px 64px 76px 56px;
+}
+html[data-device='phone'] .team-member-stats {
+  width: 100%;
+  grid-template-columns: repeat(5, auto);
+  justify-content: space-between;
+}

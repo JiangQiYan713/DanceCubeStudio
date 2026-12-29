@@ -134,7 +134,8 @@
       .join('')}</div>`;
   }
   /* 6.15.0: the song ranking's scope — 全国 (public), 本店 (needs the account) or 专业模式 (public). */
-  let signed = null;
+  let signed = null,
+    player = null;
   const scope = () => (state.strict ? 'strict' : state.machine && signed ? 'machine' : 'all');
   const SCOPE_NAME = { all: '全国', machine: '本店', strict: '专业模式' };
   /** A request of the song ranking: 本店 goes through the account, the rest stays without a login. */
@@ -192,7 +193,7 @@
         ? `<ol class="pub-rank">${rows
             .map(
               (r, i) =>
-                `<li><span class="pub-no">${e(r.LvIndex || i + 1)}</span>${face(r.LvURL)}<span class="pub-who"><b>${e(r.LvName)}</b><small>${e(r.LvCityName || '')}${r.Time ? ' · ' + e(r.Time) : ''}</small></span><span class="pub-score"><b>${num(r.Score)}</b><small>${e(r.PercentScore ?? '')}%${String(r.AllComFlag) === '1' ? ' · 全连' : ''}${+r.MissCount ? ' · Miss ' + e(r.MissCount) : ''}</small></span></li>`,
+                `<li><span class="pub-no">${e(r.LvIndex || i + 1)}</span>${face(r.LvURL)}<span class="pub-who"><b>${e(r.LvName)}</b><small>${idChip(idOf(r))}${idOf(r) ? ' · ' : ''}${e(r.LvCityName || '')}${r.Time ? ' · ' + e(r.Time) : ''}</small></span><span class="pub-score"><b>${num(r.Score)}</b><small>${e(r.PercentScore ?? '')}%${String(r.AllComFlag) === '1' ? ' · 全连' : ''}${+r.MissCount ? ' · Miss ' + e(r.MissCount) : ''}</small></span></li>`,
             )
             .join('')}</ol>`
         : '<p class="pub-empty">这个难度还没有排名。</p>'
@@ -298,14 +299,23 @@
         ['month', '月排名'],
       ],
       state.teamMonth ? 'month' : 'all',
-    )}${table(rows, (r, i) => [(state.teamPage - 1) * 20 + i + 1, r.Logo, r.TeamName, `Lv${e(r.TeamLv)} · ${e(r.CurrentCount)}/${e(r.MaxMember)} 人`, num(r.TeamPoint), '积分'])}${pager(state.teamPage, data?.RecordCount, 20, 'team')}`;
+    )}${table(rows, (r, i) => [(state.teamPage - 1) * 20 + i + 1, r.Logo, r.TeamName, `Lv${e(r.TeamLv)} · ${e(r.CurrentCount)}/${e(r.MaxMember)} 人`, num(r.TeamPoint), '积分', 0])}${pager(state.teamPage, data?.RecordCount, 20, 'team')}`;
+  }
+  /* 6.18.25: the player's ID on each ranking row; with an account it opens the player's page. */
+  const idOf = (r) => Number(r?.UserID ?? r?.UserId ?? r?.LvUserID ?? r?.LvUserId ?? 0) || 0;
+  function idChip(id) {
+    if (!(id > 0)) return '';
+    return player
+      ? `<button type="button" class="pub-id" data-pub-player="${id}" title="打开玩家主页">ID ${id}</button>`
+      : `<span class="pub-id" title="登录后可打开玩家主页">ID ${id}</span>`;
   }
   function table(rows, cells) {
     if (!rows.length) return '<p class="pub-empty">官方没有返回数据。</p>';
     return `<ol class="pub-rank">${rows
       .map((r, i) => {
-        const [no, pic, name, sub, value, unit] = cells(r, i);
-        return `<li><span class="pub-no">${e(no)}</span>${face(pic)}<span class="pub-who"><b>${e(name)}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="pub-score"><b>${value}</b>${unit ? `<small>${e(unit)}</small>` : ''}</span></li>`;
+        const [no, pic, name, sub, value, unit, id = idOf(r)] = cells(r, i),
+          chip = idChip(id);
+        return `<li><span class="pub-no">${e(no)}</span>${face(pic)}<span class="pub-who"><b>${e(name)}</b>${sub || chip ? `<small>${chip}${chip && sub ? ' · ' : ''}${sub || ''}</small>` : ''}</span><span class="pub-score"><b>${value}</b>${unit ? `<small>${e(unit)}</small>` : ''}</span></li>`;
       })
       .join('')}</ol>`;
   }
@@ -403,6 +413,7 @@
       };
       draw();
     });
+    on('[data-pub-player]', (b) => player?.(+b.dataset.pubPlayer));
     on('#pubSongBack', () => {
       state.song = null;
       draw();
@@ -451,6 +462,7 @@
     render(target, opts = {}) {
       box = target;
       signed = typeof opts.signed === 'function' ? opts.signed : null;
+      player = typeof opts.openPlayer === 'function' ? opts.openPlayer : null;
       if (!signed) state.machine = false;
       draw();
     },
