@@ -160,10 +160,41 @@ const $ = (id) => d.getElementById(id),
       [...pref('targetFps').options].map((n) => n.value),
       ['0', '60', '120'],
     );
-    assert($('customBeatSoundFields').hidden);
+    // 6.21.1: the sound page — sliders for every volume, the 使用场景 matrix, the four new defaults
+    for (const key of [
+      'volume',
+      'beatSound.volume',
+      'answerSound.volume',
+      'hitSound.volume',
+      'uiConfirm.volume',
+    ])
+      assert.equal(pref(key).type, 'range', key + ' is a slider');
+    assert.equal(pref('beatSound.type').value, 'clear');
+    assert.equal(pref('beatSound.volume').value, '100');
+    assert.equal(pref('answerSound.type').value, 'moderate');
+    assert.equal(pref('hitSound.type').value, 'clap');
+    assert.equal(pref('hitSound.volume').value, '0');
+    assert.equal(pref('uiWarn.type').value, 'cowbell');
+    assert(!pref('beatSound.everyBeat').checked && !pref('answerSound.holdTails').checked);
+    const matrix = $('soundMatrix');
+    assert(
+      matrix.querySelector('table') &&
+        /编辑区播放/.test(matrix.textContent) &&
+        /谱面试玩/.test(matrix.textContent),
+    );
+    const cell = (sound, scene) =>
+      matrix.querySelector(`[data-sound-cell="${sound}:${scene}"]`)?.textContent.trim();
+    assert.equal(cell('beatSound', 'editor'), '√');
+    assert.equal(cell('hitSound', 'play'), '⚪', '打击音 is used in 试玩 but its volume is 0');
+    assert.equal(cell('hitSound', 'editor'), '', '打击音 is not used in the editor');
+    pref('answerSound.enabled').checked = false;
+    pref('answerSound.enabled').dispatchEvent(new w.Event('change', { bubbles: true }));
+    assert.equal(cell('answerSound', 'editor'), '⚪');
+    pref('answerSound.enabled').checked = true;
+    pref('answerSound.enabled').dispatchEvent(new w.Event('change', { bubbles: true }));
+    assert(!$('customBeatSoundFields').hidden);
     pref('beatSound.type').value = 'custom';
     change();
-    assert(!$('customBeatSoundFields').hidden);
     const f = $('webBeatSoundFile');
     Object.defineProperty(f, 'files', {
       configurable: true,
@@ -260,7 +291,6 @@ const $ = (id) => d.getElementById(id),
     w.DCWebSettings.open();
     pref('beatSound.type').value = 'clear';
     change();
-    assert($('customBeatSoundFields').hidden);
     assert(pref('beatSound.delay1Ms').disabled);
     apply();
     await until(() => !$('modal').open);

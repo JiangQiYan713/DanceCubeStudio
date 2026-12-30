@@ -260,6 +260,8 @@ async function until(test, message) {
     assert($('playError').textContent.includes('不同的热键'));
     $('playResetLayout').click();
     const oldTool = doc.querySelector('[data-tool].active')?.dataset.tool;
+    // 6.21.1: without the count-in (it starts 4 beats before beat 0, here 2.3 s) the game starts 2 s early, as these timings expect
+    $('playBeatSound').checked = false;
     $('playSetup').dispatchEvent(new w.Event('submit', { cancelable: true }));
     await until(() => $('playGame')?.dataset.state === 'playing', 'game loading');
     assert(!$('modal').open);

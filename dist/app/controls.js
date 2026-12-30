@@ -185,8 +185,11 @@ $('beatDelay').onchange = () => {
 $('metronomeBtn').onclick = () => {
   const was = playing;
   pause();
-  settings().beatSound.enabled = !settings().beatSound.enabled;
-  settings().metronome = settings().beatSound.enabled;
+  // 6.21.1: the editor's ♩ button turns 节拍音 (count-in) and 正解音 (note heads) on or off together
+  const on = !(settings().beatSound.enabled || settings().answerSound.enabled);
+  settings().beatSound.enabled = on;
+  settings().answerSound.enabled = on;
+  settings().metronome = on;
   syncUI();
   save();
   if (was) play();

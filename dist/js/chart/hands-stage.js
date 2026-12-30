@@ -229,6 +229,9 @@
       // 6.17.13 正解音: the editor's beat sound (设置 → 节拍音) at every note while the song plays —
       // { prefs: settings.beatSound, record: the uploaded sound or null }; off when prefs.enabled is false.
       answer = null,
+      // 6.21.1 节拍音: { prefs, record, times } like answer — the count-in (or every beat); playing from the
+      // start then begins before it. answer.times, when given, are the 正解音 moments (heads, maybe tails).
+      metronome = null,
       // 6.18.7 主音量 (0–100): the song and the 正解音 go through it
       volume = 100,
       // 6.18.19 预留: seconds before the first note where playing from the start begins (two beats, like
@@ -267,7 +270,11 @@
       first = report.notes.length ? report.notes[0].t : 0,
       // 6.18.21: as on the editor's timeline — from 0:00 when the first note (less the two beats) comes after
       // the music starts, from below 0 (−0:0x) when it comes earlier
-      begin = lead > 0 ? Math.min(0, first - lead) : Math.max(0, first - 1.5);
+      countIn =
+        metronome?.prefs?.enabled && metronome.prefs.volume > 0 && metronome.times?.length
+          ? metronome.times[0].time - 0.3
+          : Infinity,
+      begin = Math.min(countIn, lead > 0 ? Math.min(0, first - lead) : Math.max(0, first - 1.5));
 
     /* The texture and where its pixels sit on the plane. */
     /*
@@ -1776,29 +1783,51 @@
       }
       return mainGain;
     }
-    /* 正解音 on the song's own clock: every distinct note time (fake notes included, as in the editor). */
-    let answers = null;
-    const answerTimes = [...new Set(report.notes.map((n) => Math.round(n.t * 1000) / 1000))]
-      .sort((a, b) => a - b)
-      .map((time) => ({ time }));
-    async function startAnswers(at) {
-      const p = answer?.prefs,
-        Player = root.DCBeatSound?.Player;
-      if (!sound || !p?.enabled || !Player || !answerTimes.length) return;
-      try {
-        answers ||= new Player({ audio: () => sound.ctx, output: () => mainOut() });
-        answers.setRecord(answer.record || null);
-        const buffer = await answers.prepare(p).catch(() => answers.prepare({ type: 'wood' })),
-          from = clock;
-        if (!playing || dead || startClock !== from) return; // paused or jumped meanwhile
-        answers.start(null, p, {
-          epoch: at + Math.max(0, -from) / speed,
-          position: Math.max(0, from),
-          rate: speed,
-          buffer,
-          times: answerTimes,
-        });
-      } catch {}
+    /* 正解音 and 节拍音 on the song's own clock (6.21.1: their own volumes, not the music's). */
+    const channels = [
+      answer && {
+        ...answer,
+        times:
+          answer.times ||
+          [...new Set(report.notes.map((n) => Math.round(n.t * 1000) / 1000))]
+            .sort((a, b) => a - b)
+            .map((time) => ({ time })),
+      },
+      metronome,
+    ].filter((c) => c?.prefs?.enabled && c.prefs.volume > 0 && c.times?.length);
+    let sfxGain = null;
+    const sfxOut = () => {
+      if (!sfxGain) {
+        sfxGain = sound.ctx.createGain();
+        sfxGain.connect(sound.ctx.destination);
+      }
+      return sfxGain;
+    };
+    const Voice = () => root.DCBeatSound?.Player;
+    async function channelBuffer(c) {
+      const Player = Voice();
+      if (!sound || !Player) return null;
+      c.player ||= new Player({ audio: () => sound.ctx, output: sfxOut });
+      c.player.setRecord(c.record || null);
+      return c.player.prepare(c.prefs).catch(() => c.player.prepare({ type: 'wood' }));
+    }
+    function startAnswers(at) {
+      for (const c of channels)
+        (async () => {
+          try {
+            const buffer = await channelBuffer(c),
+              from = clock;
+            if (!buffer || !playing || dead || startClock !== from) return; // paused or jumped meanwhile
+            // (times before 0 — the count-in — are scheduled on the same clock as the rest)
+            c.player.start(null, c.prefs, {
+              epoch: at,
+              position: from,
+              rate: speed,
+              buffer,
+              times: c.times,
+            });
+          } catch {}
+        })();
     }
     /*
      * 6.18.19 准备: everything the first seconds of playing would otherwise work out between frames — the
@@ -1822,15 +1851,10 @@
         fatigueOf();
         powerOf();
         progress(0.95, '正解音');
-        const p = answer?.prefs,
-          Player = root.DCBeatSound?.Player;
-        if (sound && p?.enabled && Player) {
+        for (const c of channels)
           try {
-            answers ||= new Player({ audio: () => sound.ctx, output: () => mainOut() });
-            answers.setRecord(answer.record || null);
-            await answers.prepare(p).catch(() => answers.prepare({ type: 'wood' }));
+            await channelBuffer(c);
           } catch {}
-        }
         if (dead) return null;
         // the skin's pictures, then a few frames over the opening notes (pictures decoded and effects made
         // the first time they are drawn)
@@ -1878,7 +1902,7 @@
       else draw();
     }
     function stopSound() {
-      answers?.stop();
+      for (const c of channels) c.player?.stop();
       try {
         source?.stop();
         source?.disconnect();

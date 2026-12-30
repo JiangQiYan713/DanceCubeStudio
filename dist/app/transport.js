@@ -22,8 +22,18 @@ function getAudio() {
     analyser.smoothingTimeConstant = 0.75;
     analyser.connect(masterGain);
     masterGain.connect(audioContext.destination);
+    // 6.21.1: the sounds (节拍音, 正解音) have their own volumes, not the music's
+    sfxGain = audioContext.createGain();
+    sfxGain.connect(audioContext.destination);
   }
   return audioContext;
+}
+let sfxGain = null;
+/* 6.21.1: the sound settings of one kind, with the delays and the uploaded sound's lead of 节拍音. */
+function soundPrefs(key) {
+  const b = settings().beatSound,
+    p = settings()[key] || b;
+  return { ...p, delay1Ms: b.delay1Ms, delay2Ms: b.delay2Ms, customName: b.customName };
 }
 function stopSource() {
   if (source) {
@@ -45,6 +55,7 @@ function pause() {
   playing = false;
   stopSource();
   beatPlayer.stop();
+  answerPlayer.stop();
   $('playBtn').textContent = '▶';
   $('playBtn').setAttribute('aria-label', '播放');
   drawDirty = true;
@@ -75,19 +86,27 @@ async function play() {
     if (request !== playGeneration) return;
     if (position >= totalSeconds() - 0.03) position = minTime();
     stopSource();
-    const p = settings().beatSound;
-    let click = null;
-    if (p.enabled)
-      try {
-        click = await beatPlayer.prepare(p);
-      } catch (error) {
-        if (request === playGeneration && !beatSoundWarning) {
-          toast('节拍音暂不可用：' + error.message);
-          beatSoundWarning = true;
-        }
+    // 6.21.1: 节拍音 (count-in, or every beat) and 正解音 (note heads, optionally hold tails), each its own
+    const p = soundPrefs('beatSound'),
+      q = soundPrefs('answerSound'),
+      on = (x) => x.enabled && x.volume > 0;
+    let click = null,
+      answer = null;
+    try {
+      if (on(p)) click = await beatPlayer.prepare(p);
+      if (on(q)) {
+        answerPlayer.setRecord(beatPlayer.record);
+        answer = await answerPlayer.prepare(q);
       }
+    } catch (error) {
+      if (request === playGeneration && !beatSoundWarning) {
+        toast('节拍音暂不可用：' + error.message);
+        beatSoundWarning = true;
+      }
+    }
     if (request !== playGeneration) return;
-    const epoch = ctx.currentTime + Math.max(0.04, click ? DCBeatSound.delay(p) / 1000 + 0.04 : 0);
+    const lead = Math.max(click ? DCBeatSound.delay(p) : 0, answer ? DCBeatSound.delay(q) : 0),
+      epoch = ctx.currentTime + Math.max(0.04, lead / 1000 + 0.04);
     if (audioBuffer && position < audioBuffer.duration) {
       source = ctx.createBufferSource();
       source.buffer = audioBuffer;
@@ -98,13 +117,26 @@ async function play() {
     startClock = epoch;
     startPosition = position;
     playing = true;
-    if (click) beatPlayer.start(chart(), p, { epoch, position, rate: settings().rate, buffer: click });
+    const at = { epoch, position, rate: settings().rate };
+    if (click)
+      beatPlayer.start(chart(), p, {
+        ...at,
+        buffer: click,
+        times: DCBeatSound.metronome(chart(), { everyBeat: p.everyBeat }),
+      });
+    if (answer)
+      answerPlayer.start(chart(), q, {
+        ...at,
+        buffer: answer,
+        times: DCBeatSound.answers(chart(), { holdTails: q.holdTails }),
+      });
     $('playBtn').textContent = 'Ⅱ';
     $('playBtn').setAttribute('aria-label', '暂停');
   } catch (e) {
     if (request === playGeneration) {
       stopSource();
       beatPlayer.stop();
+      answerPlayer.stop();
       playing = false;
       toast('音频播放失败：' + e.message);
     }
@@ -132,7 +164,8 @@ async function restart() {
   await play();
 }
 
-const beatPlayer = new DCBeatSound.Player({ audio: getAudio, output: () => masterGain });
+const beatPlayer = new DCBeatSound.Player({ audio: getAudio, output: () => (getAudio(), sfxGain) }),
+  answerPlayer = new DCBeatSound.Player({ audio: getAudio, output: () => (getAudio(), sfxGain) });
 function timelineView() {
   const duration = totalSeconds(),
     span = duration / (settings().timelineZoom / 100),

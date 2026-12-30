@@ -252,8 +252,10 @@
         else cursorRecord = record;
       }
     h.beatAudio?.setRecord(soundRecord);
-    if (h.settings().beatSound.type === 'custom' && !soundRecord) {
-      h.settings().beatSound.type = 'moderate';
+    // (6.21.1: any of the sounds may use the uploaded one)
+    const customKeys = ['beatSound', 'answerSound', 'hitSound', 'uiConfirm', 'uiWarn', 'uiScene'];
+    if (!soundRecord && customKeys.some((k) => h.settings()[k]?.type === 'custom')) {
+      for (const k of customKeys) if (h.settings()[k]?.type === 'custom') h.settings()[k].type = 'moderate';
       h.toast?.('自定义节拍音未缓存在此浏览器，已使用适中音效');
     }
     if (cursorRecord)
@@ -884,42 +886,64 @@
           '物量：单点 1，假键 0，长条 / 内圈长条 / 整根滑条均为 1 + floor(持续秒数 ÷ 0.2)，滑条再乘堆叠次数。假键以较低的不透明度显示。',
         ),
       cursor: () => root.DCCursors.page(),
-      sound: () =>
-        group(
-          '主音量',
-          `<div class="settings-grid">${input('volume', '主音量 · %', 'range', 0, 100, 1)}</div>` +
-            `<dl class="sound-map"><div><dt>主音量</dt><dd><span>在哪里听到</span>编辑页播放（音乐和节拍音）、3D 演出（歌曲和正解音）、歌曲库试听</dd><dd><span>在哪里设置</span>这里，或编辑页播放栏的 ♪ 滑块（同一个值）</dd></div><div><dt>节拍音</dt><dd><span>在哪里听到</span>编辑页播放时，每个音符的时刻响一声</dd><dd><span>在哪里设置</span>这里：开关、音色、音量、延迟</dd></div><div><dt>正解音（3D 演出）</dt><dd><span>在哪里听到</span>玩法分析的 3D 演出播放时，每个音符的时刻响一声</dd><dd><span>在哪里设置</span>就是上面的节拍音：同一套开关、音色、音量和延迟</dd></div><div><dt>谱面试玩的音乐、打击音、正解音</dt><dd><span>在哪里听到</span>只在谱面试玩里：打击音在按中的瞬间响，正解音在音符的正确时刻响（与是否按中无关）</dd><dd><span>在哪里设置</span>试玩设置第 4 步「声音」，与这里分开保存；试玩音乐音量每次从主音量开始</dd></div></dl>`,
-        ) +
-        group(
-          '节拍音 · 延迟校准',
-          `<div class="settings-grid">${nested('beatSound.enabled', '启用节拍音', 'checkbox')}${nested('beatSound.delay2Ms', '节拍音延迟 · ms', 'number', -10000, 10000, 1)}${nested('beatSound.volume', '节拍音音量 · %', 'number', 0, 100, 1)}</div><div class="button-row delay-steps">${[-10, -1, 1, 10].map((v) => `<button type="button" data-delay-step="${v}">${v > 0 ? '提前 ' : '延后 '}${Math.abs(v)} ms</button>`).join('')}<output id="beatSoundDelayTotal" aria-live="polite"></output></div>` +
-            hint(
-              '听到的节拍音比画面晚，就调大（提前发声）；比画面早就调小。预览的播放栏里也有同一个数值，可以边播边调。',
-            ),
-        ) +
-        group(
-          '音效 · 点名称选择，点 ▶ 试听',
-          `${cards(
-            'beatSound.type',
-            [...(root.DCBeatSound?.TYPES || []), ['custom', '上传音效']].map(
-              ([id, name]) =>
-                `<div class="sound-cell" data-choice-cell="${id}"><button type="button" data-choice="${id}" role="radio">${e(name)}</button><button type="button" class="sound-try" data-sound-try="${id}" title="试听 ${e(name)}" aria-label="试听 ${e(name)}">▶</button></div>`,
-            ),
-            'sounds',
-          )}<div hidden>${nested('beatSound.type', '音效', 'select', [
-            ...(root.DCBeatSound?.TYPES || [
-              ['clear', '清脆'],
-              ['electric', '电波'],
-              ['dull', '沉闷'],
-              ['moderate', '适中'],
-            ]),
-            ['custom', '上传音效'],
-          ])}</div><div id="customBeatSoundFields"><label class="field">上传音效 · 最长 10 秒 / 10 MB<input id="webBeatSoundFile" type="file" accept="audio/*,.wav,.ogg,.mp3,.m4a,.flac"><small id="webBeatSoundName">${e(soundRecord?.name || '未上传')}</small></label><div class="settings-grid">${nested('beatSound.autoCalibrate', '上传后自动分析起音并校准', 'checkbox')}${nested('beatSound.delay1Ms', '文件开头的静音 ms', 'number', 0, 10000, 1)}</div><button type="button" id="analyzeBeatSound">重新分析文件开头</button></div>` +
-            hint('上传的音效会先扣除文件开头的静音，再加上面的延迟。节拍音经过主音量输出。'),
-        ) +
-        hint(
-          '预卷在 [-2,0,4]、[-2,1,4]、[-2,2,4]、[-2,3,4] 各响一次；随后按普通单点、内圈单点和所有长条 / 滑条头部的刻度线发声，同拍去重，假键不发声。暂停、跳转会取消待播音效。',
-        ),
+      // 6.21.1 声音: every volume is a slider; a matrix of the sounds and where they are heard
+      // (√ on, ⚪ heard there but turned off, empty: not heard there); the interface sounds fold away.
+      sound: () => {
+        const types = [...(root.DCBeatSound?.TYPES || [['moderate', '适中']]), ['custom', '上传音效']],
+          row = (key, name, text, extra = '') =>
+            `<div class="sound-row" data-sound-row="${key}"><div class="sound-row-head"><b>${name}</b><small>${text}</small></div><div class="settings-grid">${nested(key + '.enabled', '启用', 'checkbox')}${nested(key + '.type', '音色', 'select', types)}${nested(key + '.volume', '音量 · %', 'range', 0, 100, 1)}</div><div class="sound-actions"><button type="button" class="sound-try" data-sound-try="${key}">▶ 试听</button>${extra}</div></div>`;
+        return (
+          group(
+            '使用场景一览',
+            `<div id="soundMatrix" class="sound-matrix"></div>` +
+              hint('√ 启用；⚪ 在这里会响，但你关掉了（或音量为 0）；空白：这个场景不用这个声音。') +
+              `<details class="sound-ui-list"><summary>界面音效（3 项，点击展开）</summary><div id="soundMatrixUi" class="sound-matrix"></div></details>`,
+          ) +
+          group(
+            '主音乐',
+            `<div class="sound-row" data-sound-row="volume"><div class="sound-row-head"><b>主音乐</b><small>歌曲文件本身的声音：编辑区播放、3D 演出、谱面试玩和歌曲库试听。音色服从歌曲文件，只能调音量。</small></div><div class="settings-grid">${input('volume', '音量 · %', 'range', 0, 100, 1)}</div></div>` +
+              hint('编辑页播放栏的 ♪ 滑块是同一个值。默认 65%。'),
+          ) +
+          group(
+            '节拍音 · 正解音 · 打击音',
+            row(
+              'beatSound',
+              '节拍音',
+              '预卷的 4 拍（第 −4、−3、−2、−1 拍），每拍响一声；编辑区播放、3D 演出、谱面试玩都一样。默认清脆，100%。',
+              `<label class="check-line">${`<input data-pref="beatSound.everyBeat" type="checkbox" ${p.beatSound.everyBeat ? 'checked' : ''}>`} 整首歌每拍都响</label>`,
+            ) +
+              row(
+                'answerSound',
+                '正解音',
+                '单点或长条的头恰好越过判定线的那一瞬间响一声（同一时刻只响一次，假键不响），与是否按中无关。默认适中，100%。',
+                `<label class="check-line"><input data-pref="answerSound.holdTails" type="checkbox" ${p.answerSound.holdTails ? 'checked' : ''}> 长条尾也响</label>`,
+              ) +
+              row(
+                'hitSound',
+                '打击音',
+                '谱面试玩和键位测试里，任意轨道从未按下变为按下的那一瞬间响一声。默认拍手，音量 0%（不启用）。',
+              ),
+          ) +
+          group(
+            '界面音效',
+            `<details class="sound-ui-list"><summary>3 项，点击展开</summary>${row('uiConfirm', '确认类按钮', '应用设置、确认、保存、上传、发送等执行类按钮。默认像素，50%。')}${row('uiWarn', '警告弹窗', '需要你确认的警告、删除、风险提示弹出时。默认牛铃，50%。')}${row('uiScene', '场景切换', '进入谱面试玩、键位测试、3D 演出、编辑页等切换场景的按钮。默认水滴，50%。')}</details>`,
+          ) +
+          group(
+            '节拍音与正解音 · 延迟校准',
+            `<div class="settings-grid">${nested('beatSound.delay2Ms', '延迟 · ms', 'number', -10000, 10000, 1)}</div><div class="button-row delay-steps">${[-10, -1, 1, 10].map((v) => `<button type="button" data-delay-step="${v}">${v > 0 ? '提前 ' : '延后 '}${Math.abs(v)} ms</button>`).join('')}<output id="beatSoundDelayTotal" aria-live="polite"></output></div>` +
+              hint(
+                '听到的声音比画面晚，就调大（提前发声）；比画面早就调小。预览的播放栏里也有同一个数值，可以边播边调。暂停、跳转会取消待播的声音。',
+              ),
+          ) +
+          group(
+            '上传音效',
+            `<div id="customBeatSoundFields"><label class="field">上传音效 · 最长 10 秒 / 10 MB<input id="webBeatSoundFile" type="file" accept="audio/*,.wav,.ogg,.mp3,.m4a,.flac"><small id="webBeatSoundName">${e(soundRecord?.name || '未上传')}</small></label><div class="settings-grid">${nested('beatSound.autoCalibrate', '上传后自动分析起音并校准', 'checkbox')}${nested('beatSound.delay1Ms', '文件开头的静音 ms', 'number', 0, 10000, 1)}</div><button type="button" id="analyzeBeatSound">重新分析文件开头</button></div>` +
+              hint(
+                '上传一个音效后，上面每种声音的音色都可以选“上传音效”。播放时先扣除文件开头的静音，再加上面的延迟。',
+              ),
+          )
+        );
+      },
       backup: () =>
         group(
           '导出与导入',
@@ -1155,10 +1179,8 @@
       }
       $('webBackgroundURL').disabled = !active || source !== 'url';
       $('webBackgroundFile').disabled = !active;
-      const custom = form.querySelector('[data-pref="beatSound.type"]').value === 'custom';
-      $('customBeatSoundFields').hidden = !custom;
-      for (const el of $('customBeatSoundFields').querySelectorAll('input,button')) el.disabled = !custom;
       updateSoundTotal();
+      updateSoundMatrix();
     }
     for (const el of [
       form.querySelector('[data-pref="theme"]'),
@@ -1188,19 +1210,77 @@
     root.DCSillyMode?.renderSetting($('sillyMode'), { esc: e });
     root.DCBuiltin?.render($('builtinCenter'), { esc: e });
     function updateSoundTotal() {
-      const type = form.querySelector('[data-pref="beatSound.type"]').value,
-        a = type === 'custom' ? Number(form.querySelector('[data-pref="beatSound.delay1Ms"]').value) || 0 : 0,
+      const custom = ['beatSound', 'answerSound'].some(
+          (k) => form.querySelector(`[data-pref="${k}.type"]`).value === 'custom',
+        ),
+        a = custom ? Number(form.querySelector('[data-pref="beatSound.delay1Ms"]').value) || 0 : 0,
         b = Number(form.querySelector('[data-pref="beatSound.delay2Ms"]').value) || 0;
       $('beatSoundDelayTotal').textContent = '合计 ' + +(a + b).toFixed(3) + ' ms';
+      // the file can always be uploaded; its own timing counts only while a sound uses it
+      for (const el of $('customBeatSoundFields').querySelectorAll('input:not([type=file]),button'))
+        el.disabled = !custom;
     }
+    // 6.21.1: which sound is heard where, from the form as it is now
+    function soundOn(key) {
+      const v = (k) => form.querySelector(`[data-pref="${k}"]`);
+      if (key === 'volume') return Number(v('volume').value) > 0;
+      return v(key + '.enabled').checked && Number(v(key + '.volume').value) > 0;
+    }
+    function updateSoundMatrix() {
+      const SCENES = [
+          ['editor', '编辑区播放'],
+          ['show', '3D 演出'],
+          ['play', '谱面试玩'],
+          ['keytest', '键位测试'],
+          ['library', '歌曲库试听'],
+        ],
+        SOUND_ROWS = [
+          ['volume', '主音乐', ['editor', 'show', 'play', 'library']],
+          ['beatSound', '节拍音', ['editor', 'show', 'play']],
+          ['answerSound', '正解音', ['editor', 'show', 'play']],
+          ['hitSound', '打击音', ['play', 'keytest']],
+        ],
+        UI_ROWS = [
+          ['uiConfirm', '确认类按钮'],
+          ['uiWarn', '警告弹窗'],
+          ['uiScene', '场景切换'],
+        ];
+      const mark = (on, cell) =>
+        on
+          ? `<td class="on" data-sound-cell="${cell}" title="启用">√</td>`
+          : `<td class="off" data-sound-cell="${cell}" title="此处会用到，但已关闭或音量为 0">⚪</td>`;
+      $('soundMatrix').innerHTML =
+        `<table><thead><tr><th scope="col">声音</th>${SCENES.map(([, n]) => `<th scope="col">${n}</th>`).join('')}</tr></thead><tbody>${SOUND_ROWS.map(
+          ([key, name, scenes]) =>
+            `<tr><th scope="row">${name}</th>${SCENES.map(([id]) => (scenes.includes(id) ? mark(soundOn(key), key + ':' + id) : `<td data-sound-cell="${key}:${id}"></td>`)).join('')}</tr>`,
+        ).join('')}</tbody></table>`;
+      $('soundMatrixUi').innerHTML =
+        `<table><thead><tr><th scope="col">声音</th><th scope="col">整个界面</th></tr></thead><tbody>${UI_ROWS.map(([key, name]) => `<tr><th scope="row">${name}</th>${mark(soundOn(key), key + ':ui')}</tr>`).join('')}</tbody></table>`;
+    }
+    // ticking a sound whose volume is 0 turns it up to 100%
+    for (const key of ['beatSound', 'answerSound', 'hitSound', 'uiConfirm', 'uiWarn', 'uiScene']) {
+      const box = form.querySelector(`[data-pref="${key}.enabled"]`),
+        range = form.querySelector(`[data-pref="${key}.volume"]`);
+      box?.addEventListener('change', () => {
+        if (box.checked && !(Number(range.value) > 0)) {
+          range.value = '100';
+          range.nextElementSibling.textContent = '100';
+        }
+        updateSoundMatrix();
+      });
+      range?.addEventListener('input', updateSoundMatrix);
+    }
+    form.querySelector('[data-pref="volume"]')?.addEventListener('input', updateSoundMatrix);
     for (const b of form.querySelectorAll('[data-delay-step]'))
       b.onclick = () => {
         const el = form.querySelector('[data-pref="beatSound.delay2Ms"]');
         el.value = String(Math.max(-10000, Math.min(10000, (Number(el.value) || 0) + +b.dataset.delayStep)));
         updateSoundTotal();
       };
-    for (const el of form.querySelectorAll('[data-pref^="beatSound."]'))
+    for (const el of form.querySelectorAll('[data-pref^="beatSound."],[data-pref="answerSound.type"]')) {
       el.addEventListener('input', updateSoundTotal);
+      el.addEventListener('change', updateSoundTotal);
+    }
     function ensureSoundReady() {
       if (soundJob) throw Error('音效正在分析，请稍候');
     }
@@ -1262,11 +1342,16 @@
         try {
           ensureSoundReady();
           if (!hooks.beatAudio) throw Error('此浏览器暂不支持音效试听');
-          const type = b.dataset.soundTry;
+          const key = b.dataset.soundTry,
+            v = collect(),
+            type = v[key].type;
           if (type === 'custom' && !(pendingSound || soundRecord)) throw Error('还没有上传音效');
           b.classList.add('playing');
-          await hooks.beatAudio.audition({ ...collect().beatSound, type }, pendingSound || soundRecord);
-          status('试听：' + b.previousElementSibling.textContent);
+          await hooks.beatAudio.audition(
+            { ...v.beatSound, type, volume: v[key].volume || 100 },
+            pendingSound || soundRecord,
+          );
+          status('试听：' + (root.DCBeatSound?.TYPES.find(([id]) => id === type)?.[1] || '上传音效'));
         } catch (error) {
           status(error.message);
         } finally {
@@ -1287,7 +1372,7 @@
       const local =
           value.background.enabled && value.background.opacity > 0 && value.background.source === 'local',
         records = pendingFile && local ? { background: await fileRecord(pendingFile) } : {};
-      if (pendingSound && value.beatSound.type === 'custom') records.beatSound = pendingSound;
+      if (pendingSound) records.beatSound = pendingSound;
       return commitPreferences(value, records);
     }
 
@@ -1299,6 +1384,7 @@
       tasklog: () => root.DCTask?.historyModal(),
       update: () => root.DCUpdateTerminal?.open(),
     };
+    const REPLACES = ['keytest', 'storage', 'tasklog'];
     const toEditor = form.querySelector('#settingsToEditor');
     if (toEditor)
       toEditor.onclick = async () => {
@@ -1317,7 +1403,9 @@
         } catch (err) {
           return status(err.message);
         }
-        close();
+        // 6.21.1: a tool that opens in this same window replaces 设置 when it is ready; closing first showed
+        // the page underneath (主页) for a moment in between
+        if (!REPLACES.includes(b.dataset.settingsLaunch)) close();
         LAUNCH[b.dataset.settingsLaunch]?.();
       };
     form.onsubmit = async (event) => {
@@ -1347,8 +1435,7 @@
             beatSound: pendingSound || soundRecord,
           };
         output.mediaRefs = {};
-        if (value.beatSound.type === 'custom' && records.beatSound)
-          output.mediaRefs.beatSound = mediaRef(records.beatSound);
+        if (records.beatSound) output.mediaRefs.beatSound = mediaRef(records.beatSound);
         if (value.background.source === 'local' && records.background)
           output.mediaRefs.background = mediaRef(records.background);
         if (value.cursorOverride && records.cursor) output.mediaRefs.cursor = mediaRef(records.cursor);

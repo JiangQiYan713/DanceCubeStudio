@@ -85,9 +85,12 @@ const $ = (id) => doc.getElementById(id),
     // 六轨统一大小 is on, so every lane follows the shared size.
     assert(pads('size').every((v) => v === '3.5'));
     assert(pads('distance').every((v) => v === '1'));
-    assert($('playAnswerSound').checked && !$('playHitSound').checked);
+    // 6.21.1: the sounds are the website's (设置 › 声音): 节拍音 and 正解音 at 100%, 打击音 at 0% (off)
+    assert($('playAnswerSound').checked && !$('playHitSound').checked && $('playBeatSound').checked);
     assert.equal($('playAnswerSoundVolume').value, '100');
-    assert.equal($('playHitSoundVolume').value, '100');
+    assert.equal($('playHitSoundVolume').value, '0');
+    assert.equal($('playBeatSoundVolume').value, '100');
+    assert.equal($('playHitSoundType').value, 'clap');
     const status = (key) => doc.querySelector(`[data-status="${key}"]`).value;
     assert.equal(status('statusTaper'), '0.75');
     assert.equal(status('statusSize'), '1.2', 'changed by the player');

@@ -165,10 +165,15 @@ for (const [bpm, rows, a, b, want] of cases) {
 const stage = fs.readFileSync(distFile('hands-stage'), 'utf8'),
   labs = fs.readFileSync(path.join(dist, 'app/labs.js'), 'utf8');
 assert.ok(
-  /answer = null/.test(stage) && /answers\.start\(null, p,/.test(stage) && /answers\?\.stop\(\)/.test(stage),
+  /answer = null/.test(stage) &&
+    /metronome = null/.test(stage) &&
+    /c\.player\.start\(null, c\.prefs,/.test(stage) &&
+    /c\.player\?\.stop\(\)/.test(stage),
 );
 assert.ok(/function powerChart/.test(stage) && /powerChart\(t, w\)/.test(stage));
-assert.ok(/answer: \(\) => \(\{ prefs: C\.clone\(settings\(\)\.beatSound\)/.test(labs));
+// 6.21.1: the 3D show's 正解音 and 节拍音 come from 设置 › 声音
+assert.ok(/answer: \(\) => \{\s*const prefs = soundPrefs\('answerSound'\)/.test(labs));
+assert.ok(/metronome: \(\) => \{\s*const prefs = soundPrefs\('beatSound'\)/.test(labs));
 // REC 实验室: an optional component (not loaded by the page, marked optional in files.json, asked first).
 const index = fs.readFileSync(path.join(dist, 'index.html'), 'utf8'),
   manifest = JSON.parse(fs.readFileSync(path.join(dist, 'files.json'), 'utf8')),

@@ -115,6 +115,8 @@
       this.onJudge = null;
       // Called at once when a press lands on a note; catching the same hold again does not count.
       this.onStrike = null;
+      // 6.21.1: called when a lane goes from not pressed to pressed (打击音)
+      this.onPress = null;
     }
     record(n, grade, extra = {}) {
       if (n.result) return;
@@ -192,6 +194,7 @@
       this.advance(time);
       if (this.done || this.pressed[lane] === !!held) return null;
       this.pressed[lane] = !!held;
+      if (held) this.onPress?.(lane);
       if (held) return strike ? this.hit(lane, time) : null;
       const n = this.holding[lane];
       this.holding[lane] = null;

@@ -62,7 +62,7 @@ const audio = {
   assert.equal(S.normalize({ unitModel: 'grid', holdTickFrames: 28 }).holdTickFrames, 12);
   assert.equal(S.normalize({ unitModel: 'grid' }).unitModel, 'duration');
   assert(!('unitGridFrames' in S.normalize({ unitGridFrames: 28 })));
-  assert.deepEqual(plain(B.COUNT_IN), [-8, -7, -6, -5]);
+  assert.deepEqual(plain(B.COUNT_IN), [-4, -3, -2, -1]); // 6.21.1: the last bar before beat 0
   assert.equal(B.TYPES.length, 14);
   assert.equal(new Set(B.TYPES.map(([id]) => id)).size, 14);
   const tones = [];
@@ -93,14 +93,23 @@ const audio = {
   );
   ch.shownotes.find((n) => n.kind === 'slide').stack = 100;
   const events = B.events(ch);
-  assert.deepEqual(plain(events.map((e) => e.beat)), [-8, -7, -6, -5, 0, 1]);
+  assert.deepEqual(plain(events.map((e) => e.beat)), [-4, -3, -2, -1, 0, 1]);
   assert(!events.some((e) => [2, 3, 4].includes(e.beat)), 'no tail, continuation or fake click');
+  // 6.21.1: 节拍音 is the count-in (or every beat), 正解音 the note heads (and hold tails when chosen)
+  assert.deepEqual(plain(B.metronome(ch).map((e) => e.beat)), [-4, -3, -2, -1]);
+  assert.deepEqual(
+    plain(B.metronome(ch, { everyBeat: true }).map((e) => e.beat)).slice(0, 7),
+    [-4, -3, -2, -1, 0, 1, 2],
+  );
+  assert.deepEqual(plain(B.metronome(ch, { from: 10.5 }).map((e) => e.beat)), [6, 7, 8, 9]);
+  assert.deepEqual(plain(B.answers(ch).map((e) => e.beat)), [0, 1]);
+  assert(B.answers(ch, { holdTails: true }).length > B.answers(ch).length, 'hold tails added');
   const tone = await player.prepare(p);
   const start = audio.starts.length;
   player.start(
     ch,
     { ...p, enabled: true, type: 'custom', delay1Ms: 40, delay2Ms: 20 },
-    { epoch: 10.2, position: -8, rate: 2, buffer: tone },
+    { epoch: 10.2, position: -4, rate: 2, buffer: tone },
   );
   near(audio.starts.at(-1).when, 10.14);
   assert.equal(audio.starts.length, start + 1);

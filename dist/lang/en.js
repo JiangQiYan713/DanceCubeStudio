@@ -2714,7 +2714,7 @@
     规划动作: 'Planning moves',
     模拟体力: 'Simulated stamina',
     体力与功率曲线: 'Stamina and power curve',
-    正解音: 'Hit sound',
+    正解音: 'Note sound',
     载入皮肤: 'Loading skin',
     准备完成: 'Ready',
     当前浏览器不支持后台计算: 'This browser does not support background computing',
@@ -3219,7 +3219,7 @@
     不偏移: 'No offset',
     打击特效强度须为: 'Hit effect strength must be',
     '请检查流速、亮度与音量范围': 'Check scroll speed, brightness and volume ranges',
-    打击音与正解音音量须为: 'Hit and correct sound volumes must be',
+    打击音与正解音音量须为: 'Tap and note sound volumes must be',
     '六个轨道请设置不同的热键（数字行与小键盘数字视为同一键）':
       'Give the six lanes different hotkeys (number row and numpad digits count as the same key)',
     键位大小和距离须为任意有限正数: 'Key size and distance must be finite positive numbers',
@@ -3284,7 +3284,7 @@
       'Show touch keys while playing (when off the key preview still shows; hidden only when the game starts; judgement unaffected)',
     '默认开启正解音、关闭打击音，两者音量都是':
       'By default correct sound on and hit sound off, both at volume',
-    打击音: 'Hit sound',
+    打击音: 'Tap sound',
     按中音符的瞬间发声: 'Sounds the instant you hit a note',
     '在每个音符的正确时刻发声，与是否按中无关': "Sounds at each note's correct time, whether hit or not",
     音色: 'Tone',
@@ -4246,7 +4246,7 @@
     '滑块（同一个值）': 'slider (the same value)',
     '编辑页播放时，每个音符的时刻响一声': "During editor playback, one sound at each note's time",
     '这里：开关、音色、音量、延迟': 'Here: on/off, tone, volume, delay',
-    '正解音（': 'Hit sound (',
+    '正解音（': 'Note sound (',
     '演出）': 'show)',
     玩法分析的: 'Play analysis',
     '演出播放时，每个音符的时刻响一声': "During show playback, one sound at each note's time",
@@ -4640,5 +4640,60 @@
     '视频索引过大，请手动确认帧率': 'Video index too large; confirm the frame rate by hand',
     浏览器呈现时间估计: 'Browser presentation time estimate',
     消息: 'Messages',
+    // 6.21.1 声音
+    使用场景一览: 'Where each sound plays',
+    '√ 启用；⚪ 在这里会响，但你关掉了（或音量为 0）；空白：这个场景不用这个声音。':
+      '√ on; ⚪ plays here but you turned it off (or its volume is 0); blank: this scene does not use this sound.',
+    '界面音效（3 项，点击展开）': 'Interface sounds (3 items, tap to expand)',
+    '3 项，点击展开': '3 items, tap to expand',
+    界面音效: 'Interface sounds',
+    主音乐: 'Music',
+    '歌曲文件本身的声音：编辑区播放、3D 演出、谱面试玩和歌曲库试听。音色服从歌曲文件，只能调音量。':
+      'The song file itself: editor playback, 3D show, playtest and library preview. Its sound comes from the file; only the volume can be set.',
+    '编辑页播放栏的 ♪ 滑块是同一个值。默认 65%。':
+      'The ♪ slider in the editor play bar is the same value. Default 65%.',
+    '节拍音 · 正解音 · 打击音': 'Metronome · Note sound · Tap sound',
+    '预卷的 4 拍（第 −4、−3、−2、−1 拍），每拍响一声；编辑区播放、3D 演出、谱面试玩都一样。默认清脆，100%。':
+      'The 4 count-in beats (beats −4, −3, −2, −1), one click per beat; the same in editor playback, the 3D show and the playtest. Default Crisp, 100%.',
+    整首歌每拍都响: 'Click on every beat of the song',
+    '单点或长条的头恰好越过判定线的那一瞬间响一声（同一时刻只响一次，假键不响），与是否按中无关。默认适中，100%。':
+      'Sounds the moment a tap or hold head crosses the judgement line (once per moment, fake notes silent), whether or not it is hit. Default Moderate, 100%.',
+    长条尾也响: 'Also on hold ends',
+    '谱面试玩和键位测试里，任意轨道从未按下变为按下的那一瞬间响一声。默认拍手，音量 0%（不启用）。':
+      'In the playtest and key test, sounds the moment any lane goes from released to pressed. Default Clap, volume 0% (off).',
+    确认类按钮: 'Confirm buttons',
+    '应用设置、确认、保存、上传、发送等执行类按钮。默认像素，50%。':
+      'Buttons that carry something out: apply settings, confirm, save, upload, send. Default Pixel, 50%.',
+    警告弹窗: 'Warning pop-ups',
+    '需要你确认的警告、删除、风险提示弹出时。默认牛铃，50%。':
+      'When a warning, delete or risk prompt asks for your decision. Default Cowbell, 50%.',
+    场景切换: 'Scene changes',
+    '进入谱面试玩、键位测试、3D 演出、编辑页等切换场景的按钮。默认水滴，50%。':
+      'Buttons that switch scene: playtest, key test, 3D show, editor. Default Drop, 50%.',
+    '节拍音与正解音 · 延迟校准': 'Metronome and note sound · delay',
+    '延迟 · ms': 'Delay · ms',
+    '听到的声音比画面晚，就调大（提前发声）；比画面早就调小。预览的播放栏里也有同一个数值，可以边播边调。暂停、跳转会取消待播的声音。':
+      'If you hear the sound after the picture, raise it (sound earlier); if before, lower it. The preview play bar has the same value, so you can adjust while playing. Pausing or seeking cancels pending sounds.',
+    '上传音效 · 最长 10 秒 / 10 MB': 'Upload a sound · up to 10 s / 10 MB',
+    '文件开头的静音 ms': 'Silence at the file start, ms',
+    '上传一个音效后，上面每种声音的音色都可以选“上传音效”。播放时先扣除文件开头的静音，再加上面的延迟。':
+      'After uploading a sound, every sound above can use “Uploaded sound”. Playback removes the silence at the file start, then adds the delay above.',
+    编辑区播放: 'Editor playback',
+    歌曲库试听: 'Library preview',
+    整个界面: 'Whole interface',
+    启用: 'On',
+    '音量 · %': 'Volume · %',
+    '▶ 试听': '▶ Listen',
+    主音乐音量: 'Music volume',
+    '预卷的 4 拍，每拍响一次（网页设置里可改为每拍都响）':
+      'The 4 count-in beats, one click each (web settings can make it every beat)',
+    '单点或长条头恰好越过判定线的瞬间发声，与是否按中无关':
+      'Sounds when a tap or hold head crosses the judgement line, hit or not',
+    任意轨道从未按下变为按下的瞬间发声: 'Sounds when any lane goes from released to pressed',
+    '与 网页设置 › 声音 是同一套设置，在这里修改也会改那里。音量为 0 即不启用。':
+      'The same settings as Web settings › Sound; a change here changes them there. Volume 0 means off.',
+    '此处会用到，但已关闭或音量为 0': 'Used here, but off or at volume 0',
+    '节拍音（预卷 4 拍，每拍一声）与正解音（音符头部）：开 / 关':
+      'Metronome (4 count-in beats, one click each) and note sound (note heads): on / off',
   },
 };

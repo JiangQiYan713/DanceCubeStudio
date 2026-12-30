@@ -328,6 +328,8 @@ async function boot() {
     }
     DCStartup.step('ui', 'run', '准备编辑界面…', 0.5);
     DCPreviewAssets.load().then(() => (drawDirty = true));
+    // 6.21.1 界面音效: the sounds of buttons and warnings follow 设置 › 声音
+    window.DCUiSounds?.configure({ prefs: settings, record: () => beatPlayer.record });
     await DCWebSettings.init({
       beatAudio: beatPlayer,
       fresh,

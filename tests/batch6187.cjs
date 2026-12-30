@@ -110,7 +110,8 @@ assert.ok(/data-view='art'/.test(skinCss) && !/overflow-x: auto/.test(skinCss));
     d.querySelector('[data-settings-group="sound"]').click();
     assert.ok(visible('sound'));
     const sound = d.getElementById('settingsPage-sound').textContent;
-    for (const word of ['主音量', '节拍音', '正解音', '谱面试玩', '在哪里听到', '在哪里设置'])
+    // 6.21.1: the 使用场景 matrix (sounds × scenes) replaced the list of where each is heard / set
+    for (const word of ['主音乐', '节拍音', '正解音', '打击音', '使用场景一览', '界面音效'])
       assert.ok(sound.includes(word), word);
     assert.ok(d.querySelector('#settingsPage-sound [data-pref="volume"]'), 'the main volume is set here too');
     d.querySelector('[data-settings-group="system"]').click();

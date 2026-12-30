@@ -98,8 +98,37 @@
         }));
     return out;
   }
+  /* 6.21.1: 节拍音, 正解音 and 打击音 are the website's (设置 › 声音): the setup shows them and writes changes
+     back there; h.sounds() reads them, h.setSounds(patch) saves them. */
+  let soundHooks = null;
+  const SOUND_KEYS = [
+    ['beatSound', 'metronome'],
+    ['answerSound', 'answer'],
+    ['hitSound', 'hit'],
+  ];
+  function fromWeb(config, h) {
+    soundHooks = h;
+    const s = h.sounds?.();
+    if (!s) return;
+    for (const [key, name] of SOUND_KEYS) {
+      config[key] = !!(s[name].enabled && s[name].volume > 0);
+      config[key + 'Type'] = s[name].type;
+      config[key + 'Volume'] = s[name].volume;
+    }
+    config.beatEveryBeat = !!s.metronome.everyBeat;
+    config.answerHoldTails = !!s.answer.holdTails;
+  }
+  function toWeb(config) {
+    if (!soundHooks?.setSounds) return;
+    const patch = {};
+    for (const [key] of SOUND_KEYS)
+      if (config[key + 'Type'] !== undefined)
+        patch[key] = { enabled: !!config[key], type: config[key + 'Type'], volume: config[key + 'Volume'] };
+    soundHooks.setSounds(patch);
+  }
   /* The last setup is kept in this browser, without the preview settings it was opened with. */
   function remember(config) {
+    toWeb(config);
     preferences = C.clone(config);
     delete preferences.previewPrefs;
     try {
@@ -136,6 +165,7 @@
   const SOUND_FIELDS = [
       ['playHitSound', 'hitSound'],
       ['playAnswerSound', 'answerSound'],
+      ['playBeatSound', 'beatSound'],
     ],
     soundTypes = (h) => [
       ...root.DCBeatSound.TYPES,
@@ -341,6 +371,7 @@
       return;
     }
     const config = { ...defaults(), ...C.clone(recall() || {}) };
+    fromWeb(config, h);
     config.previewPrefs = h.previewPrefs?.() || {};
     if (!preferences) {
       config.speed = config.previewPrefs.noteSpeed || config.speed;
@@ -353,9 +384,10 @@
           ? '◎ 键位测试 <span class="tiny-tag">判定区 · 热键 · 提示区</span>'
           : '▷ 谱面试玩 <span class="tiny-tag">实验室 · CLASSIC 6K</span>',
       ) +
-        `<form id="playSetup" class="play-setup" data-page="pick"><nav class="play-nav" role="tablist" aria-label="试玩设置项目">${SETUP_PAGES.map(([id, name], i) => `<button type="button" role="tab" data-play-page="${id}" aria-selected="${i === 0}"><b>${i + 1}</b><span>${name}</span></button>`).join('')}</nav><div class="play-setup-main"><section class="play-section" data-page="pick" role="tabpanel"><h4><b>1</b>选择谱面</h4><p class="modal-copy">用键盘或触屏试玩本机歌曲。全时长游玩 / 局部练习均独立计分，编辑中的谱面不会被改写。</p><div class="play-pick"><div id="playArt" class="play-art" aria-hidden="true"><span>DC</span></div><div class="play-pick-fields"><label class="field">分组<select id="playGroup"></select></label><label class="field">歌曲<select id="playSong"></select></label><label class="field">经典 6K 难度<select id="playChart"></select></label></div></div></section><section class="play-section" data-page="range" role="tabpanel" hidden><h4><b>2</b>游玩范围与计分</h4><div class="two-fields"><label class="field">游玩范围<select id="playRange"><option value="full">全时长游玩</option><option value="part">局部时长练习</option></select></label><label class="field">计分方式<select id="playMode"><option value="standard">默认模式</option><option value="professional">专业模式</option><option value="custom">自定义模式</option></select></label></div><div id="playRangeFields" class="play-range" hidden><div class="play-range-track"><canvas id="playRangeStrip" aria-hidden="true"></canvas><input id="playFromSlider" type="range" min="0" max="1" step="0.001" value="0" aria-label="练习开始"><input id="playToSlider" type="range" min="0" max="1" step="0.001" value="1" aria-label="练习结束"></div><div class="two-fields"><label class="field">开始 · 音频秒数<input id="playFrom" type="number" min="0" step="0.001" value="0"></label><label class="field">结束 · 音频秒数<input id="playTo" type="number" min="0.001" step="0.001"></label></div><div class="play-mini"><canvas id="playMiniPreview" aria-label="练习区间谱面小窗预览"></canvas><div class="play-mini-side"><output id="playMiniTime">0:00.00</output><button type="button" id="playMiniStart">看开始处</button><button type="button" id="playMiniEnd">看结束处</button><button type="button" id="playMiniPlay" aria-pressed="false">▶ 预览区间</button><small>小窗只播放画面，不出声。拖动滑条时显示滑条所在时刻。</small></div></div></div><p id="playSelection" class="field-hint" role="status">正在读取歌曲时长…</p><div id="playCustom" class="play-custom" hidden>${['Perfect 内档 ＜', 'Perfect 外档 ＜', 'Great ＜', 'Good ＜ / Miss ≥'].map((label, i) => `<label class="field">${label}<input data-window="${i}" type="number" min="1" max="99" step="1" value="${config.custom[i]}">ms</label>`).join('')}</div><p id="playRules" class="field-hint"></p><p class="field-hint">按下点击区，或手指滑入另一轨的滑动区，都会触发一次单点操作。假键自动显示 Perfect，不计物量，也不会占用你的点击。每次按下优先作用于本轨最早可判定的一根音符；长条可松手再接回，持续按住不会激活下一根。</p><p class="field-hint">长条：超过 80% 为 Perfect，60%～80% 为 Great，5%～60% 为 Good，其余 Miss。所有模式相同；须在头部前 100ms 至尾部后 100ms 之间重新按下；（累计有效按住时长＋一次性 200ms）÷ 原长条时长。补偿只对已激活的长条生效，多次接回不重复添加。松手时超过 80% 将立即完成 Perfect。</p><p class="field-hint">这是本地实验室成绩，不写入官方账号。触控、音响与屏幕延迟会影响实际手感，可通过输入校准调整。</p></section><section class="play-section" data-page="view" role="tabpanel" hidden><h4><b>3</b>画面与校准</h4><div class="two-fields"><label class="field">音符流速<input id="playSpeed" type="number" min="1" max="12" step="0.1" value="${config.speed}" required></label><label class="field">背景亮度 · %<input id="playBrightness" type="number" min="0" max="100" value="${config.brightness}" required></label><label class="field">音量 · %<input id="playVolume" type="number" min="0" max="100" value="${config.volume}" required></label><label class="field">音画偏移 · ms<input id="playVisualOffset" type="number" min="-500" max="500" value="${config.visualOffset || 0}" required></label><label class="field">输入校准 · ms<input id="playOffset" type="number" min="-500" max="500" value="${config.offset}" required></label></div><label class="range-field">打击特效强度 <output id="playHitFxValue">${config.hitFx}%</output><input id="playHitFx" type="range" min="0" max="100" step="1" value="${config.hitFx}"></label><label class="range-field">按键反馈不透明度 <output id="playPadFeedbackValue">${config.padFeedback}%</output><input id="playPadFeedback" type="range" min="0" max="100" step="1" value="${config.padFeedback}"></label><p class="field-hint">0% 关闭触控键位的按下高亮；此项不影响皮肤打击特效或实际判定。</p><p class="field-hint">音画正值让画面晚到、负值提前；输入正值把判定时间后移、负值前移。试玩始终使用原速音频；流速仅影响视觉。默认不设帧率上限，实际由浏览器和屏幕刷新率决定。</p><button id="playAutoCalibration" type="button">120 BPM · 四拍音画 / 自动输入校准</button><label class="check-line"><input id="playShowPads" type="checkbox" ${config.showPads !== false ? 'checked' : ''}>游玩时显示触控键位（关闭后键位预览仍会显示，开始游戏才隐藏；判定不受影响）</label></section><section class="play-section" data-page="sound" role="tabpanel" hidden><h4><b>4</b>声音</h4><p class="field-hint">默认开启正解音、关闭打击音，两者音量都是 100%。</p><div class="play-sounds">${[
-          ['HitSound', '打击音', '按中音符的瞬间发声'],
-          ['AnswerSound', '正解音', '在每个音符的正确时刻发声，与是否按中无关'],
+        `<form id="playSetup" class="play-setup" data-page="pick"><nav class="play-nav" role="tablist" aria-label="试玩设置项目">${SETUP_PAGES.map(([id, name], i) => `<button type="button" role="tab" data-play-page="${id}" aria-selected="${i === 0}"><b>${i + 1}</b><span>${name}</span></button>`).join('')}</nav><div class="play-setup-main"><section class="play-section" data-page="pick" role="tabpanel"><h4><b>1</b>选择谱面</h4><p class="modal-copy">用键盘或触屏试玩本机歌曲。全时长游玩 / 局部练习均独立计分，编辑中的谱面不会被改写。</p><div class="play-pick"><div id="playArt" class="play-art" aria-hidden="true"><span>DC</span></div><div class="play-pick-fields"><label class="field">分组<select id="playGroup"></select></label><label class="field">歌曲<select id="playSong"></select></label><label class="field">经典 6K 难度<select id="playChart"></select></label></div></div></section><section class="play-section" data-page="range" role="tabpanel" hidden><h4><b>2</b>游玩范围与计分</h4><div class="two-fields"><label class="field">游玩范围<select id="playRange"><option value="full">全时长游玩</option><option value="part">局部时长练习</option></select></label><label class="field">计分方式<select id="playMode"><option value="standard">默认模式</option><option value="professional">专业模式</option><option value="custom">自定义模式</option></select></label></div><div id="playRangeFields" class="play-range" hidden><div class="play-range-track"><canvas id="playRangeStrip" aria-hidden="true"></canvas><input id="playFromSlider" type="range" min="0" max="1" step="0.001" value="0" aria-label="练习开始"><input id="playToSlider" type="range" min="0" max="1" step="0.001" value="1" aria-label="练习结束"></div><div class="two-fields"><label class="field">开始 · 音频秒数<input id="playFrom" type="number" min="0" step="0.001" value="0"></label><label class="field">结束 · 音频秒数<input id="playTo" type="number" min="0.001" step="0.001"></label></div><div class="play-mini"><canvas id="playMiniPreview" aria-label="练习区间谱面小窗预览"></canvas><div class="play-mini-side"><output id="playMiniTime">0:00.00</output><button type="button" id="playMiniStart">看开始处</button><button type="button" id="playMiniEnd">看结束处</button><button type="button" id="playMiniPlay" aria-pressed="false">▶ 预览区间</button><small>小窗只播放画面，不出声。拖动滑条时显示滑条所在时刻。</small></div></div></div><p id="playSelection" class="field-hint" role="status">正在读取歌曲时长…</p><div id="playCustom" class="play-custom" hidden>${['Perfect 内档 ＜', 'Perfect 外档 ＜', 'Great ＜', 'Good ＜ / Miss ≥'].map((label, i) => `<label class="field">${label}<input data-window="${i}" type="number" min="1" max="99" step="1" value="${config.custom[i]}">ms</label>`).join('')}</div><p id="playRules" class="field-hint"></p><p class="field-hint">按下点击区，或手指滑入另一轨的滑动区，都会触发一次单点操作。假键自动显示 Perfect，不计物量，也不会占用你的点击。每次按下优先作用于本轨最早可判定的一根音符；长条可松手再接回，持续按住不会激活下一根。</p><p class="field-hint">长条：超过 80% 为 Perfect，60%～80% 为 Great，5%～60% 为 Good，其余 Miss。所有模式相同；须在头部前 100ms 至尾部后 100ms 之间重新按下；（累计有效按住时长＋一次性 200ms）÷ 原长条时长。补偿只对已激活的长条生效，多次接回不重复添加。松手时超过 80% 将立即完成 Perfect。</p><p class="field-hint">这是本地实验室成绩，不写入官方账号。触控、音响与屏幕延迟会影响实际手感，可通过输入校准调整。</p></section><section class="play-section" data-page="view" role="tabpanel" hidden><h4><b>3</b>画面与校准</h4><div class="two-fields"><label class="field">音符流速<input id="playSpeed" type="number" min="1" max="12" step="0.1" value="${config.speed}" required></label><label class="field">背景亮度 · %<input id="playBrightness" type="number" min="0" max="100" value="${config.brightness}" required></label><label class="field">音画偏移 · ms<input id="playVisualOffset" type="number" min="-500" max="500" value="${config.visualOffset || 0}" required></label><label class="field">输入校准 · ms<input id="playOffset" type="number" min="-500" max="500" value="${config.offset}" required></label></div><label class="range-field">主音乐音量 <output id="playVolumeValue">${config.volume}%</output><input id="playVolume" type="range" min="0" max="100" step="1" value="${config.volume}"></label><label class="range-field">打击特效强度 <output id="playHitFxValue">${config.hitFx}%</output><input id="playHitFx" type="range" min="0" max="100" step="1" value="${config.hitFx}"></label><label class="range-field">按键反馈不透明度 <output id="playPadFeedbackValue">${config.padFeedback}%</output><input id="playPadFeedback" type="range" min="0" max="100" step="1" value="${config.padFeedback}"></label><p class="field-hint">0% 关闭触控键位的按下高亮；此项不影响皮肤打击特效或实际判定。</p><p class="field-hint">音画正值让画面晚到、负值提前；输入正值把判定时间后移、负值前移。试玩始终使用原速音频；流速仅影响视觉。默认不设帧率上限，实际由浏览器和屏幕刷新率决定。</p><button id="playAutoCalibration" type="button">120 BPM · 四拍音画 / 自动输入校准</button><label class="check-line"><input id="playShowPads" type="checkbox" ${config.showPads !== false ? 'checked' : ''}>游玩时显示触控键位（关闭后键位预览仍会显示，开始游戏才隐藏；判定不受影响）</label></section><section class="play-section" data-page="sound" role="tabpanel" hidden><h4><b>4</b>声音</h4><p class="field-hint">与 网页设置 › 声音 是同一套设置，在这里修改也会改那里。音量为 0 即不启用。</p><div class="play-sounds">${[
+          ['BeatSound', '节拍音', '预卷的 4 拍，每拍响一次（网页设置里可改为每拍都响）'],
+          ['AnswerSound', '正解音', '单点或长条头恰好越过判定线的瞬间发声，与是否按中无关'],
+          ['HitSound', '打击音', '任意轨道从未按下变为按下的瞬间发声'],
         ]
           .map(([id, name, text]) => {
             const key = id[0].toLowerCase() + id.slice(1);
@@ -368,7 +400,7 @@
               )
               .join(
                 '',
-              )}</select></label><label class="field">音量 · %<input id="play${id}Volume" type="number" min="0" max="100" value="${config[key + 'Volume']}" required></label></div><button type="button" data-audition="${id}">试听</button></fieldset>`;
+              )}</select></label><label class="field range-setting">音量 · %<input id="play${id}Volume" type="range" min="0" max="100" step="1" value="${config[key + 'Volume']}"><output>${config[key + 'Volume']}</output></label></div><button type="button" data-audition="${id}">试听</button></fieldset>`;
           })
           .join(
             '',
@@ -439,6 +471,7 @@
         ['playPadFeedback', 'padFeedback'],
         ['playHitSoundVolume', 'hitSoundVolume'],
         ['playAnswerSoundVolume', 'answerSoundVolume'],
+        ['playBeatSoundVolume', 'beatSoundVolume'],
       ])
         config[key] = +$(id).value;
       for (const [id, key] of SOUND_FIELDS) {
@@ -916,6 +949,7 @@
         $('playError').textContent = e.message;
       }
     };
+    $('playVolume').oninput = () => ($('playVolumeValue').textContent = $('playVolume').value + '%');
     $('playHitFx').oninput = () => {
       config.hitFx = +$('playHitFx').value;
       $('playHitFxValue').textContent = config.hitFx + '%';
@@ -1025,6 +1059,20 @@
           })
           .catch((error) => ($('playError').textContent = error.message));
     });
+    // 6.21.1: volume sliders show their value; ticking a sound whose volume is 0 turns it up to 100%
+    for (const [id] of SOUND_FIELDS) {
+      const box = $(id),
+        range = $(id + 'Volume');
+      if (!box || !range) continue;
+      range.oninput = () => {
+        range.nextElementSibling.textContent = range.value;
+        box.checked = +range.value > 0 && box.checked;
+      };
+      box.onchange = () => {
+        if (box.checked && !(+range.value > 0)) range.value = '100';
+        range.nextElementSibling.textContent = range.value;
+      };
+    }
     ab.signal.addEventListener('abort', () => audition.stop(), { once: true });
     $('playShowPads').onchange = () => {
       config.showPads = $('playShowPads').checked;
@@ -1150,6 +1198,21 @@
       return out;
     };
     const clock = () => performance.now() / 1000;
+    // 6.21.1 打击音 in the key test too: a lane going from not pressed to pressed
+    let hitBuffer = null,
+      hitPlayer = null;
+    const hitOn = config.hitSound && config.hitSoundVolume > 0 && h.audio;
+    if (hitOn)
+      try {
+        hitPlayer = new root.DCBeatSound.Player({ audio: h.audio, output: () => h.audio().destination });
+        hitPlayer.setRecord(h.beatRecord?.());
+        hitPlayer
+          .prepare({ type: config.hitSoundType })
+          .catch(() => hitPlayer.prepare({ type: 'clap' }))
+          .then((b) => (hitBuffer = b))
+          .catch(() => {});
+      } catch {}
+    const lead = () => (config.hitSoundType === 'custom' ? h.beatLead?.() || 0 : 0);
     function move(owner, lane) {
       const before = held(),
         old = owners.get(owner) ?? null;
@@ -1160,6 +1223,11 @@
         t = clock();
       for (let i = 0; i < 6; i++) {
         if (after[i] && !before[i]) {
+          if (hitBuffer)
+            try {
+              h.audio().resume?.();
+              hitPlayer.voice(hitBuffer, h.audio().currentTime, config.hitSoundVolume, lead());
+            } catch {}
           if (config.keyTestNotes !== false) bars.push({ lane: i, start: t, end: null });
           starts.push(t);
           total++;
@@ -1474,13 +1542,35 @@
       gain = context.createGain();
     gain.gain.value = config.volume / 100;
     gain.connect(context.destination);
-    const hitVoice = new root.DCBeatSound.Player({ audio: () => context, output: () => gain }),
-      answerVoice = new root.DCBeatSound.Player({ audio: () => context, output: () => gain }),
+    // 6.21.1: the sounds have their own volumes (设置 › 声音), not the music's
+    const sfx = context.createGain();
+    sfx.connect(context.destination);
+    const hitVoice = new root.DCBeatSound.Player({ audio: () => context, output: () => sfx }),
+      answerVoice = new root.DCBeatSound.Player({ audio: () => context, output: () => sfx }),
+      beatVoice = new root.DCBeatSound.Player({ audio: () => context, output: () => sfx }),
       sounds = {},
-      // One click per moment, however many notes start there. Fake notes stay silent.
+      // 正解音: one click per moment, however many notes start there (hold ends too when chosen). Fake
+      // notes stay silent.
       answers = [
-        ...new Set(model.items.filter((n) => n.units && !n.clipped).map((n) => +n.time.toFixed(4))),
-      ].map((time) => ({ time }));
+        ...new Set(
+          model.items
+            .filter((n) => n.units && !n.clipped)
+            .flatMap((n) =>
+              config.answerHoldTails && n.end !== null && n.end > n.time ? [n.time, n.end] : [n.time],
+            )
+            .filter((t) => t >= model.start - 1e-6 && t <= model.end + 1e-6)
+            .map((t) => +t.toFixed(4)),
+        ),
+      ]
+        .sort((a, b) => a - b)
+        .map((time) => ({ time })),
+      // 节拍音: the four beats before the start (the start of the range when practising), or every beat
+      metronome = root.DCBeatSound.metronome(model.chart, {
+        everyBeat: !!config.beatEveryBeat,
+        from: model.practice ? C.timeToBeat(model.chart, model.start) : null,
+      }).filter((e) => e.time <= model.end),
+      // playing begins two seconds before the start, earlier when the count-in needs it
+      lead = config.beatSound && metronome.length ? Math.max(2, model.start - metronome[0].time + 0.3) : 2;
     let state = 'loading',
       cancelled = false,
       raf = 0,
@@ -1497,7 +1587,7 @@
       c = null,
       anchor = 0,
       clock = 0,
-      frozen = model.start - 2,
+      frozen = model.start - lead,
       lastHud = 0,
       fpsTimes = [],
       lastJudge = null,
@@ -1521,6 +1611,7 @@
       for (const [voice, key] of [
         [hitVoice, 'hitSound'],
         [answerVoice, 'answerSound'],
+        [beatVoice, 'beatSound'],
       ]) {
         voice.setRecord(h.beatRecord?.());
         try {
@@ -1538,6 +1629,7 @@
     }
     function stopAudio() {
       answerVoice.stop();
+      beatVoice.stop();
       if (source) {
         try {
           source.stop();
@@ -1557,6 +1649,16 @@
           delay1Ms: soundLead('answerSound'),
         },
         { epoch: when, position: time, rate: 1, buffer: sounds.answerSound, times: answers },
+      );
+      beatVoice.start(
+        null,
+        {
+          enabled: config.beatSound,
+          type: config.beatSoundType,
+          volume: config.beatSoundVolume,
+          delay1Ms: soundLead('beatSound'),
+        },
+        { epoch: when, position: time, rate: 1, buffer: sounds.beatSound, times: metronome },
       );
       const offset = Math.max(0, time);
       if (offset >= data.buffer.duration) return;
@@ -1728,7 +1830,8 @@
       effects.clear();
       engine = new P.Engine(model, config);
       inputs = new P.Inputs(engine, inputTime);
-      engine.onStrike = strike;
+      // 6.21.1 打击音: a lane going from not pressed to pressed, a note there or not
+      engine.onPress = strike;
       engine.onJudge = (row) => {
         effects.hit(row, engineById.get(row.id), now());
         if (row.auto && lastJudge && !lastJudge.auto && now() - lastJudge.at < 0.28) return;
@@ -1743,7 +1846,7 @@
       if (cancelled) return;
       disposeChart?.();
       disposeChart = null;
-      frozen = model.start - 2;
+      frozen = model.start - lead;
       anchor = frozen;
       clock = context.currentTime;
       state = 'playing';
@@ -1781,6 +1884,7 @@
       ])
         $(id).onchange = () => {
           config[key] = $(id).checked;
+          if (config[key] && !(config[key + 'Volume'] > 0)) config[key + 'Volume'] = 100;
           remember(config);
         };
       $('playResume').onclick = resume;

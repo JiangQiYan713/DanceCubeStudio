@@ -290,6 +290,8 @@ async function until(test, message) {
       calls.push({ hold: r.end !== null, intensity: options.hitFx, judgement: options.judgement });
       return originalEffects.call(this, c, skin, l, d, r, t, options);
     };
+    // 6.21.1: without the count-in (it starts 4 beats before beat 0, here 2.3 s) the game starts 2 s early, as these timings expect
+    $('playBeatSound').checked = false;
     $('playSetup').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
     await until(() => $('playGame')?.dataset.state === 'playing', 'game');
     const start = audio.now;

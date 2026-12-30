@@ -151,15 +151,26 @@
     panelOpacity: { sidebar: 70, topbar: 70, editor: 70, preview: 70 },
     unitModel: 'duration',
     holdTickFrames: 12,
+    // 6.21.1 声音: 节拍音 is the count-in (four beats before beat 0, optionally every beat); 正解音 the moment a
+    // tap or hold head crosses the line (optionally hold tails); 打击音 a lane going from not pressed to
+    // pressed in the playtest and key test; three interface sounds. Each has its own volume (0–100); the
+    // music has `volume`. The delays and the uploaded sound (type 'custom') are kept in beatSound.
     beatSound: {
       enabled: true,
-      type: 'moderate',
-      volume: 65,
+      type: 'clear',
+      volume: 100,
+      everyBeat: false,
       delay1Ms: 0,
       delay2Ms: 0,
       autoCalibrate: true,
       customName: '',
     },
+    answerSound: { enabled: true, type: 'moderate', volume: 100, holdTails: false },
+    hitSound: { enabled: false, type: 'clap', volume: 0 },
+    uiConfirm: { enabled: true, type: 'pixel', volume: 50 },
+    uiWarn: { enabled: true, type: 'cowbell', volume: 50 },
+    uiScene: { enabled: true, type: 'drop', volume: 50 },
+    soundRevision: 1,
     playfieldOpacity: 100,
     classicShowHolds: true,
     holdsRevision: 1,
@@ -272,16 +283,32 @@
     delete out.unitGridPhaseFrames;
     const sound = input.beatSound || {},
       base = DEFAULTS.beatSound;
+    // (before 6.21.1 the beat sound defaulted to 适中 at 65%, and played at every note: those defaults move
+    // to the new ones once; a sound or volume the user chose stays)
+    const fresh = input.soundRevision !== 1,
+      oldDefault = fresh && (sound.type ?? 'moderate') === 'moderate' && finite(sound.volume, 65) === 65;
     out.beatSound = {
       enabled: sound.enabled !== false,
-      type: SOUNDS.includes(sound.type) ? sound.type : base.type,
-      volume: clamp(finite(sound.volume, base.volume), 0, 100),
+      type: oldDefault ? base.type : SOUNDS.includes(sound.type) ? sound.type : base.type,
+      volume: oldDefault ? base.volume : clamp(finite(sound.volume, base.volume), 0, 100),
+      everyBeat: sound.everyBeat === true,
       delay1Ms: clamp(finite(sound.delay1Ms, 0), 0, 10000),
       delay2Ms: clamp(finite(sound.delay2Ms, 0), -10000, 10000),
       autoCalibrate: sound.autoCalibrate !== false,
       customName: String(sound.customName || '').slice(0, 200),
     };
     out.metronome = out.beatSound.enabled;
+    for (const key of ['answerSound', 'hitSound', 'uiConfirm', 'uiWarn', 'uiScene']) {
+      const v = input[key] || {},
+        d = DEFAULTS[key];
+      out[key] = {
+        enabled: typeof v.enabled === 'boolean' ? v.enabled : d.enabled,
+        type: SOUNDS.includes(v.type) ? v.type : d.type,
+        volume: clamp(finite(v.volume, d.volume), 0, 100),
+      };
+      if (key === 'answerSound') out[key].holdTails = v.holdTails === true;
+    }
+    out.soundRevision = 1;
     out.cursorName = String(input.cursorName || '').slice(0, 200);
     out.cursorSet = String(input.cursorSet || '').slice(0, 80);
     out.previewSpeedModel = 'flight-3';

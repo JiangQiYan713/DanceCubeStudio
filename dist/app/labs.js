@@ -308,8 +308,23 @@ async function playAnalysis(songId, chartId) {
     audio: () => chartAudioUrl(item, target()),
     colors: settings().armColors,
     outline: settings().handsOutline !== false,
-    // 6.17.13: the 3D 演出 plays the editor's 节拍音 (正解音) at every note, as set in 设置.
-    answer: () => ({ prefs: C.clone(settings().beatSound), record: beatPlayer.record }),
+    // 6.21.1: the 3D 演出 plays 正解音 and 节拍音 (count-in) as set in 设置 › 声音, as the editor does.
+    answer: () => {
+      const prefs = soundPrefs('answerSound');
+      return {
+        prefs,
+        record: beatPlayer.record,
+        times: DCBeatSound.answers(target(), { holdTails: prefs.holdTails }),
+      };
+    },
+    metronome: () => {
+      const prefs = soundPrefs('beatSound');
+      return {
+        prefs,
+        record: beatPlayer.record,
+        times: DCBeatSound.metronome(target(), { everyBeat: prefs.everyBeat }),
+      };
+    },
     // 6.18.7: the song and 正解音 of the 3D stage go through the main volume, as in the editor
     volume: () => settings().volume,
     panel: () => handsPanel(target()),
@@ -353,6 +368,19 @@ function openPlayLab(mode) {
     }),
     beatRecord: () => beatPlayer.record,
     beatLead: () => settings().beatSound.delay1Ms,
+    // 6.21.1: 节拍音 / 正解音 / 打击音 are the website's (设置 › 声音); the playtest reads and writes them
+    sounds: () => ({
+      metronome: soundPrefs('beatSound'),
+      answer: soundPrefs('answerSound'),
+      hit: soundPrefs('hitSound'),
+    }),
+    setSounds: (patch) => {
+      for (const [key, value] of Object.entries(patch))
+        if (settings()[key]) Object.assign(settings()[key], value);
+      settings().metronome = settings().beatSound.enabled;
+      syncUI();
+      save();
+    },
     volume: () => settings().volume,
     // 6.10.1: background audio analysis waits while the playtest or key test runs, so it cannot take the
     // processor (or finish and write its cache) in the middle of a song. It goes on afterwards.

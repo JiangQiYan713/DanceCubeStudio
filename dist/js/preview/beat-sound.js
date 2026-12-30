@@ -18,14 +18,38 @@
       ['drop', '水滴'],
       ['pixel', '像素'],
     ],
-    COUNT_IN = [-8, -7, -6, -5];
-  function events(chart) {
-    const beats = [...COUNT_IN, ...root.DCUnits.records(chart).map((n) => n.beat)].sort((a, b) => a - b),
-      out = [];
-    for (const beat of beats)
+    // 6.21.1 节拍音: the count-in is the last bar before beat 0, one click per beat (it was beats −8…−5,
+    // shown as [-2,0,4]…[-2,3,4]). The same four beats in the editor, the 3D show and the playtest.
+    COUNT_IN = [-4, -3, -2, -1];
+  const dedupe = (beats, chart) => {
+    const out = [];
+    for (const beat of beats.sort((a, b) => a - b))
       if (!out.length || Math.abs(beat - out.at(-1).beat) > 1e-8)
         out.push({ beat, time: C.beatToTime(chart, beat) });
     return out;
+  };
+  /** 节拍音: the count-in, then (everyBeat) every whole beat up to the last note. */
+  function metronome(chart, { everyBeat = false, from = null } = {}) {
+    const records = root.DCUnits.records(chart),
+      last = records.reduce((m, n) => Math.max(m, n.end ?? n.beat), 0),
+      // the playtest of a range counts in before its own start (from: a beat)
+      start = from === null ? 0 : Math.floor(from + 1e-6),
+      beats = COUNT_IN.map((b) => start + b);
+    if (everyBeat) for (let b = start; b <= Math.ceil(last); b++) beats.push(b);
+    return dedupe(beats, chart);
+  }
+  /** 正解音: every tap or hold head once per moment (fake notes silent); holdTails adds the hold ends. */
+  function answers(chart, { holdTails = false } = {}) {
+    const beats = [];
+    for (const n of root.DCUnits.records(chart)) {
+      beats.push(n.beat);
+      if (holdTails && n.end !== null && n.end > n.beat) beats.push(n.end);
+    }
+    return dedupe(beats, chart);
+  }
+  /** Before 6.21.1 the editor clicked the count-in and every note head with the one beat sound. */
+  function events(chart) {
+    return dedupe([...COUNT_IN, ...root.DCUnits.records(chart).map((n) => n.beat)], chart);
   }
   function onset(buffer) {
     let peak = 0;
@@ -182,7 +206,7 @@
     /** times: [{ time }] to click at; without them every beat with a note, after the count-in. */
     start(chart, p, { epoch, position, rate, buffer, times }) {
       this.stop();
-      if (!p.enabled) return;
+      if (!p.enabled || !(p.volume > 0)) return;
       this.queue = (times || events(chart))
         .filter((e) => e.time >= position - 1e-8)
         .map((e) => ({ ...e, when: epoch + (e.time - position) / rate - delay(p) / 1000 }));
@@ -194,7 +218,9 @@
     }
     pump() {
       const now = this.audio().currentTime;
-      while (this.next < this.queue.length && this.queue[this.next].when <= now + 0.15) {
+      // 6.21.1: 0.4 s ahead (was 0.15): a busy moment right after ▶ no longer drops a count-in click; stop()
+      // still silences everything already scheduled
+      while (this.next < this.queue.length && this.queue[this.next].when <= now + 0.4) {
         const e = this.queue[this.next++];
         if (e.when >= now - 0.025) this.voice(this.buffer, e.when, this.volume);
       }
@@ -218,5 +244,5 @@
       this.voices.clear();
     }
   }
-  root.DCBeatSound = { Player, TYPES, COUNT_IN, events, onset, delay };
+  root.DCBeatSound = { Player, TYPES, COUNT_IN, events, metronome, answers, onset, delay };
 })(typeof window === 'undefined' ? globalThis : window);

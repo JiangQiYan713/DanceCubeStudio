@@ -1,18 +1,15 @@
-/* Opening and closing. The closing half needs a browser with `allow-discrete` (Chrome / WebView 117,
-   Safari 18); older ones simply close at once. Loaded last. */
+/* Opening (and, for folding sections, closing). Loaded last. */
 :root {
   --move: 0.26s cubic-bezier(0.22, 0.8, 0.3, 1);
   --leave: 0.18s ease-in;
   interpolate-size: allow-keywords;
 }
+/* 6.21.1: windows open with a fade but close at once. While a closing window faded out, browsers could paint
+   a stale picture of the window shown before it (设置 after 存储明细 …): the previous page flashed. */
 dialog#modal,
 dialog#modal::backdrop {
   opacity: 0;
-  transition:
-    opacity var(--leave),
-    transform var(--leave),
-    overlay 0.18s allow-discrete,
-    display 0.18s allow-discrete;
+  transition: none;
 }
 dialog#modal {
   transform: translateY(10px) scale(0.985);
@@ -70,13 +67,13 @@ details[open]::details-content {
 }
 
 /* The account page, background tasks */
-#accountPage,
-.task-panel {
+#accountPage:not([hidden]),
+.task-panel:not([hidden]) {
   transition:
     opacity 0.2s,
-    transform var(--move),
-    display 0.2s allow-discrete;
+    transform var(--move);
 }
+/* (6.21.1: hidden at once — fading out, the page stayed over the next one for a moment) */
 #accountPage[hidden],
 .task-panel[hidden] {
   opacity: 0;

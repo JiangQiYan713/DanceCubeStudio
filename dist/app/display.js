@@ -96,7 +96,7 @@ function syncUI() {
   $('gainValue').textContent = p.waveGain + ' dB';
   $('sensitivityValue').textContent = p.sensitivity + '%';
   setField('beatDelay', p.beatSound.delay2Ms);
-  $('metronomeBtn').classList.toggle('active', p.beatSound.enabled);
+  $('metronomeBtn').classList.toggle('active', p.beatSound.enabled || p.answerSound.enabled);
   $('duration').textContent = fmt(totalSeconds());
   $('totalTime').textContent = '/ ' + fmt(totalSeconds());
   $('stageSkin').textContent = skin?.title || '默认皮肤';

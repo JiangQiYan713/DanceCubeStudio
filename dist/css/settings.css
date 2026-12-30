@@ -703,3 +703,86 @@
   padding: 0;
   accent-color: var(--accent);
 }
+
+/* 6.21.1 设置 → 声音: the matrix of sounds and scenes, and one block per sound */
+.sound-matrix table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+}
+.sound-matrix th,
+.sound-matrix td {
+  border: 1px solid var(--border);
+  padding: 6px 2px;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.sound-matrix thead th {
+  color: var(--muted);
+  font-weight: 600;
+}
+.sound-matrix tbody th {
+  text-align: left;
+  padding-left: 8px;
+  width: 22%;
+}
+.sound-matrix td.on {
+  color: var(--accent);
+  font-weight: 700;
+}
+.sound-matrix td.off {
+  color: var(--muted);
+  font-size: 1.15em;
+}
+.sound-matrix td.off {
+  color: var(--muted);
+}
+.sound-ui-list {
+  margin-top: 8px;
+}
+.sound-ui-list > summary {
+  cursor: pointer;
+  color: var(--accent);
+  padding: 4px 0;
+}
+.sound-row {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  background: color-mix(in srgb, var(--panel2) 60%, transparent);
+}
+.sound-row-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+.sound-row-head small {
+  color: var(--muted);
+  line-height: 1.45;
+}
+.sound-row .sound-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 6px;
+}
+.sound-row .sound-try {
+  flex: none;
+  width: auto;
+  min-height: 34px;
+  padding: 6px 12px;
+}
+@media (max-width: 560px) {
+  .sound-matrix table {
+    font-size: 11px;
+  }
+  .sound-matrix tbody th {
+    width: 18%;
+    padding-left: 4px;
+  }
+}

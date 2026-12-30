@@ -250,7 +250,8 @@ async function until(test, message) {
     doc.querySelector('[data-pref="beatSound.delay2Ms"]').value = '60';
     $('webSettingsForm').dispatchEvent(new w.Event('submit', { cancelable: true, bubbles: true }));
     await until(() => !$('modal').open, 'sound prefs');
-    w.DC.seek(w.DC.beatToTime(-8), true);
+    // (6.21.1: the count-in is beats −4…−1, one click per beat)
+    w.DC.seek(w.DC.beatToTime(-4), true);
     const old = audio.starts.length;
     $('playBtn').click();
     await until(() => w.DC.playing, 'countin play');
@@ -259,7 +260,7 @@ async function until(test, message) {
       click = sources.find((n) => n.buffer !== music);
     assert(click);
     near(click.when, audio.now + 0.04);
-    near(song.when, audio.now + 0.1 - w.DC.beatToTime(-8));
+    near(song.when, audio.now + 0.1 - w.DC.beatToTime(-4));
     $('playBtn').click();
     assert(!w.DC.playing);
     // The mask is literal 80% transparency, and the preview line remains drawn above it.

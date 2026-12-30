@@ -252,6 +252,8 @@ async function until(test, message) {
     assert(rows('distance').every((e) => e.value === '1'));
     input('playPadFeedback', '45');
     assert.equal($('playPadFeedbackValue').textContent, '45%');
+    // 6.21.1: without the count-in (it starts 4 beats before beat 0, here 2.3 s) the game starts 2 s early, as these timings expect
+    $('playBeatSound').checked = false;
     $('playSetup').dispatchEvent(new w.Event('submit', { cancelable: true }));
     await until(() => $('playGame')?.dataset.state === 'playing', 'game');
     assert.equal($('playGame').style.getPropertyValue('--pad-feedback'), '0.45');
