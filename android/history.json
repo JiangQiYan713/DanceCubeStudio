@@ -2,6 +2,28 @@
   "format": 1,
   "releases": [
     {
+      "version": "6.21.2",
+      "date": "2026-12-30T13:13:44.232Z",
+      "ref": "v6.21.2-android",
+      "client": true,
+      "minApp": 62000,
+      "app": {
+        "version": "6.21.2",
+        "code": 62102,
+        "file": "v6.21.2-android/DanceCube-Studio-Android-6.21.2.apk",
+        "size": 115132,
+        "sha256": "f68d29ce95a2cc186aa6dc20a81c86036c015003f92b6de90b7f02c7d33700d5"
+      },
+      "prerelease": true,
+      "desktop": {
+        "version": "6.21.2",
+        "tag": "v6.21.2-android",
+        "file": "DanceCube-Studio-Windows-6.21.2.zip",
+        "size": 175211435,
+        "sha256": "a724d22da82e5e1c455c24da93fffb2de395bb71bb5ad25c1804f1fafa7b4b67"
+      }
+    },
+    {
       "version": "6.21.1",
       "date": "2026-12-30T06:34:42.883Z",
       "ref": "v6.21.1-android",
