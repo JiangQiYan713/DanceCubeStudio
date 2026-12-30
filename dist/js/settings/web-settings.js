@@ -961,7 +961,7 @@
       update: () =>
         group(
           '检查更新',
-          `<p class="field-hint">${root.DC_ANDROID ? '连接 GitHub（或加速节点）读取最新版本，显示每一步，可以随时停止；发现新版本时会再问你是否更新。' : '重新读取网站的文件清单，看是否有更新的版本。'}主页只在发现新版本时显示提示。</p><button type="button" data-settings-launch="update">检查更新</button>`,
+          `<p class="field-hint">${root.DC_ANDROID || root.DC_DESKTOP ? '连接 GitHub（或加速节点）读取最新版本，显示每一步，可以随时停止；发现新版本时会再问你是否更新。' : '重新读取网站的文件清单，看是否有更新的版本。'}主页只在发现新版本时显示提示。</p><button type="button" data-settings-launch="update">检查更新</button>`,
         ) + '<div id="updateCenter" class="update-center"></div>',
       stage: () => group('玩法分析 · 3D 演出', grid(fields.arms)),
       keytest: () =>

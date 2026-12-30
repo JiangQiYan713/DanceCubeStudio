@@ -3,11 +3,11 @@
 // 6.18.7: as an optional component (app/optional.js) the worker is one blob with these files before it.
 if (typeof DCHands === 'undefined')
   importScripts(
-    '../core/core.js?v=6.21.1',
-    'fenglv-hands.js?v=6.21.1',
-    'hands-config.js?v=6.21.1',
-    'hands-patterns.js?v=6.21.1',
-    'hands.js?v=6.21.1',
+    '../core/core.js?v=6.21.2',
+    'fenglv-hands.js?v=6.21.2',
+    'hands-config.js?v=6.21.2',
+    'hands-patterns.js?v=6.21.2',
+    'hands.js?v=6.21.2',
   );
 onmessage = (e) => {
   const { id, chart } = e.data;

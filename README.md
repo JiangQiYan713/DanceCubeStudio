@@ -2,7 +2,7 @@
 
 舞立方经典六键与秀谱的制谱工具，玩家自制，完全免费。编辑、频谱分析、BPM / Offset 测量、自动写谱、手谱视频转换、谱面试玩都在浏览器本机运行；账号中心按需连接舞立方官方服务。
 
-当前版本写在根目录的 `VERSION`，网站、安卓应用和 Windows 安装器共用这一个版本号。
+当前版本写在根目录的 `VERSION`，网站、安卓应用和 Windows 客户端共用这一个版本号。
 
 ## 怎么用
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | 网页 | 将 `dist/` 放到任意静态托管，或按下文在本机运行 |
 | 安卓 | 安装 APK，首次启动从 GitHub（或内置加速节点）下载网站，之后可离线使用。见 [android/README.md](android/README.md) |
-| Windows | 运行安装器，之后双击 `Start-DanceCube.bat`。见 [installer/README.md](installer/README.md) |
+| Windows | 下载 `DanceCube-Studio-Windows-X.Y.Z.zip`，完整解压后双击 `DanceCube Studio.exe`，数据保存在同一文件夹的 `data` 里。见 [desktop/README.md](desktop/README.md) |
 
 本机运行（无需构建，任选其一）：
 
@@ -30,7 +30,8 @@ node tools/serve.cjs --fakeuser # 假账号调试模式，见 dev/fakeuser/READM
 | `dist/js/` | 站点模块，按目录分组：core、chart、preview、settings、show、account、rec、play、convert |
 | `dist/app/`、`dist/css/` | 页面与编辑器脚本（按功能拆分）与样式（桌面 / 平板 / 手机分开） |
 | `dist/assets/` | 默认谱面、皮肤、表情、光标等静态资源 |
-| `android/`、`installer/` | 安卓应用与 Windows 安装器源码 |
+| `android/`、`desktop/` | 安卓应用与 Windows 客户端源码 |
+| `installer/` | 旧的 Windows 本地网站部署器，已由 `desktop/` 取代 |
 | `dev/fakeuser/` | **仅供开发**：编造的账号数据，用于调试账号页。不在 `dist/` 内，不会下发到客户端 |
 | `tests/`、`tools/` | 自动测试；版本同步、文件清单（`tools/manifest.cjs`）、安卓发布与本地服务器 |
 | `docs/` | 设计说明与测试说明，`docs/history/` 为旧版本记录 |

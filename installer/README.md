@@ -1,4 +1,6 @@
-# Windows 本地安装器
+# Windows 本地安装器（已停用）
+
+> 6.21.2 起改用直接打开的客户端，见 [desktop/README.md](../desktop/README.md)。这里只保留源码。
 
 支持 Windows 10 / 11，使用系统自带的 PowerShell 5.1，无需管理员权限，不装系统服务，不改防火墙或系统代理。安装器未签名。
 

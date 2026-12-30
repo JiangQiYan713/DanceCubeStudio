@@ -152,8 +152,9 @@
     try {
       info = JSON.parse(bridge.info());
     } catch {}
-    log('安卓客户端 ' + (info.app || '未知') + ' · 已下载的代码 ' + (info.site || siteVersion));
-    log('向安卓客户端请求检查…');
+    const client = root.DCUpdateCenter.clientName(info);
+    log(client + ' ' + (info.app || '未知') + ' · 已下载的代码 ' + (info.site || siteVersion));
+    log('向' + client + '请求检查…');
     running = bus.check(60000, (line) => !stopped && log(line));
     running
       .then((result) => {
@@ -170,7 +171,7 @@
           finish();
           return;
         }
-        if (p.needsApp) log('新代码需要先更新安卓客户端。', 'warn');
+        if (p.needsApp) log('新代码需要先更新' + client + '。', 'warn');
         finish(
           (p.appNewer
             ? `<button type="button" class="primary" id="updateAppNow">更新客户端 ${e(result.app.version)}</button>`

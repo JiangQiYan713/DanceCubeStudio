@@ -4695,5 +4695,17 @@
     '此处会用到，但已关闭或音量为 0': 'Used here, but off or at volume 0',
     '节拍音（预卷 4 拍，每拍一声）与正解音（音符头部）：开 / 关':
       'Metronome (4 count-in beats, one click each) and note sound (note heads): on / off',
+    // 6.21.2 Windows 客户端
+    'Windows 客户端': 'Windows client',
+    '向Windows 客户端请求检查…': 'Asking the Windows client to check…',
+    '新代码需要先更新Windows 客户端。': 'The new code needs the Windows client updated first.',
+    '数据在程序旁边的 data 文件夹': 'Data is in the data folder next to the program',
+    '网站代码和 data 文件夹': 'Site code and the data folder',
+    '网页缓存，可随时清除': 'Web cache; can be cleared at any time',
+    打开数据文件夹: 'Open the data folder',
+    '这个版本更改了客户端本体，必须先更新客户端，之后再更新代码。':
+      'This version changes the client itself: update the client first, then the code.',
+    'Windows 客户端的歌曲、谱面和设置都在程序旁边的 data 文件夹里：关闭程序后复制它就是备份。单独保存歌曲请用“导出”。':
+      'The Windows client keeps songs, charts and settings in the data folder next to the program: close it and copy the folder for a backup. To save single songs, use Export.',
   },
 };

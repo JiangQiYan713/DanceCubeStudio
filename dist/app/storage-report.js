@@ -193,11 +193,16 @@ const DCStorageReport = (() => {
       library = parts.reduce((n, p) => n + p[2], 0),
       share = (n) => (library ? Math.max(n ? 0.6 : 0, (n / library) * 100) : 0),
       biggest = Math.max(0, ...r.songs.map((x) => x.total));
+    const windows = r.device?.client === 'windows';
     const device = r.device
       ? [
-          ['应用数据合计', r.device.total, '与系统“设置 → 应用 → 存储”的用户数据对应'],
+          [
+            '应用数据合计',
+            r.device.total,
+            windows ? '网站代码和 data 文件夹' : '与系统“设置 → 应用 → 存储”的用户数据对应',
+          ],
           ['应用本体', r.device.site, '网站代码与资源；更新时会临时多一份'],
-          ['缓存', r.device.cache, 'WebView 的网页缓存，可随时清除'],
+          ['缓存', r.device.cache, windows ? '网页缓存，可随时清除' : 'WebView 的网页缓存，可随时清除'],
           ['网页数据（曲库）', r.device.webview, '其中数据库 ' + mb(r.device.indexedDB)],
         ]
       : [
@@ -228,7 +233,7 @@ const DCStorageReport = (() => {
           `<div class="part-${id}"><span><i class="storage-dot"></i>${name}</span><b>${n ? mb(n) : '无'}</b><small>${esc(note)}</small></div>`,
       )
       .join('')}</div>
-<section class="storage-settings"><h4>清理与上限</h4><div class="storage-actions">${r.device ? '<button type="button" id="clearAppCache">清除缓存</button>' : ''}<label class="field">分析缓存上限<select id="analysisLimit">${limits.map((v) => `<option value="${v}" ${v === current ? 'selected' : ''}>${v >= 1000 ? v / 1000 + ' GB' : v + ' MB'}</option>`).join('')}</select></label><button type="button" id="clearAnalysis">清空全部分析缓存</button><button type="button" id="cleanLeftovers" ${t.leftoverKeys.length ? '' : 'disabled'}>清理旧版残留</button></div>
+<section class="storage-settings"><h4>清理与上限</h4><div class="storage-actions">${r.device ? '<button type="button" id="clearAppCache">清除缓存</button>' : ''}${window.DCStorage?.openData ? '<button type="button" id="openDataFolder">打开数据文件夹</button>' : ''}<label class="field">分析缓存上限<select id="analysisLimit">${limits.map((v) => `<option value="${v}" ${v === current ? 'selected' : ''}>${v >= 1000 ? v / 1000 + ' GB' : v + ' MB'}</option>`).join('')}</select></label><button type="button" id="clearAnalysis">清空全部分析缓存</button><button type="button" id="cleanLeftovers" ${t.leftoverKeys.length ? '' : 'disabled'}>清理旧版残留</button></div>
 <p class="field-hint">${r.device ? '清除缓存不影响歌曲和设置。' : '网页版的代码由浏览器缓存管理，不计入本机已用。'}分析缓存满了以后，新的分析会替换最久没用过的分析；被替换的歌曲下次打开时重新分析。${t.analysisLoose ? '另有 ' + mb(t.analysisLoose) + ' 分析不属于当前曲库，会先被替换。' : ''}${t.quarantine ? ' 有 ' + t.quarantine + ' 个无法读取的难度已另存（quarantine），未删除。' : ''}</p></section>
 <section class="storage-songs"><h4>每首歌 <small>${r.songs.length} 首 · 按分组</small></h4>${groups
       .map(
@@ -266,6 +271,7 @@ ${many && !all ? `<button type="button" id="storageAll">显示全部 ${r.songs.l
       };
     });
     if ($('storageAll')) $('storageAll').onclick = () => render(true);
+    if ($('openDataFolder')) $('openDataFolder').onclick = () => window.DCStorage.openData();
     if ($('clearAppCache'))
       $('clearAppCache').onclick = () => {
         window.DCStorage.clearCache();

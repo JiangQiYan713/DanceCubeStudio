@@ -19,6 +19,9 @@
     for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i] ? 1 : -1;
     return 0;
   }
+  /* 6.21.2: the Windows client (desktop/) answers through the same bridge and says so. */
+  const windows = (info) => info?.client === 'windows',
+    clientName = (info) => (windows(info) ? 'Windows 客户端' : '安卓客户端');
   function when(date) {
     const t = Date.parse(date);
     if (!Number.isFinite(t)) return '时间未知';
@@ -90,7 +93,7 @@
       read();
       const p = result?.ok ? plan(info, result) : null;
       const history = Array.isArray(result?.history) ? result.history : [];
-      box.innerHTML = `<div class="update-versions"><div><small>安卓客户端</small><b>${e(info.app || '未知')}</b><span>versionCode ${e(info.appCode || '—')}</span></div><div><small>已下载的代码</small><b>${e(info.site || siteVersion || '未知')}</b><span>正在运行 ${e(siteVersion || '—')}</span></div></div><label class="check-line"><input id="updateAuto" type="checkbox" ${info.auto !== false ? 'checked' : ''}> 启动时自动检查更新</label><div id="updateResult" class="update-result">${
+      box.innerHTML = `<div class="update-versions"><div><small>${clientName(info)}</small><b>${e(info.app || '未知')}</b><span>${windows(info) ? '数据在程序旁边的 data 文件夹' : 'versionCode ' + e(info.appCode || '—')}</span></div><div><small>已下载的代码</small><b>${e(info.site || siteVersion || '未知')}</b><span>正在运行 ${e(siteVersion || '—')}</span></div></div><label class="check-line"><input id="updateAuto" type="checkbox" ${info.auto !== false ? 'checked' : ''}> 启动时自动检查更新</label><div id="updateResult" class="update-result">${
         !result
           ? '<p class="field-hint">点上面的“检查更新”后，这里列出最新版本和历史版本，可以回滚。</p>'
           : !result.ok
@@ -98,7 +101,7 @@
             : `${
                 p.upToDate
                   ? `<p class="update-ok">已是最新版本（代码 ${e(result.site)}${result.app ? '，客户端 ' + e(result.app.version) : ''}）。</p>`
-                  : `<div class="update-next"><small>下一个版本${p.latest?.prerelease ? ' · <span class="update-pre">预发布</span>' : ''}</small><b>${e(p.siteNewer ? result.site : result.app?.version)}</b><span>${e(p.latest ? '发布于 ' + when(p.latest.date) : '')}</span>${p.latest?.prerelease ? '<p class="field-hint">预发布版本仍在测试，自动检查不会推送它，只有手动检查时才会出现。</p>' : ''}${p.needsApp ? '<p class="update-warn">这个版本更改了客户端本体，必须先更新安卓应用，之后再更新代码。</p>' : p.siteNewer && !p.appNewer ? '<p class="field-hint">客户端没有变更，只需要更新代码（从 GitHub 下载有变化的文件）。</p>' : ''}<div class="button-row">${p.appNewer ? `<button id="updateApp" type="button" class="primary">更新客户端 ${e(result.app.version)}</button>` : ''}${p.siteNewer ? `<button id="updateSite" type="button" ${p.canSite ? (p.appNewer ? '' : 'class="primary"') : 'disabled title="请先更新客户端"'}>只更新代码 ${e(result.site)}</button>` : ''}</div></div>`
+                  : `<div class="update-next"><small>下一个版本${p.latest?.prerelease ? ' · <span class="update-pre">预发布</span>' : ''}</small><b>${e(p.siteNewer ? result.site : result.app?.version)}</b><span>${e(p.latest ? '发布于 ' + when(p.latest.date) : '')}</span>${p.latest?.prerelease ? '<p class="field-hint">预发布版本仍在测试，自动检查不会推送它，只有手动检查时才会出现。</p>' : ''}${p.needsApp ? `<p class="update-warn">这个版本更改了客户端本体，必须先更新${windows(info) ? '客户端' : '安卓应用'}，之后再更新代码。</p>` : p.siteNewer && !p.appNewer ? '<p class="field-hint">客户端没有变更，只需要更新代码（从 GitHub 下载有变化的文件）。</p>' : ''}<div class="button-row">${p.appNewer ? `<button id="updateApp" type="button" class="primary">更新客户端 ${e(result.app.version)}</button>` : ''}${p.siteNewer ? `<button id="updateSite" type="button" ${p.canSite ? (p.appNewer ? '' : 'class="primary"') : 'disabled title="请先更新客户端"'}>只更新代码 ${e(result.site)}</button>` : ''}</div></div>`
               }<details class="update-history" ${confirming ? 'open' : ''}><summary>历史版本 ${history.length}</summary><ol>${history
                 .map((r) => {
                   const current = r.version === info.site,
@@ -176,5 +179,5 @@
     draw();
   }
 
-  root.DCUpdateCenter = { render, plan, warnings, compare, when };
+  root.DCUpdateCenter = { render, plan, warnings, compare, when, clientName };
 })(typeof window === 'undefined' ? globalThis : window);

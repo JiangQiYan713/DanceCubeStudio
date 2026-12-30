@@ -450,7 +450,7 @@ const DCPages = (() => {
     $('homeUpdateBtn').onclick = () => {
       openModal(
         header('检查更新') +
-          `<div class="modal-content"><p class="modal-copy">${window.DC_ANDROID ? '连接 GitHub（或加速节点）读取最新版本，显示每一步，可以随时停止。发现新版本时会再问你是否更新，不会自动安装。' : '重新读取网站的文件清单，看是否有更新的版本。有新版本时刷新页面即可使用。'}</p><div class="modal-actions"><button type="button" data-close>取消</button><button type="button" class="primary" id="homeUpdateGo">开始检查</button></div></div>`,
+          `<div class="modal-content"><p class="modal-copy">${window.DC_ANDROID || window.DC_DESKTOP ? '连接 GitHub（或加速节点）读取最新版本，显示每一步，可以随时停止。发现新版本时会再问你是否更新，不会自动安装。' : '重新读取网站的文件清单，看是否有更新的版本。有新版本时刷新页面即可使用。'}</p><div class="modal-actions"><button type="button" data-close>取消</button><button type="button" class="primary" id="homeUpdateGo">开始检查</button></div></div>`,
       );
       $('homeUpdateGo').onclick = () => {
         $('modal').close();
