@@ -10,7 +10,7 @@
 | --- | --- |
 | 网页 | 将 `dist/` 放到任意静态托管，或按下文在本机运行 |
 | 安卓 | 安装 APK，首次启动从 GitHub（或内置加速节点）下载网站，之后可离线使用。见 [android/README.md](android/README.md) |
-| Windows | 下载 `DanceCube-Studio-Windows-X.Y.Z.zip`，完整解压后双击 `DanceCube Studio.exe`，数据保存在同一文件夹的 `data` 里。见 [desktop/README.md](desktop/README.md) |
+| Windows | 下载 `DanceCube-Studio-Windows-X.Y.Z.zip`，完整解压后双击 `DanceCube Studio.exe`，第一次打开时联网下载网站代码，代码和数据保存在同一文件夹的 `data` 里。见 [desktop/README.md](desktop/README.md) |
 
 本机运行（无需构建，任选其一）：
 

@@ -1,11 +1,11 @@
 {
  "format": "dc-files-1",
- "version": "6.21.2",
+ "version": "6.21.3",
  "files": [
   {
    "path": "DEVELOPMENT.md",
-   "size": 98799,
-   "sha256": "555f088943d9ae26429648683051e322c4aa3749140ec6c926b8aa8158890fdb"
+   "size": 99164,
+   "sha256": "f64d97f18a6a6fc5eb7fcc59be02ecf883b0178039072c7a1f20d0352dfc7859"
   },
   {
    "path": "HANDS.md",
@@ -35,7 +35,7 @@
   {
    "path": "app/analysis.js",
    "size": 14107,
-   "sha256": "d857268a6aa21506480a42d506e03b1c62a498cb528314e7ef9b851c60094ee4"
+   "sha256": "aa667b13a7e40bddf867e3743eda8537a210756681b7d1c40beb6f85cef5e21e"
   },
   {
    "path": "app/background-dialog.js",
@@ -65,7 +65,7 @@
   {
    "path": "app/convert.js",
    "size": 19819,
-   "sha256": "55443f31aa90f7930e7521b9a1cd17619df4de1cceaa0170143b267cf5c1b86b"
+   "sha256": "844bbce56489c4fc6bad14cf2d56b4460198786e508b87e82ae884784e6d59f8"
   },
   {
    "path": "app/covers.js",
@@ -130,7 +130,7 @@
   {
    "path": "app/library.js",
    "size": 42139,
-   "sha256": "61676cfa88a98d5e4272fff7fa2222ea0d73f36dbfff91b3f62928b826e5b756"
+   "sha256": "bb99fc8677fa567e5765d2881fb6bbe09a5598fd7f0ac040bd369cf61aac9b3f"
   },
   {
    "path": "app/media.js",
@@ -170,7 +170,7 @@
   {
    "path": "app/storage-report.js",
    "size": 13921,
-   "sha256": "ea803fab253be299627a8dbdd830b4c049bf4fcf034f3f58010ead17fea6a267"
+   "sha256": "12a9084b85cb232a68c412b1ce44bdae8b29c121d9b375e6016f1ea6191cfa05"
   },
   {
    "path": "app/storage.js",
@@ -185,7 +185,7 @@
   {
    "path": "app/tempo.js",
    "size": 23731,
-   "sha256": "4597eec8cbdfa747b1b429e10eadebf0256c851c5f028fd9c0404fa9811d3106"
+   "sha256": "7527cff9de45e12811a232328b0ecec70a368a59de24a53f4a605be7ead3cb23"
   },
   {
    "path": "app/transfer.js",
@@ -1600,7 +1600,7 @@
   {
    "path": "index.html",
    "size": 53889,
-   "sha256": "270436dc618a665bfdee08db32cc102d9a4d712796ab93d701b1f8c1cc7a488e"
+   "sha256": "a4197187042681e8d1295511a3c2db7b09c5c960049400c1df07eae6d4f1dfd9"
   },
   {
    "path": "js/account/account-avatar.js",
@@ -1680,7 +1680,7 @@
   {
    "path": "js/account/account-scan.js",
    "size": 7143,
-   "sha256": "91119d2bf03bc5ca0df01e46df8277a5e2b81efbfb4642606b1da46b3f10b079"
+   "sha256": "6ad43995ea9fa1a6e76306acdcf787d1eea72260888dc24db35b1f7cab018eec"
   },
   {
    "path": "js/account/account-snapshots.js",
@@ -1720,12 +1720,12 @@
   {
    "path": "js/chart/align-worker.js",
    "size": 598,
-   "sha256": "3f3a1acbdc8bd85e6dd683c46218ee3ae9f377339f73d245d37fa8df2201a494"
+   "sha256": "320002d8e50b00d06600f7175faadd918faa7b2034b0f75c63c30b903226a995"
   },
   {
    "path": "js/chart/analysis-worker.js",
    "size": 9038,
-   "sha256": "901ff44bb111b6b58a2e324847beb42f586bb1efac6533c9b75fd064afa9f62a"
+   "sha256": "dc8ebdeba39999600c157e548b8cd274f49491c8eeceaef789f93e661a3e9b59"
   },
   {
    "path": "js/chart/fenglv-hands.js",
@@ -1754,13 +1754,13 @@
   {
    "path": "js/chart/hands-view.js",
    "size": 13046,
-   "sha256": "5da90f761188a64a217f18d90f243aec3f1e5bffc297a6afd17e35306a56aac3",
+   "sha256": "2e737a6b7a15c86ffe59aa6e5612470242f62945d31192a7fc5f299f264bb941",
    "optional": true
   },
   {
    "path": "js/chart/hands-worker.js",
    "size": 1106,
-   "sha256": "338a81d93186ad1400926d8df272c9f6ccb35e720d2c7d9c65cfd32674e5d887",
+   "sha256": "5024a02932c803d3d5189859fd4f74d997dcd6902805cc8aeb12217abcd7eeba",
    "optional": true
   },
   {
@@ -1991,8 +1991,8 @@
   },
   {
    "path": "lang/en.js",
-   "size": 282055,
-   "sha256": "e8862252c257ade236473c8a836cb00fe73c651a0f8a05d63bb8c2c985ed24c3"
+   "size": 282061,
+   "sha256": "e14f82c5bd4149ef72dbe999756bbf58249da61bc3275eb81a42a1114f0ab533"
   },
   {
    "path": "lang/silly-en.js",
@@ -2043,7 +2043,7 @@
   {
    "path": "optional/rec/rec-lab.js",
    "size": 54716,
-   "sha256": "b22fdf4f4c6b049dcaa41e3e29caa198874ed0a34a11606aa288453804cde734",
+   "sha256": "00d2432d16e8d5a8cd59726498dfd61395efd15259a13313b5b01a8ea00c7397",
    "optional": true
   },
   {
@@ -2067,7 +2067,7 @@
   {
    "path": "optional/rec/rec-worker.js",
    "size": 2399,
-   "sha256": "24babd39bab7ef6aa761ae175e09e8461193c79109ab50db3962e82141c620a7",
+   "sha256": "485a93ddd9b81475dec7257c08a53f44ee2be6685230ac32779f1a39f0c2dc62",
    "optional": true
   },
   {

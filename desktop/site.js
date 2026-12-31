@@ -2,9 +2,10 @@
 /* The website inside the Windows client: which copy is shown, and how newer code is fetched. Plain Node (no
    Electron), so tests/desktop.cjs runs it as it is.
 
-   Two places hold the site: the copy shipped in the client (resources/site, never written) and copies
-   downloaded later (data/code/<folder>). data/code.json names the one in use, so an update is a single small
-   write at the very end: stopping, a lost connection or a full disk leaves the old code working. */
+   The client is only a shell, like the Android app: the site is downloaded from the repository when the client
+   is first opened, and later versions replace it. Every copy is a folder in data/code; data/code.json names
+   the one in use, so an update is a single small write at the very end: stopping, a lost connection or a full
+   disk leaves the old code working. */
 const fs = require('node:fs'),
   path = require('node:path'),
   { createHash } = require('node:crypto');
@@ -90,65 +91,77 @@ function manifest(text) {
     throw Error('文件清单内容不正确');
   return m;
 }
+/** The version of a copy that is complete (every file there, with its size), else null. */
 function versionOf(root) {
   try {
-    return manifest(fs.readFileSync(path.join(root, 'files.json'), 'utf8')).version;
+    const m = manifest(fs.readFileSync(path.join(root, 'files.json'), 'utf8'));
+    return m.files.every((f) => fs.statSync(path.join(root, ...f.path.split('/'))).size === f.size)
+      ? m.version
+      : null;
   } catch {
     return null;
   }
 }
 
 class Site {
-  /** bundled: the shipped copy; data: the data folder; app: this client's version. */
-  constructor({ bundled, data, app }) {
-    Object.assign(this, { bundled, app });
+  /** data: the data folder; app: this client's version; spare: a folder with files that may be reused (the
+      site that the 6.21.2 client still brought along). */
+  constructor({ data, app, spare = null }) {
+    Object.assign(this, { app, spare });
     this.store = path.join(data, 'code');
     this.pointer = path.join(data, 'code.json');
-    this.root = bundled;
     this.choose();
   }
-  /** Downloaded code is used while it is newer than the shipped one, or was picked by hand (a rollback) in
-      this same client; a newer client brings its own newer code. */
+  folders() {
+    try {
+      return fs.readdirSync(this.store).map((name) => path.join(this.store, name));
+    } catch {
+      return [];
+    }
+  }
+  /** root: the copy in use, or null when nothing complete is there and it has to be downloaded. */
   choose() {
-    this.root = this.bundled;
+    let named = null;
     try {
-      const p = JSON.parse(fs.readFileSync(this.pointer, 'utf8'));
-      if (!/^[\w.-]+$/.test(p.folder) || /^\.+$/.test(p.folder)) return;
-      const root = path.join(this.store, p.folder),
-        version = versionOf(root);
-      if (version && (compare(version, versionOf(this.bundled)) > 0 || (p.picked && p.app === this.app)))
-        this.root = root;
+      const { folder } = JSON.parse(fs.readFileSync(this.pointer, 'utf8'));
+      if (/^[\w.-]+$/.test(folder) && !/^\.+$/.test(folder)) named = path.join(this.store, folder);
     } catch {}
+    this.root = null;
+    this.version = null;
+    // Without a usable pointer: the newest complete copy.
+    const rest = this.folders()
+      .map((root) => [root, root === named ? null : versionOf(root)])
+      .filter(([, version]) => version)
+      .sort((a, b) => compare(b[1], a[1]));
+    for (const [root, version] of [[named, named && versionOf(named)], ...rest])
+      if (version) {
+        Object.assign(this, { root, version });
+        return;
+      }
   }
-  get version() {
-    return versionOf(this.root) || this.app;
-  }
-  /** Copies left by earlier updates and stopped downloads. */
+  /** Copies left by earlier updates and stopped downloads. Kept while there is no complete one: the next
+      try goes on from them. */
   tidy() {
-    let list = [];
-    try {
-      list = fs.readdirSync(this.store);
-    } catch {}
-    for (const name of list) {
-      const full = path.join(this.store, name);
-      if (full !== this.root)
+    if (!this.root) return;
+    for (const full of [...this.folders(), this.spare])
+      if (full && full !== this.root)
         try {
           fs.rmSync(full, { recursive: true, force: true });
         } catch {}
-    }
   }
 
   /**
    * Fetches the code at `ref` next to the one in use and switches to it. get(url, signal) resolves to a
-   * Buffer. Unchanged files are copied from the code in use; every file is checked against files.json.
+   * Buffer. Files that are already here are copied; every file is checked against files.json.
    */
   async install({ ref, picked = false, get, signal, log = () => {}, progress = () => {} }) {
     log('读取文件清单…');
-    const listing = await agreed(ref, 'dist/files.json', get, signal),
+    const listing = await agreed(ref, 'dist/files.json', get, signal, log),
       next = manifest(listing.toString('utf8')),
       folder = next.version + '-' + Date.now().toString(36),
       target = path.join(this.store, folder),
-      missing = [];
+      missing = [],
+      sources = [...new Set([this.root, ...this.folders(), this.spare])].filter(Boolean);
     fs.mkdirSync(target, { recursive: true });
     try {
       for (const f of next.files) {
@@ -156,7 +169,7 @@ class Site {
         const to = path.join(target, ...f.path.split('/'));
         fs.mkdirSync(path.dirname(to), { recursive: true });
         let data = null;
-        for (const root of new Set([this.root, this.bundled]))
+        for (const root of sources)
           try {
             const from = path.join(root, ...f.path.split('/'));
             if (!data && fs.statSync(from).size === f.size) {
@@ -168,7 +181,7 @@ class Site {
         else missing.push([f, to]);
       }
       const total = missing.reduce((n, [f]) => n + f.size, 0);
-      log(`版本 ${next.version}：${missing.length} 个文件有变化，共 ${(total / 1048576).toFixed(2)} MB`);
+      log(`版本 ${next.version}：${missing.length} 个文件需要下载，共 ${(total / 1048576).toFixed(2)} MB`);
       // A node that fails goes to the back of the list for the files that follow.
       const nodes = [...TRUSTED, ...PROXIES.map((p) => p + RAW)];
       let done = 0,
@@ -194,40 +207,49 @@ class Site {
               if (i >= 0) nodes.push(...nodes.splice(i, 1));
             }
           }
+          if (!ok) at = missing.length; // the other downloads stop too
           if (!ok) throw Error(f.path + ' 下载失败：' + why);
           done += f.size;
           progress(done, total, f.path);
         }
       };
-      await Promise.all(Array.from({ length: 6 }, worker));
+      // Downloads under way end first, so that nothing is written after a failure is reported.
+      const ended = await Promise.allSettled(Array.from({ length: 6 }, worker)),
+        failed = ended.find((r) => r.status === 'rejected');
+      if (failed) throw failed.reason;
       signal?.throwIfAborted();
       await fs.promises.writeFile(path.join(target, 'files.json'), listing);
       const text = JSON.stringify({ folder, version: next.version, picked, app: this.app });
       fs.writeFileSync(this.pointer + '.new', text);
       fs.renameSync(this.pointer + '.new', this.pointer);
       this.root = target;
+      this.version = next.version;
       return next.version;
     } catch (e) {
-      fs.rmSync(target, { recursive: true, force: true });
+      if (this.root) fs.rmSync(target, { recursive: true, force: true });
       throw e;
     }
   }
 }
 
 /** A file of the repository without a known hash: from GitHub or jsDelivr, else the same from two proxies. */
-async function agreed(ref, name, get, signal) {
+async function agreed(ref, name, get, signal, log = () => {}) {
   let why = '';
-  for (const node of TRUSTED)
+  const ask = (url, i) => {
+    log(`节点 ${i + 1}/${TRUSTED.length + PROXIES.length}  ${new URL(url).host}`);
+    return get(url, signal, 10000);
+  };
+  for (const [i, node] of TRUSTED.entries())
     try {
-      return await get(fill(node, ref, name), signal);
+      return await ask(fill(node, ref, name), i);
     } catch (e) {
       signal?.throwIfAborted();
       why = e.message;
     }
   const seen = new Set();
-  for (const proxy of PROXIES)
+  for (const [i, proxy] of PROXIES.entries())
     try {
-      const data = await get(proxy + fill(RAW, ref, name), signal),
+      const data = await ask(proxy + fill(RAW, ref, name), TRUSTED.length + i),
         hash = sha256(data);
       if (seen.has(hash)) return data;
       seen.add(hash);
@@ -241,7 +263,7 @@ async function agreed(ref, name, get, signal) {
 async function head(get, signal) {
   try {
     const sha = JSON.parse(
-      (await get(`https://api.github.com/repos/${REPO}/commits/main`, signal)).toString('utf8'),
+      (await get(`https://api.github.com/repos/${REPO}/commits/main`, signal, 10000)).toString('utf8'),
     ).sha;
     if (SHA.test(sha)) return sha;
   } catch {
@@ -299,4 +321,4 @@ async function check({ get, signal, log = () => {} }) {
   };
 }
 
-module.exports = { REPO, TAG, Site, check, code, compare, fileOf, manifest, safeName };
+module.exports = { REPO, TAG, Site, check, code, compare, fileOf, head, manifest, safeName };

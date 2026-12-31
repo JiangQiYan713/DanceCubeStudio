@@ -22,24 +22,17 @@ if (!/^electron-v[\d.]+-win32-x64\.zip$/.test(path.basename(electron || ''))) {
   console.error('usage: node tools/desktop-build.cjs <electron-vX.Y.Z-win32-x64.zip> [output folder]');
   process.exit(1);
 }
-/** The client's own files and the site, into a resources folder. */
+/** The client's own files, into a resources folder. The site is not among them: the client downloads it. */
 function resources(folder) {
   const app = path.join(folder, 'app');
   fs.rmSync(path.join(folder, 'default_app.asar'), { force: true });
   fs.mkdirSync(app, { recursive: true });
-  for (const name of ['main.js', 'preload.js', 'site.js', 'progress.html'])
+  for (const name of ['main.js', 'preload.js', 'site.js', 'progress.html', 'start.html'])
     fs.copyFileSync(path.join(root, 'desktop', name), path.join(app, name));
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'desktop/package.json'), 'utf8'));
   fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ ...pkg, version }, null, 2));
-  fs.cpSync(path.join(root, 'dist'), path.join(folder, 'site'), {
-    recursive: true,
-    filter: (from) => path.relative(path.join(root, 'dist'), from) !== 'downloads',
-  });
 }
 (async () => {
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'dist/files.json'), 'utf8'));
-  if (manifest.version !== version)
-    throw Error('dist/files.json is out of step: run node tools/manifest.cjs');
   fs.mkdirSync(out, { recursive: true });
   const work = fs.mkdtempSync(path.join(out, 'desktop-')),
     folder = path.join(work, NAME),

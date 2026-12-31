@@ -4700,7 +4700,7 @@
     '向Windows 客户端请求检查…': 'Asking the Windows client to check…',
     '新代码需要先更新Windows 客户端。': 'The new code needs the Windows client updated first.',
     '数据在程序旁边的 data 文件夹': 'Data is in the data folder next to the program',
-    '网站代码和 data 文件夹': 'Site code and the data folder',
+    '程序旁边的 data 文件夹': 'The data folder next to the program',
     '网页缓存，可随时清除': 'Web cache; can be cleared at any time',
     打开数据文件夹: 'Open the data folder',
     '这个版本更改了客户端本体，必须先更新客户端，之后再更新代码。':

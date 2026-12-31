@@ -199,7 +199,7 @@ const DCStorageReport = (() => {
           [
             '应用数据合计',
             r.device.total,
-            windows ? '网站代码和 data 文件夹' : '与系统“设置 → 应用 → 存储”的用户数据对应',
+            windows ? '程序旁边的 data 文件夹' : '与系统“设置 → 应用 → 存储”的用户数据对应',
           ],
           ['应用本体', r.device.site, '网站代码与资源；更新时会临时多一份'],
           ['缓存', r.device.cache, windows ? '网页缓存，可随时清除' : 'WebView 的网页缓存，可随时清除'],

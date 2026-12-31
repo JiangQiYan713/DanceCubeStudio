@@ -4,8 +4,8 @@
 
 ## 组成
 
-- 外壳是 [Electron](https://github.com/electron/electron/releases)（自带 Chromium），程序由 `main.js`、`preload.js`、`site.js`、`progress.html` 组成。
-- 网站随客户端附带在 `resources/site`，第一次打开就能离线使用。网页地址固定为 `app://studio/`，由 `main.js` 直接读文件，更新前后歌曲和设置不变。
+- 外壳是 [Electron](https://github.com/electron/electron/releases)（自带 Chromium），程序由 `main.js`、`preload.js`、`site.js`、`progress.html`、`start.html` 组成。
+- 客户端只是外壳，和安卓应用一样不附带网站代码：第一次打开时由 `start.html` 显示进度，从仓库 `main` 的最新提交下载（约 30 MB），之后离线可用，新版本由网页检查。下载中断时保留已完成的文件，重试时接着下载。网页地址固定为 `app://studio/`，由 `main.js` 直接读文件，更新前后歌曲和设置不变。
 - 页面在沙箱里运行，只能使用 `preload.js` 提供的 `DCUpdate`、`DCStorage`（与安卓客户端同名）和 `DC_DESKTOP`。外部链接在系统浏览器打开。
 
 ## 数据位置
@@ -15,7 +15,7 @@
 | 路径 | 内容 |
 | --- | --- |
 | `data/profile` | 歌曲、谱面、设置、登录信息（IndexedDB、localStorage）和缓存 |
-| `data/code`、`data/code.json` | 下载的新代码，以及当前使用哪一份 |
+| `data/code`、`data/code.json` | 下载的网站代码，以及当前使用哪一份 |
 | `data/client.json` | 窗口位置、是否自动检查更新 |
 
 所在目录不能写入时会说明原因并退出，不会改存到别处。

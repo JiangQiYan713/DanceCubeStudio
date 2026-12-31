@@ -13,7 +13,7 @@
     // 6.18.7: an optional component: its worker is made from the kept files (DCOptional.worker)
     worker ||= root.DCOptional
       ? await root.DCOptional.worker('hands')
-      : new Worker('js/chart/hands-worker.js?v=6.21.2');
+      : new Worker('js/chart/hands-worker.js?v=6.21.3');
     const id = ++asked,
       { bpm, timings, audioBeat, offset, mode } = chart,
       notes = chart.notes.map(({ id, lane, beat, end }) => ({ id, lane, beat, end: end ?? null }));

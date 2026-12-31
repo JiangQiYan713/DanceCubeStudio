@@ -1,5 +1,5 @@
 'use strict';
-/* 6.21.2 Windows client (desktop/): which copy of the site is used, downloads checked against files.json,
+/* 6.21.3 Windows client (desktop/): a shell that downloads the site when first opened, which copy is used, downloads checked against files.json,
    stopping and failures leave the old code, paths stay inside the site, the check answers like the Android
    client; the main process keeps everything next to the exe. */
 const fs = require('node:fs'),
@@ -28,11 +28,12 @@ function put(root, files) {
   }
 }
 const same = { 'js/同.js': 'unchanged', 'img/a b.png': 'picture' },
-  bundled = path.join(dir, 'resources/site'),
-  data = path.join(dir, 'data');
+  spare = path.join(dir, 'resources/site'),
+  home = path.join(dir, 'data');
+let data = home;
 fs.mkdirSync(data, { recursive: true });
-put(bundled, published('6.21.2', { ...same, 'js/a.js': 'old' }));
 const REFS = {
+  first: published('6.21.2', { ...same, 'js/a.js': 'old' }),
   new: published('6.21.3', { ...same, 'js/a.js': 'new', 'js/b.js': 'added' }),
   'v6.20.0-android': published('6.20.0', { ...same, 'js/a.js': 'older' }),
 };
@@ -47,7 +48,7 @@ const get = async (url) => {
   if (file === undefined || file === null) throw Error('HTTP 404');
   return Buffer.from(file);
 };
-const open = (app = '6.21.2') => new D.Site({ bundled, data, app }),
+const open = (app = '6.21.2') => new D.Site({ data, app, spare }),
   read = (site, name) => {
     const f = D.fileOf(site.root, '/' + name);
     return f && fs.readFileSync(f, 'utf8');
@@ -55,8 +56,28 @@ const open = (app = '6.21.2') => new D.Site({ bundled, data, app }),
 
 (async () => {
   let site = open();
-  assert.equal(site.root, bundled);
+  // Nothing is shipped: the first start downloads all of it. What a failed try fetched is kept for the next.
+  assert.equal(site.root, null);
+  answer = (url) => (/js\/a\.js$/.test(url) ? Buffer.from('evi') : null);
+  await assert.rejects(site.install({ ref: 'first', get }), /js\/a\.js 下载失败/);
+  assert.equal(open().root, null);
+  site.tidy();
+  answer = null;
+  asked = [];
+  assert.equal(await site.install({ ref: 'first', get }), '6.21.2');
+  assert(asked.some((u) => u.endsWith('/js/a.js')) && !asked.some((u) => u.endsWith('/index.html')));
+  // Complete: an incomplete copy is not opened, and its good files are used again.
+  const broken = path.join(site.root, 'js/a.js');
+  fs.rmSync(broken);
+  site = open();
+  assert.equal(site.root, null);
+  asked = [];
+  await site.install({ ref: 'first', get });
+  assert.equal(asked.length, 2, 'the list and the missing file');
+  site = open();
+  site.tidy();
   assert.equal(site.version, '6.21.2');
+  asked = [];
   assert.equal(read(site, ''), 'page 6.21.2');
   for (const bad of [
     '../data/x',
@@ -72,7 +93,7 @@ const open = (app = '6.21.2') => new D.Site({ bundled, data, app }),
   ])
     assert.equal(D.fileOf(site.root, '/' + bad), null, bad);
 
-  // An update takes only what changed, and survives a restart; the shipped copy is not touched.
+  // An update takes only what changed, and survives a restart.
   assert.equal(await site.install({ ref: 'new', get }), '6.21.3');
   assert.deepEqual(asked.map((u) => u.split('/dist/')[1]).sort(), [
     'files.json',
@@ -84,13 +105,13 @@ const open = (app = '6.21.2') => new D.Site({ bundled, data, app }),
   assert.equal(site.version, '6.21.3');
   assert.equal(read(site, 'js/a.js'), 'new');
   assert.equal(read(site, 'js/%E5%90%8C.js'), 'unchanged');
-  assert.equal(fs.readFileSync(path.join(bundled, 'js/a.js'), 'utf8'), 'old');
 
   // A changed file from a node is refused and the next node asked; one that stays wrong leaves the old code.
   const kept = site.root;
   answer = (url) => (/js\/a\.js$/.test(url) && url.startsWith('https://raw.') ? Buffer.from('evi') : null);
   assert.equal(await site.install({ ref: 'v6.20.0-android', picked: true, get }), '6.20.0');
   assert.equal(read(site, 'js/a.js'), 'older');
+  site.tidy(); // (else the good file is taken from the copy before)
   answer = (url) => (/js\/a\.js$/.test(url) ? Buffer.from('evi') : null);
   await assert.rejects(site.install({ ref: 'new', get }), /js\/a\.js 下载失败/);
   assert.equal(site.version, '6.20.0');
@@ -98,9 +119,9 @@ const open = (app = '6.21.2') => new D.Site({ bundled, data, app }),
   answer = (url) => (/js\/a\.js$/.test(url) ? (stop.abort(), null) : null);
   await assert.rejects(site.install({ ref: 'new', get, signal: stop.signal }));
   answer = null;
-  // a rollback stays in this client, and ends with the next client
+  // a rollback stays, also with the next client
   assert.equal(open().version, '6.20.0');
-  assert.equal(open('6.21.4').version, '6.21.2');
+  assert.equal(open('6.21.4').version, '6.20.0');
   site = open();
   site.tidy();
   assert.deepEqual(fs.readdirSync(site.store), [path.basename(site.root)]);
@@ -109,7 +130,20 @@ const open = (app = '6.21.2') => new D.Site({ bundled, data, app }),
     path.join(data, 'code.json'),
     '{"folder":"..","version":"9.9.9","picked":true,"app":"6.21.2"}',
   );
-  assert.equal(open().root, bundled, 'a broken pointer falls back to the shipped code');
+  assert.equal(open().version, '6.20.0', 'a broken pointer: the complete copy that is there');
+
+  // The site inside the 6.21.2 client is used instead of downloading it again, then removed.
+  const old = data;
+  data = path.join(dir, 'upgrade');
+  put(spare, REFS.new);
+  site = open();
+  assert.equal(site.root, null);
+  asked = [];
+  assert.equal(await site.install({ ref: 'new', get }), '6.21.3');
+  assert.equal(asked.length, 1);
+  site.tidy();
+  assert(!fs.existsSync(spare));
+  data = old;
 
   // The list of files: a proxy alone is not believed, two that agree are; bad names are refused.
   const proxies = (n) => (url) => {
@@ -180,10 +214,12 @@ const open = (app = '6.21.2') => new D.Site({ bundled, data, app }),
   assert.match(main, /path\.join\(path\.dirname\(process\.execPath\), 'data'\)/);
   assert(main.indexOf("setPath('userData'") < main.indexOf('requestSingleInstanceLock'));
   assert.match(main, /sandbox: true,\s*nodeIntegration: false/);
+  const build = fs.readFileSync(path.join(__dirname, '../tools/desktop-build.cjs'), 'utf8');
+  assert(!/'dist'/.test(build), 'the site is not packed');
   const icon = fs.readFileSync(path.join(__dirname, '../desktop/icon.ico'));
   assert.equal(icon.readUInt16LE(2), 1);
   console.log(
-    'PASS Windows client: code copies, verified downloads, stop / failure / rollback, paths, check.',
+    'PASS Windows client: first download and resuming, verified downloads, stop / failure / rollback, paths, check.',
   );
 })().catch((e) => {
   console.error(e);

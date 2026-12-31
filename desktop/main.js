@@ -1,6 +1,8 @@
 'use strict';
-/* DanceCube Studio for Windows: the site in a window of its own (Electron). Everything it stores is in the
-   folder `data` next to the exe, so the folder can be moved or copied as a whole. Written by Claude. */
+/* DanceCube Studio for Windows: the site in a window of its own (Electron). Only a shell, like the Android app:
+   the code of the site is downloaded from the repository when it is first opened. The code and everything that
+   is stored are in the folder `data` next to the exe, so it can be moved or copied as a whole. Written by
+   Claude. */
 const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, session, shell } = require('electron'),
   fs = require('node:fs'),
   path = require('node:path'),
@@ -9,7 +11,6 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, session, shell
 
 const HOME = 'app://studio/',
   RELEASES = `https://github.com/${updates.REPO}/releases`,
-  bundled = path.join(process.resourcesPath, 'site'),
   version = app.getVersion(),
   // DC_DATA: another place for the tests
   data = process.env.DC_DATA || path.join(path.dirname(process.execPath), 'data'),
@@ -77,7 +78,7 @@ const TYPES = {
 };
 function serve(request) {
   const url = new URL(request.url),
-    file = url.host === 'studio' && updates.fileOf(site.root, url.pathname),
+    file = url.host === 'studio' && site.root && updates.fileOf(site.root, url.pathname),
     headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Accept-Ranges': 'bytes' };
   if (!file) return new Response('Not found', { status: 404, headers });
   headers['Content-Type'] = TYPES[path.extname(file).slice(1).toLowerCase()] || 'application/octet-stream';
@@ -101,11 +102,11 @@ function serve(request) {
 }
 
 /* Downloads go through Chromium, so the system's proxy settings apply. A node that stays silent is left. */
-async function get(url, signal) {
+async function get(url, signal, ms = 20000) {
   const answer = await net.fetch(url, {
     cache: 'no-store',
     credentials: 'omit',
-    signal: AbortSignal.any([AbortSignal.timeout(20000), ...(signal ? [signal] : [])]),
+    signal: AbortSignal.any([AbortSignal.timeout(ms), ...(signal ? [signal] : [])]),
   });
   if (!answer.ok) throw Error('HTTP ' + answer.status);
   return Buffer.from(await answer.arrayBuffer());
@@ -141,6 +142,46 @@ async function check() {
   }
   if (!job.signal.aborted) tellPage('DCUpdateResult', JSON.stringify(answer));
 }
+
+/* The start screen (start.html) in the main window, while there is no code yet: downloads the newest one. Its
+   buttons are links to app://start/…, taken in will-navigate, so the page needs no bridge. */
+let starting = null;
+const screen = (name, ...args) =>
+  win && !win.isDestroyed()
+    ? win.webContents
+        .executeJavaScript(`${name}(${args.map((a) => JSON.stringify(a)).join(',')})`)
+        .catch(() => {})
+    : null;
+async function firstRun() {
+  if (starting) return;
+  const job = (starting = new AbortController());
+  try {
+    await win.loadFile(path.join(__dirname, 'start.html'));
+    screen('begin', version, data);
+    const log = (t) => screen('line', t);
+    log('查询最新提交…');
+    const ref = await updates.head(get, job.signal);
+    const done = await site.install({
+      ref,
+      get,
+      signal: job.signal,
+      log,
+      progress: (n, total, name) => {
+        screen('bar', n, total, name);
+        if (win && !win.isDestroyed()) win.setProgressBar(n / total);
+      },
+    });
+    console.log('code', done);
+    site.tidy();
+    if (win && !win.isDestroyed()) win.loadURL(HOME);
+  } catch (e) {
+    screen('failed', job.signal.aborted ? '已停止' : e.message, job.signal.aborted);
+  } finally {
+    starting = null;
+    if (win && !win.isDestroyed()) win.setProgressBar(-1);
+  }
+}
+const start = { stop: () => starting?.abort(), retry: firstRun, quit: () => win.close() };
 
 /** Replaces the code, in a small window with a bar; the page opens again with the new code. */
 async function install(ref, picked) {
@@ -256,12 +297,12 @@ const actions = {
   storage() {
     const web = sizeOf(profile),
       cache = CACHES.reduce((n, name) => n + sizeOf(path.join(profile, name)), 0),
-      code = sizeOf(site.store) + sizeOf(bundled);
+      code = sizeOf(site.store);
     return JSON.stringify({
       bridge: 1,
       client: 'windows',
       folder: data,
-      total: sizeOf(data) + sizeOf(bundled),
+      total: sizeOf(data),
       site: code,
       cache,
       webview: web - cache,
@@ -313,7 +354,9 @@ function open() {
   web.on('will-navigate', (event) => {
     if (event.url.startsWith(HOME)) return;
     event.preventDefault();
-    outside(event.url);
+    const button = /^app:\/\/start\/(\w+)$/.exec(event.url)?.[1];
+    if (!button) outside(event.url);
+    else if (web.getURL().startsWith('file:') && Object.hasOwn(start, button)) start[button]();
   });
   web.on('will-prevent-unload', (event) => event.preventDefault());
   web.on('before-input-event', (event, key) => {
@@ -334,7 +377,7 @@ function open() {
     const now = Date.now();
     crashes = [...crashes.filter((t) => now - t < 60000), now];
     gone = (details.reason === 'oom' || details.reason === 'memory-eviction' ? 'memory:' : 'crash:') + now;
-    if (crashes.length < 3) win.loadURL(HOME);
+    if (crashes.length < 3 && site.root) win.loadURL(HOME);
     else note('页面连续崩溃（' + details.reason + '），请重新打开应用。', 'error');
   });
   let closing = false;
@@ -348,8 +391,12 @@ function open() {
       win.close();
     });
   });
-  win.on('closed', () => (win = null));
-  win.loadURL(HOME);
+  win.on('closed', () => {
+    win = null;
+    starting?.abort();
+  });
+  if (site.root) win.loadURL(HOME);
+  else firstRun();
 }
 /** Whether a kept window position is still on one of the screens. */
 function visible(b) {
@@ -391,7 +438,7 @@ else {
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
-    site = new updates.Site({ bundled, data, app: version });
+    site = new updates.Site({ data, app: version, spare: path.join(process.resourcesPath, 'site') });
     site.tidy();
     protocol.handle('app', serve);
     const ALLOWED = [
