@@ -278,12 +278,12 @@ async function until(test, message) {
     assert.equal($('playJudge-perfect').textContent, '2');
     audio.now = start + 8;
     await until(() => $('playGame').dataset.state === 'finished', 'end');
-    $('playOpenResult').click();
+    $('playOpenDetails').click();
     $('playDownloadDetails').click();
     const csv = await downloads.at(-1).text();
     assert(csv.includes('Perfect'));
     assert.equal(JSON.stringify(w.DC.currentChart), snapshot, 'playtest leaves chart unchanged');
-    $('playReturn').click();
+    $('playQuit').click();
     assert(!$('playGame'));
     assert.equal(uiErrors.length, 0, uiErrors.map(String).join(';'));
     console.log(

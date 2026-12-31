@@ -38,7 +38,7 @@ const DCOptional = (() => {
       hands: {
         name: '玩法分析组件',
         path: 'js/chart/hands-view.js',
-        paths: ['js/chart/hands-stage.js', 'js/chart/hands-view.js'],
+        paths: ['js/chart/hands-stage.js', 'js/chart/hands-video.js', 'js/chart/hands-view.js'],
         worker: [
           'js/chart/fenglv-hands.js',
           'js/chart/hands-config.js',
@@ -46,8 +46,12 @@ const DCOptional = (() => {
           'js/chart/hands.js',
           'js/chart/hands-worker.js',
         ],
-        ready: () => !!window.DCHandsView && !!window.DCHandsStage && loaded.has('js/chart/hands.js'),
-        about: '玩法分析的手序算法（含大枫树·枫律 V26）与 3D 演出（本机运行）。',
+        ready: () =>
+          !!window.DCHandsView &&
+          !!window.DCHandsStage &&
+          !!window.DCHandsVideo &&
+          loaded.has('js/chart/hands.js'),
+        about: '玩法分析的手序算法（含大枫树·枫律 V26）、3D 演出与演出视频导出（本机运行）。',
       },
       // 6.18.25 字体: binary parts (a font file each), kept across site updates while unchanged; DCFonts uses them.
       'font-minecraft': {

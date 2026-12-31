@@ -241,6 +241,10 @@
       this.record(n, result.grade, { tier: result.tier, deltaMs: (time - n.time) * 1000, judgedAt: time });
       return n.result;
     }
+    /** Every unit has its judgement (the rest of the song changes nothing any more). */
+    get settled() {
+      return this.rows.length >= this.deadlines.length;
+    }
     /** Highest completion still reachable (0–1): every unit not judged yet counts as full score. */
     potential() {
       return this.model.maxScore ? (this.model.maxScore - this.lost) / this.model.maxScore : 1;

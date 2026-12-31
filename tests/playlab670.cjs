@@ -168,7 +168,9 @@ const $ = (id) => doc.getElementById(id),
     for (const practice of [false, true]) {
       const canvas = doc.createElement('canvas');
       w.DCPlayLab.drawResultImage(canvas, data, result(practice));
-      assert.equal(canvas.height, 1180);
+      assert.deepEqual([canvas.width, canvas.height], [1080, 1920]);
+      w.DCPlayLab.drawResultImage(canvas, data, result(practice), null, 'landscape');
+      assert.deepEqual([canvas.width, canvas.height], [1920, 1080]);
     }
     assert.equal(uiErrors.length, 0, uiErrors.map(String).join(';'));
     console.log(

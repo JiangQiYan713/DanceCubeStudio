@@ -310,10 +310,13 @@ async function until(test, message) {
     assert(audio.starts.at(-1).when >= audio.currentTime + 1 - 1e-8, 'resume has one second preparation');
     audio.now = start + 10;
     await until(() => $('playGame').dataset.state === 'finished', 'finish');
-    assert($('playOpenResult'));
-    $('playOpenResult').click();
-    assert.equal($('playResultImage').width, 1000);
-    assert($('playLoadChart'));
+    $('playOpenImage').click();
+    doc.querySelector('[data-shape="landscape"]').click();
+    assert.equal($('playResultImage').width, 1920);
+    doc.querySelector('[data-shape="portrait"]').click();
+    assert.equal($('playResultImage').width, 1080);
+    $('playPanelClose').click();
+    $('playOpenDetails').click();
     assert(!doc.querySelector('.play-detail-table'));
     $('playDownloadDetails').click();
     assert.equal(downloads.at(-1).type, 'text/csv;charset=utf-8');

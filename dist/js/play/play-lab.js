@@ -1523,7 +1523,7 @@
     screen.tabIndex = -1;
     screen.setAttribute('role', 'application');
     screen.setAttribute('aria-label', '经典六键谱面试玩');
-    screen.innerHTML = `<canvas id="playCanvas" aria-label="试玩谱面"></canvas><div id="playTouchPads" class="play-touch-pads">${config.pads.map((p, i) => `<button type="button" tabindex="-1" data-lane="${i}" class="play-touch-pad" aria-label="轨道 ${i + 1}，热键 ${esc(keyName(p.key))}"><b>${esc(keyName(p.key))}</b><small>轨道 ${i + 1}</small></button>`).join('')}</div><progress id="playProgress" class="play-progress" max="1" value="0" aria-label="全曲进度"></progress><header class="play-hud"><div><span class="eyebrow">${model.practice ? 'PRACTICE' : 'PLAYTEST'} · ${esc(config.mode === 'professional' ? '专业模式' : config.mode === 'custom' ? '自定义模式' : '默认模式')}</span><h2>${esc(data.song.title)}</h2><p>${esc(C.LEVELS[model.chart.tier].name + ' ' + model.chart.level + ' · ' + model.chart.name)}</p></div><div class="play-score"><span class="play-potential" title="后续物量全部取得满分时，本局能达到的最高完成度"><small>理论最高</small><b id="playPotential">100.00%</b></span><b id="playScore">0</b><span id="playCompletion">0.00%</span><small>满分 ${model.maxScore.toLocaleString()}</small></div><button id="playTogglePads" data-play-action type="button" aria-pressed="${config.showPads !== false}">${config.showPads !== false ? '隐藏键位' : '显示键位'}</button><button id="playPause" data-play-action type="button" aria-label="暂停试玩">Ⅱ 暂停</button></header><aside id="playJudgements" class="play-judgements" aria-label="四种判定统计"><small>判定 · 音符数</small>${['perfect', 'great', 'good', 'miss'].map((g) => `<div><span>${labels[g]}</span><b id="playJudge-${g}">0</b></div>`).join('')}<div id="playLiveJudge" class="play-live-judge" aria-hidden="true"></div></aside><footer class="play-transport"><span id="playTime">${fmt(model.start)}</span><i></i><span>${fmt(model.end)}</span><span id="playFps">不限帧</span></footer><div id="playCover" class="play-cover" role="dialog" aria-modal="true" aria-label="试玩资源加载"><div class="play-card"><div class="eyebrow">DANCECUBE STUDIO</div><h2>准备试玩资源</h2><p id="playLoadText" role="status">正在准备全屏…</p><progress id="playLoad" max="100" value="0" aria-label="资源加载进度"></progress><p id="playFullscreenHint" class="field-hint"></p><button id="playCancelLoad" data-play-action type="button">取消并返回</button></div></div>`;
+    screen.innerHTML = `<canvas id="playCanvas" aria-label="试玩谱面"></canvas><div id="playTouchPads" class="play-touch-pads">${config.pads.map((p, i) => `<button type="button" tabindex="-1" data-lane="${i}" class="play-touch-pad" aria-label="轨道 ${i + 1}，热键 ${esc(keyName(p.key))}"><b>${esc(keyName(p.key))}</b><small>轨道 ${i + 1}</small></button>`).join('')}</div><progress id="playProgress" class="play-progress" max="1" value="0" aria-label="全曲进度"></progress><header class="play-hud"><div><span class="eyebrow">${model.practice ? 'PRACTICE' : 'PLAYTEST'} · ${esc(config.mode === 'professional' ? '专业模式' : config.mode === 'custom' ? '自定义模式' : '默认模式')}</span><h2>${esc(data.song.title)}</h2><p>${esc(C.LEVELS[model.chart.tier].name + ' ' + model.chart.level + ' · ' + model.chart.name)}</p></div><div class="play-score"><span class="play-potential" title="后续物量全部取得满分时，本局能达到的最高完成度"><small>理论最高</small><b id="playPotential">100.00%</b></span><b id="playScore">0</b><span id="playCompletion">0.00%</span><small>满分 ${model.maxScore.toLocaleString()}</small></div><button id="playTogglePads" data-play-action type="button" aria-pressed="${config.showPads !== false}">${config.showPads !== false ? '隐藏键位' : '显示键位'}</button><button id="playPause" data-play-action type="button" aria-label="暂停试玩">Ⅱ 暂停</button></header><aside id="playJudgements" class="play-judgements" aria-label="四种判定统计"><small>判定 · 音符数</small>${['perfect', 'great', 'good', 'miss'].map((g) => `<div><span>${labels[g]}</span><b id="playJudge-${g}">0</b></div>`).join('')}<div id="playLiveJudge" class="play-live-judge" aria-hidden="true"></div></aside><button id="playSkip" class="play-skip" type="button" data-play-action tabindex="-1" hidden>进入结算 <span aria-hidden="true">▸▸</span></button><footer class="play-transport"><span id="playTime">${fmt(model.start)}</span><i></i><span>${fmt(model.end)}</span><span id="playFps">不限帧</span></footer><div id="playCover" class="play-cover" role="dialog" aria-modal="true" aria-label="试玩资源加载"><div class="play-card"><div class="eyebrow">DANCECUBE STUDIO</div><h2>准备试玩资源</h2><p id="playLoadText" role="status">正在准备全屏…</p><progress id="playLoad" max="100" value="0" aria-label="资源加载进度"></progress><p id="playFullscreenHint" class="field-hint"></p><button id="playCancelLoad" data-play-action type="button">取消并返回</button></div></div>`;
     document.body.append(screen);
     document.body.classList.add('playtest-on');
     const inert = [...document.querySelectorAll('.app-shell,.topbar')].map((e) => [e, e.inert]);
@@ -1855,6 +1855,9 @@
       updatePressed();
       screen.dataset.state = state;
       $('playCover').hidden = true;
+      $('playCover').classList.remove('is-result');
+      $('playSkip').hidden = true;
+      settleResult?.();
       screen.focus();
       scheduleAudio(anchor);
       raf = requestAnimationFrame(frame);
@@ -1930,8 +1933,8 @@
       clearInputs();
       stopAudio();
       cancelAnimationFrame(raf);
+      $('playSkip').hidden = true;
       const result = engine.finish(),
-        award = root.DCPlayResults.assessment(result),
         R = root.DCPlayResults;
       // Only full-length plays make a local record; practice never does.
       if (!result.practice)
@@ -1945,24 +1948,11 @@
           }),
           result,
         );
-      const pct = (v) => (v * 100 === 100 ? '100.00' : (v * 100).toFixed(2)) + '%',
-        recordLine = result.practice
-          ? `<p class="play-record practice">局部练习 ${fmt(result.start)}～${fmt(result.end)} · 不计入本地纪录</p>`
-          : result.record.isNew
-            ? `<p class="play-record new">${result.record.previous ? '新纪录！上次最高 ' + pct(result.record.previous.completion) : '首次记录'} · ${R.MODE_NAMES[config.mode]}</p>`
-            : `<p class="play-record">本地最高 ${pct(result.record.best.completion)} · ${result.record.best.score.toLocaleString()} 分 · ${R.MODE_NAMES[config.mode]}</p>`;
       state = 'finished';
       screen.dataset.state = state;
       draw(frozen);
       updateHud(frozen);
-      $('playCover').hidden = false;
-      $('playCover').setAttribute('aria-label', '试玩结束');
-      $('playCover').innerHTML =
-        `<div class="play-card"><div class="eyebrow">${result.practice ? 'PRACTICE COMPLETE' : 'PLAYTEST COMPLETE'}</div><h2>${result.practice ? '局部练习完成' : '全时长游玩完成'}</h2><div id="playRank" class="play-rank ${award.glow ? 'glow' : ''}" style="--rank-color:${award.color}">${award.rank}</div>${award.clear ? `<div id="playClearBanner" class="play-clear-banner" role="status">${award.clearName}</div>` : ''}<strong class="play-finish-score">${result.completion * 100 === 100 ? '100.00' : (result.completion * 100).toFixed(2)}%</strong><p>${result.score.toLocaleString()} / ${result.maxScore.toLocaleString()} 分 · 最大 Combo ${result.maxCombo.toLocaleString()}</p>${recordLine}<div class="modal-actions"><button id="playOpenResult" data-play-action class="primary">打开成绩图</button><button id="playRetry" data-play-action>再玩一次</button><button id="playQuit" data-play-action>返回编辑器</button></div></div>`;
-      $('playOpenResult').onclick = () => showResult(result);
-      $('playRetry').onclick = retry;
-      $('playQuit').onclick = close;
-      $('playOpenResult').focus();
+      showResult(result);
     }
     function updateHud(time) {
       $('playScore').textContent = engine.score.toLocaleString();
@@ -1996,6 +1986,8 @@
         finish();
         return;
       }
+      // 6.21.4: every unit judged and music still to come: straight to the result, when the player wants to
+      if ($('playSkip').hidden && engine.settled && time < model.end - 1) $('playSkip').hidden = false;
       raf = requestAnimationFrame(frame);
     }
     function draw(audioTime) {
@@ -2082,59 +2074,99 @@
       }
       c.restore();
     }
+    /* 6.21.4: the result on one screen (DCPlayPoster); the picture to save and the figures of every note open
+       over it. */
+    let settleResult = null;
     function showResult(result) {
       disposeChart?.();
       disposeChart = null;
-      $('playCover').setAttribute('aria-label', '试玩成绩图与分析');
-      $('playCover').innerHTML =
-        `<div class="play-result-card"><div class="modal-heading"><h3>试玩成绩图 · ${result.practice ? '局部练习' : '全时长'}</h3><button id="playQuit" data-play-action aria-label="返回编辑器">×</button></div><canvas id="playResultImage" aria-label="试玩成绩图"></canvas><div class="modal-actions"><button id="playDownloadResult" data-play-action>下载成绩图 PNG</button><button id="playRetry" data-play-action>再玩一次</button><button id="playReturn" data-play-action class="primary">返回编辑器</button></div><section class="play-analysis"><h4>判定分析 · ${result.rows.length.toLocaleString()} 个音符</h4><p class="field-hint">按需加载全部音符的柱状图。单点：提前为蓝色，延后为品红色，Miss 显示 100ms+；长条：灰色表示失分比。</p><div class="modal-actions"><button id="playLoadChart" data-play-action>加载判定柱状图</button><button id="playDownloadDetails" data-play-action>下载全部明细 CSV</button></div><div id="playResultChart" class="play-chart" hidden><div class="play-chart-legend"><span class="early">提前单点</span><span class="late">延后单点 / Miss</span><span class="hold">长条失分比</span></div><canvas id="playChartCanvas" tabindex="0" role="img" aria-label="音符判定柱状图，点击柱形查看坐标，也可用左右方向键选择"></canvas><div class="two-fields"><label class="range-field">横向缩放<input id="playChartZoom" data-chart-zoom type="range" min="0" max="100" step="1" value="0"></label><label class="range-field">左右移动<input id="playChartPan" data-chart-pan type="range" min="0" max="0" step="1" value="0"></label></div><p data-chart-range class="field-hint"></p><p id="playChartInfo" data-chart-info class="play-chart-info" role="status">点击柱形查看 (x, y)；也可聚焦图表后使用左右方向键。</p></div></section></div>`;
-      $('playLoadChart').onclick = () => {
-        $('playResultChart').hidden = false;
-        disposeChart = root.DCPlayResults.mount($('playResultChart'), result, { signal: ab.signal });
-        $('playLoadChart').hidden = true;
-        $('playChartCanvas').focus();
+      const cover = $('playCover');
+      cover.hidden = false;
+      cover.classList.add('is-result');
+      cover.setAttribute('aria-label', '试玩成绩');
+      cover.innerHTML = root.DCPlayPoster.html(data, result);
+      settleResult = root.DCPlayPoster.mount(cover.firstElementChild, background);
+      const panel = (title, body) => {
+        cover.querySelector('.pr-panel')?.remove();
+        const box = document.createElement('section');
+        box.className = 'pr-panel';
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-label', title);
+        box.innerHTML = `<div class="pr-sheet"><div class="modal-heading"><h3>${title}</h3><button id="playPanelClose" type="button" data-play-action aria-label="关闭">×</button></div>${body}</div>`;
+        cover.append(box);
+        const back = document.activeElement,
+          shut = () => {
+            disposeChart?.();
+            disposeChart = null;
+            box.remove();
+            back?.focus?.();
+          };
+        $('playPanelClose').onclick = shut;
+        box.onclick = (e) => e.target === box && shut();
+        $('playPanelClose').focus();
       };
-      const image = $('playResultImage');
-      drawResultImage(image, data, result, background);
-      $('playQuit').onclick = $('playReturn').onclick = close;
+      $('playQuit').onclick = close;
       $('playRetry').onclick = retry;
-      $('playDownloadResult').onclick = () =>
-        image.toBlob((blob) => {
-          if (blob) downloadInside(blob, 'DanceCube-playtest-result.png');
-          else h.toast('成绩图生成失败');
-        }, 'image/png');
-      $('playDownloadDetails').onclick = () => {
-        const lines = [
-          'lane,time_seconds,end_seconds,units,judgement,perfect_tier,delta_ms,held_seconds,bonus_seconds,effective_held_seconds,held_ratio,score',
-          ...result.rows
-            .slice()
-            .sort((a, b) => a.time - b.time || a.lane - b.lane)
-            .map((r) =>
-              [
-                r.lane + 1,
-                r.time,
-                r.end ?? '',
-                r.units,
-                labels[r.grade],
-                r.tier ?? '',
-                r.deltaMs ?? '',
-                r.held ?? '',
-                r.bonus ?? '',
-                r.effectiveHeld ?? '',
-                r.ratio ?? '',
-                r.points,
-              ].join(','),
-            ),
-        ];
-        downloadInside(
-          new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }),
-          'DanceCube-playtest-details.csv',
+      $('playOpenImage').onclick = () => {
+        panel(
+          '保存成绩图',
+          `<div class="pr-shapes" role="group" aria-label="图片方向"><button type="button" data-play-action data-shape="landscape">横版 1920×1080</button><button type="button" data-play-action data-shape="portrait">竖版 1080×1920</button></div><canvas id="playResultImage" role="img" aria-label="试玩成绩图"></canvas><div class="modal-actions"><button id="playDownloadResult" type="button" data-play-action class="primary">下载 PNG</button></div>`,
         );
+        const image = $('playResultImage'),
+          show = (shape) => {
+            root.DCPlayPoster.draw(image, data, result, background, shape);
+            for (const b of cover.querySelectorAll('[data-shape]')) {
+              b.setAttribute('aria-pressed', String(b.dataset.shape === shape));
+              b.onclick = () => show(b.dataset.shape);
+            }
+          };
+        show(w >= hg ? 'landscape' : 'portrait');
+        $('playDownloadResult').onclick = () =>
+          image.toBlob((blob) => {
+            if (blob) downloadInside(blob, 'DanceCube-playtest-result.png', true);
+            else h.toast('成绩图生成失败');
+          }, 'image/png');
       };
-      $('playReturn').focus();
+      $('playOpenDetails').onclick = () => {
+        panel(
+          '判定明细',
+          `<p class="field-hint">共 ${result.rows.length.toLocaleString()} 个音符。单点：提前为蓝色，延后为品红色，Miss 显示 100ms+；长条：灰色表示失分比。</p><div id="playResultChart" class="play-chart"><div class="play-chart-legend"><span class="early">提前单点</span><span class="late">延后单点 / Miss</span><span class="hold">长条失分比</span></div><canvas id="playChartCanvas" tabindex="0" role="img" aria-label="音符判定柱状图，点击柱形查看坐标，也可用左右方向键选择"></canvas><div class="two-fields"><label class="range-field">横向缩放<input id="playChartZoom" data-chart-zoom type="range" min="0" max="100" step="1" value="0"></label><label class="range-field">左右移动<input id="playChartPan" data-chart-pan type="range" min="0" max="0" step="1" value="0"></label></div><p data-chart-range class="field-hint"></p><p id="playChartInfo" data-chart-info class="play-chart-info" role="status">点击柱形查看 (x, y)；也可聚焦图表后使用左右方向键。</p></div><div class="modal-actions"><button id="playDownloadDetails" type="button" data-play-action>下载全部明细 CSV</button></div>`,
+        );
+        disposeChart = root.DCPlayResults.mount($('playResultChart'), result, { signal: ab.signal });
+        $('playDownloadDetails').onclick = () => downloadDetails(result);
+      };
+      $('playOpenImage').focus({ preventScroll: true });
+    }
+    function downloadDetails(result) {
+      const lines = [
+        'lane,time_seconds,end_seconds,units,judgement,perfect_tier,delta_ms,held_seconds,bonus_seconds,effective_held_seconds,held_ratio,score',
+        ...result.rows
+          .slice()
+          .sort((a, b) => a.time - b.time || a.lane - b.lane)
+          .map((r) =>
+            [
+              r.lane + 1,
+              r.time,
+              r.end ?? '',
+              r.units,
+              labels[r.grade],
+              r.tier ?? '',
+              r.deltaMs ?? '',
+              r.held ?? '',
+              r.bonus ?? '',
+              r.effectiveHeld ?? '',
+              r.ratio ?? '',
+              r.points,
+            ].join(','),
+          ),
+      ];
+      downloadInside(
+        new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }),
+        'DanceCube-playtest-details.csv',
+      );
     }
     const downloads = [];
-    function downloadInside(blob, name) {
+    function downloadInside(blob, name, gallery = false) {
       const url = URL.createObjectURL(blob);
       downloads.push(url);
       const a = document.createElement('a');
@@ -2142,7 +2174,10 @@
       a.download = name;
       a.textContent = '↧ ' + name + ' · 点击下载';
       a.className = 'download-ready';
-      $('playCover').querySelector('.modal-actions').append(a);
+      if (gallery) a.dataset.gallery = '1'; // the Android app: into the photo gallery
+      const box = $('playCover').querySelector('.pr-panel .modal-actions');
+      box.querySelector('.download-ready')?.remove();
+      box.append(a);
       a.click();
     }
     ab.signal.addEventListener('abort', () => downloads.forEach((url) => URL.revokeObjectURL(url)), {
@@ -2219,10 +2254,17 @@
           e.preventDefault();
           e.stopImmediatePropagation();
           if (state === 'playing') pause();
+          else $('playPanelClose')?.click();
           return;
         }
         const lane = config.pads.findIndex((p) => keyToken(p.key) === keyToken(e.code));
-        if (lane < 0) return;
+        if (lane < 0) {
+          if (e.code === 'Enter' && state === 'playing' && !$('playSkip').hidden) {
+            e.preventDefault();
+            finish();
+          }
+          return;
+        }
         if (e.target.closest?.('button,a,summary') && state !== 'playing') return;
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -2278,6 +2320,7 @@
       if (layout) resize();
     };
     $('playPause').onclick = () => pause();
+    $('playSkip').onclick = finish;
     $('playCancelLoad').onclick = close;
     let nodes = C.scrollNodes(model.chart),
       chords = C.chordHighlights(model.chart.notes),
@@ -2388,270 +2431,6 @@
       }
     })();
   }
-  /*
-   * The result picture (6.7.0). Full-length plays and practice look different on purpose: a violet badge
-   * and the local record for the one, a teal badge and the practised range on the song for the other.
-   */
-  function drawResultImage(canvas, data, result, cover = null) {
-    const W = 1000,
-      H = 1180;
-    canvas.width = W;
-    canvas.height = H;
-    const c = canvas.getContext('2d'),
-      practice = !!result.practice,
-      tone = practice ? '#46d6c3' : '#b48cff',
-      chart = data.model.chart,
-      level = C.LEVELS[chart.tier] || C.LEVELS[0],
-      award = root.DCPlayResults.assessment(result),
-      R = root.DCPlayResults,
-      pct = (v) => (v * 100 === 100 ? '100.00' : (v * 100).toFixed(2)) + '%',
-      round = (x, y, w, h, r) => {
-        c.beginPath();
-        c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h);
-      },
-      card = (x, y, w, h) => {
-        round(x, y, w, h, 22);
-        c.fillStyle = 'rgba(255,255,255,0.065)';
-        c.fill();
-        c.strokeStyle = 'rgba(255,255,255,0.12)';
-        c.lineWidth = 1.5;
-        c.stroke();
-      },
-      text = (value, x, y, font, color, align = 'left', max) => {
-        c.font = font;
-        c.fillStyle = color;
-        c.textAlign = align;
-        c.fillText(String(value), x, y, max);
-        c.textAlign = 'left';
-      };
-    // Background: the cover, darkened, under a gradient in the mode's colour.
-    c.fillStyle = '#080a14';
-    c.fillRect(0, 0, W, H);
-    if (cover?.width) {
-      const scale = Math.max(W / cover.width, H / cover.height);
-      c.save();
-      c.globalAlpha = 0.32;
-      c.filter = 'blur(18px)';
-      c.drawImage(
-        cover,
-        (W - cover.width * scale) / 2,
-        (H - cover.height * scale) / 2,
-        cover.width * scale,
-        cover.height * scale,
-      );
-      c.restore();
-    }
-    const g = c.createLinearGradient(0, 0, W, H);
-    g.addColorStop(0, practice ? 'rgba(16,58,62,0.82)' : 'rgba(46,28,86,0.82)');
-    g.addColorStop(1, 'rgba(6,7,16,0.94)');
-    c.fillStyle = g;
-    c.fillRect(0, 0, W, H);
-    c.fillStyle = tone;
-    c.fillRect(0, 0, W, 8);
-    // Header: brand, mode badge, cover, title, difficulty.
-    text('DANCECUBE STUDIO · PLAYTEST', 60, 62, '600 20px system-ui', 'rgba(255,255,255,0.6)');
-    const badge = practice ? `局部练习  ${fmt(result.start)} — ${fmt(result.end)}` : '全时长游玩';
-    c.font = '700 22px system-ui';
-    const bw = c.measureText(badge).width + 36;
-    round(W - 60 - bw, 36, bw, 38, 19);
-    c.fillStyle = tone;
-    c.fill();
-    text(badge, W - 60 - bw / 2, 63, '700 22px system-ui', '#0b0c18', 'center');
-    const art = 150;
-    round(60, 100, art, art, 18);
-    c.save();
-    c.clip();
-    if (cover?.width) {
-      const scale = Math.max(art / cover.width, art / cover.height);
-      c.drawImage(
-        cover,
-        60 + (art - cover.width * scale) / 2,
-        100 + (art - cover.height * scale) / 2,
-        cover.width * scale,
-        cover.height * scale,
-      );
-    } else {
-      c.fillStyle = 'rgba(255,255,255,0.08)';
-      c.fillRect(60, 100, art, art);
-      text('DC', 60 + art / 2, 100 + art / 2 + 14, '800 40px system-ui', 'rgba(255,255,255,0.4)', 'center');
-    }
-    c.restore();
-    text(data.song.title, 240, 150, '750 42px system-ui', '#fff', 'left', W - 300);
-    if (data.song.artist)
-      text(data.song.artist, 240, 192, '24px system-ui', 'rgba(255,255,255,0.7)', 'left', W - 300);
-    const chip = `${level.name} ${chart.level}`;
-    c.font = '700 22px system-ui';
-    const cw = c.measureText(chip).width + 30;
-    round(240, 212, cw, 36, 10);
-    c.fillStyle = level.color;
-    c.fill();
-    text(chip, 240 + cw / 2, 238, '700 22px system-ui', '#fff', 'center');
-    text(
-      chart.name || '',
-      240 + cw + 14,
-      238,
-      '22px system-ui',
-      'rgba(255,255,255,0.75)',
-      'left',
-      W - 320 - cw,
-    );
-    // Completion and rank.
-    card(60, 282, W - 120, 210);
-    text('完成度', 96, 330, '600 22px system-ui', 'rgba(255,255,255,0.65)');
-    text(pct(result.completion), 92, 440, '800 108px system-ui', '#fff');
-    text(
-      `${result.score.toLocaleString()} / ${result.maxScore.toLocaleString()} 分`,
-      96,
-      476,
-      '500 24px system-ui',
-      'rgba(255,255,255,0.75)',
-    );
-    c.save();
-    c.beginPath();
-    c.arc(W - 170, 387, 78, 0, Math.PI * 2);
-    c.strokeStyle = award.color;
-    c.lineWidth = 6;
-    c.shadowColor = award.color;
-    c.shadowBlur = award.glow ? 26 : 0;
-    c.stroke();
-    c.restore();
-    text(award.rank, W - 170, 412, '850 72px system-ui', award.color, 'center');
-    if (award.clear) text(award.clear, W - 170, 492, '800 24px system-ui', award.color, 'center');
-    // Judgements: one stacked bar, then the four counts.
-    card(60, 516, W - 120, 250);
-    text('判定分布', 96, 562, '600 22px system-ui', 'rgba(255,255,255,0.65)');
-    text(
-      `总物量 ${result.total.toLocaleString()} · 最大 Combo ${result.maxCombo.toLocaleString()}`,
-      W - 96,
-      562,
-      '22px system-ui',
-      'rgba(255,255,255,0.65)',
-      'right',
-    );
-    const grades = ['perfect', 'great', 'good', 'miss'],
-      units = grades.map((k) => result.stats[k].units),
-      all = units.reduce((a, b) => a + b, 0) || 1,
-      barX = 96,
-      barW = W - 192;
-    let x = barX;
-    round(barX, 584, barW, 26, 13);
-    c.save();
-    c.clip();
-    c.fillStyle = 'rgba(255,255,255,0.08)';
-    c.fillRect(barX, 584, barW, 26);
-    grades.forEach((k, i) => {
-      const width = (units[i] / all) * barW;
-      c.fillStyle = colors[k];
-      c.fillRect(x, 584, width, 26);
-      x += width;
-    });
-    c.restore();
-    grades.forEach((k, i) => {
-      const cx = 96 + i * ((W - 192) / 4);
-      text(labels[k], cx, 662, '700 26px system-ui', colors[k]);
-      text(result.stats[k].notes.toLocaleString(), cx, 712, '750 40px system-ui', '#fff');
-      text(
-        `${result.stats[k].units.toLocaleString()} 物量`,
-        cx,
-        744,
-        '20px system-ui',
-        'rgba(255,255,255,0.6)',
-      );
-    });
-    // Local record for full plays, the practised range for practice.
-    card(60, 790, W - 120, 170);
-    if (practice) {
-      const total = data.buffer?.duration || result.end || 1,
-        a = 96 + (Math.max(0, result.start) / total) * barW,
-        b = 96 + (Math.min(total, result.end) / total) * barW;
-      text('练习区间', 96, 836, '600 22px system-ui', 'rgba(255,255,255,0.65)');
-      text(
-        `${fmt(result.end - result.start)} / 全曲 ${fmt(total)}`,
-        W - 96,
-        836,
-        '22px system-ui',
-        'rgba(255,255,255,0.65)',
-        'right',
-      );
-      round(96, 862, barW, 18, 9);
-      c.fillStyle = 'rgba(255,255,255,0.1)';
-      c.fill();
-      round(a, 858, Math.max(6, b - a), 26, 8);
-      c.fillStyle = tone;
-      c.fill();
-      const label = `${fmt(result.start)} — ${fmt(result.end)}`;
-      c.font = '600 20px system-ui';
-      const lw = c.measureText(label).width,
-        lx = Math.max(96 + lw / 2, Math.min(96 + barW - lw / 2, (a + b) / 2));
-      text(label, lx, 918, '600 20px system-ui', tone, 'center');
-      text('局部练习不计入本地纪录', 96, 946, '20px system-ui', 'rgba(255,255,255,0.55)');
-    } else {
-      const r = result.record,
-        mode = R.MODE_NAMES[data.config.mode] || data.config.mode;
-      text(`本地最高纪录 · ${mode}`, 96, 836, '600 22px system-ui', 'rgba(255,255,255,0.65)');
-      if (r?.isNew) {
-        text(r.previous ? 'NEW RECORD' : 'FIRST RECORD', 96, 900, '850 46px system-ui', tone);
-        if (r.previous) {
-          const gain = (result.completion - r.previous.completion) * 100;
-          text(
-            `上次 ${pct(r.previous.completion)}  →  +${gain.toFixed(2)}%`,
-            96,
-            940,
-            '24px system-ui',
-            'rgba(255,255,255,0.75)',
-          );
-        } else
-          text('这张谱面在此模式下的第一条本地纪录', 96, 940, '22px system-ui', 'rgba(255,255,255,0.65)');
-      } else if (r?.best) {
-        text(pct(r.best.completion), 96, 900, '800 46px system-ui', '#fff');
-        text(
-          `${r.best.score.toLocaleString()} 分 · ${r.best.rank} · ${new Date(r.best.at).toLocaleDateString('zh-CN')}`,
-          96,
-          940,
-          '22px system-ui',
-          'rgba(255,255,255,0.65)',
-        );
-        const gap = (r.best.completion - result.completion) * 100;
-        text(
-          `距纪录 −${gap.toFixed(2)}%`,
-          W - 96,
-          900,
-          '700 28px system-ui',
-          'rgba(255,255,255,0.8)',
-          'right',
-        );
-      }
-    }
-    // Footer: how this was judged.
-    text(
-      `Perfect 内档 ${result.perfectTiers[0]} / 外档 ${result.perfectTiers[1]} · 判定边界 ±${result.bounds.join(' / ')} ms`,
-      60,
-      1010,
-      '20px system-ui',
-      'rgba(255,255,255,0.6)',
-    );
-    text(
-      `输入校准 ${data.config.offset} ms · 音画 ${data.config.visualOffset || 0} ms · 长条按住时长 + 一次性 200 ms 补偿 · 满分 = 物量 × 100`,
-      60,
-      1044,
-      '20px system-ui',
-      'rgba(255,255,255,0.6)',
-      'left',
-      W - 120,
-    );
-    c.fillStyle = 'rgba(255,255,255,0.1)';
-    c.fillRect(60, 1080, W - 120, 1);
-    text('本机实验室成绩 · 非官方成绩', 60, 1124, '20px system-ui', 'rgba(255,255,255,0.5)');
-    text(
-      new Date().toLocaleString('zh-CN'),
-      W - 60,
-      1124,
-      '20px system-ui',
-      'rgba(255,255,255,0.5)',
-      'right',
-    );
-    return canvas;
-  }
   root.DCPlayLab = {
     open,
     /** The saved 试玩 setup over the defaults (玩法分析 reads the 键位状态提示区 from it). */
@@ -2665,7 +2444,7 @@
     TEST_MULTI,
     upgradePrefs: (saved) => upgrade(saved, defaults()),
     active: () => !!active || !!$('playCalibration'),
-    drawResultImage,
+    drawResultImage: (...args) => root.DCPlayPoster.draw(...args),
     keyToken,
     validConfig,
   };

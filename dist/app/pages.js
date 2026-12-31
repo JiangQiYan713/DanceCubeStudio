@@ -250,6 +250,31 @@ const DCPages = (() => {
       if (preview.song === id) previewState(preview.audio ? 'blocked' : 'missing');
     }
   }
+  /* 6.21.4 试玩成绩 on each difficulty: highest score, completion, rank and 全连 / 满分 (DCPlayResults). */
+  function bestText(item, c, all) {
+    if (c.stub) return DCPlayResults.records(item.id, c.id, all).length ? '<small>…</small>' : NOT_PLAYED;
+    const best = DCPlayResults.summary(item.id, c, all);
+    if (!best) return NOT_PLAYED;
+    const percent = (Math.floor(best.completion * 10000 + 1e-6) / 100).toFixed(2) + '%';
+    return `<b style="color:${best.color}">${best.rank}</b>${best.clear ? `<i class="lib-clear" data-clear="${best.clear}">${best.clear === 'AP' ? '满分' : '全连'}</i>` : ''}<strong>${percent}</strong><small>${best.score.toLocaleString()} 分${best.mode === 'standard' ? '' : ' · ' + DCPlayResults.MODE_NAMES[best.mode]}</small>`;
+  }
+  const NOT_PLAYED = '<small>未试玩</small>';
+  /* A record belongs to the notes it was played on, so a difficulty not read yet is read to compare them. */
+  async function fillBests(item) {
+    const all = DCPlayResults.readBest(),
+      wanted = item.charts.filter((c) => c.stub && DCPlayResults.records(item.id, c.id, all).length);
+    if (!wanted.length) return;
+    let live = null;
+    try {
+      live = await ensureCharts(item.id);
+    } catch {}
+    for (const { id } of wanted) {
+      const el = document.querySelector(`[data-lib-best="${CSS.escape(id)}"]`),
+        c = live?.charts.find((x) => x.id === id);
+      if (el && picked === item.id)
+        el.innerHTML = c && !c.stub ? bestText(live, c, all) : '<small>成绩读取失败</small>';
+    }
+  }
   function closeSheet() {
     $('libSheet').hidden = true;
     $('libSheet').innerHTML = '';
@@ -280,12 +305,13 @@ const DCPages = (() => {
       `<div class="lib-sheet-head">${DCCovers.slot(item, 'lib-sheet-cover')}<div><h3>${esc(item.song.title || '未命名歌曲')}</h3><p>${esc(item.song.artist || '未填写艺术家')}${group ? ' · ' + esc(group.name) : ''}</p><button type="button" id="libPreview" class="lib-preview" data-state="${preview.state}" ${preview.state ? '' : 'hidden'}>${PREVIEW_TEXT[preview.state] || ''}</button></div><button type="button" class="lib-sheet-close" id="libSheetClose" aria-label="取消选择">×</button></div><p class="lib-sheet-label">选择难度</p><div class="lib-charts" role="radiogroup" aria-label="难度">${item.charts
         .map(
           (c) =>
-            `<div class="lib-chart"><button type="button" role="radio" data-lib-chart="${esc(c.id)}" aria-checked="${c.id === pickedChart}" class="${c.id === pickedChart ? 'active' : ''}" style="--tier:${tierColor(c)}"><b>${esc(String(c.level))}</b><span>${chartLabel(c, item) ? `<em>${esc(chartLabel(c, item))}</em>` : ''}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${esc(C.LEVELS[c.tier]?.name || '')}${c.creator ? ' · ' + esc(c.creator) : ''}</small>${traitText(c) ? `<small class="lib-chart-traits">${traitText(c)}</small>` : ''}</span></button></div>`,
+            `<div class="lib-chart"><button type="button" role="radio" data-lib-chart="${esc(c.id)}" aria-checked="${c.id === pickedChart}" class="${c.id === pickedChart ? 'active' : ''}" style="--tier:${tierColor(c)}"><b>${esc(String(c.level))}</b><span>${chartLabel(c, item) ? `<em>${esc(chartLabel(c, item))}</em>` : ''}<small>${c.mode === 'show' ? '秀谱 · ' : ''}${esc(C.LEVELS[c.tier]?.name || '')}${c.creator ? ' · ' + esc(c.creator) : ''}</small>${traitText(c) ? `<small class="lib-chart-traits">${traitText(c)}</small>` : ''}</span>${c.mode === 'show' ? '' : `<span class="lib-best" data-lib-best="${esc(c.id)}">${bestText(item, c)}</span>`}</button></div>`,
         )
         .join(
           '',
         )}</div><div class="lib-sheet-actions"><button type="button" class="primary" id="libOpenEditor" ${ready ? '' : 'disabled'}><span aria-hidden="true">✏️</span>编辑</button><button type="button" id="libAnalyze" ${ready && !isShowChart(item) ? '' : 'disabled'} title="手序与 3D 演出（实验室）"><span aria-hidden="true">🦾</span>玩法分析</button><button type="button" id="libOpenPlay" ${ready && !isShowChart(item) ? '' : 'disabled'}><span aria-hidden="true">🎮</span>试玩</button></div><p class="field-hint" id="libSheetHint">${ready ? `已选「${esc(chartLabel(chosen, item) || C.LEVELS[chosen.tier]?.name || String(chosen.level))}」${isShowChart(item) ? '（秀谱暂不支持试玩，可以编辑）' : ''}：可以编辑、玩法分析或试玩；再点一次这个难度取消选择。` : '点一个难度来编辑、玩法分析或试玩；不选难度时可以新增、删除难度，自动写谱或合并。'}</p><div class="lib-sheet-more"><div class="lib-sheet-row"><button type="button" id="libAddClassic" ${songWide}>＋ 经典难度</button><button type="button" id="libAddShow" ${songWide}>＋ 秀谱难度</button><button type="button" id="libDeleteChart" class="danger-text" ${songWide}><svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg> 删除难度…</button></div><div class="lib-sheet-row"><button type="button" id="libAutoChart" ${ready ? songWide : ''} title="按这首歌的音乐和节奏自动写一个新的经典难度（名称带 AUTO），原有难度不变"><svg class="icon" aria-hidden="true"><use href="#i-magic"></use></svg> 自动写谱 <small>实验室</small></button><button type="button" id="libMerge" ${merge}>⇄ 合并同一首歌的难度… <small>实验室</small></button></div></div>`;
     DCCovers.watch($('libSheet'));
+    fillBests(item);
     $('libSheetClose').onclick = unpick;
     $('libPreview').onclick = () => {
       if (preview.state === 'blocked' && preview.audio)

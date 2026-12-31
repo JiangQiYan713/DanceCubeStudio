@@ -273,15 +273,14 @@ async function until(test, message) {
     assert.equal($('playClearBanner').textContent, 'FullCombo');
     assert.equal($('playRank').textContent, 'SS');
     assert($('playRank').classList.contains('glow'));
-    assert(!$('playResultImage'), 'badge appears before score image');
-    $('playOpenResult').click();
-    assert($('playResultChart').hidden);
+    assert(!$('playResultImage'), 'the picture is made on demand');
+    assert(!$('playResultChart'), 'details on demand');
+    $('playOpenImage').click();
+    assert([1080, 1920].includes($('playResultImage').width));
+    $('playPanelClose').click();
+    assert(!$('playResultImage'));
+    $('playOpenDetails').click();
     assert(!$('playCover').querySelector('table'), 'no 200-row table');
-    const image = $('playResultImage');
-    assert.equal(image.width, 1000);
-    $('playLoadChart').click();
-    assert(!$('playResultChart').hidden);
-    assert($('playLoadChart').hidden);
     assert($('playChartPan').disabled);
     input('playChartZoom', '100');
     assert(!$('playChartPan').disabled);
@@ -308,8 +307,7 @@ async function until(test, message) {
     await until(() => $('playGame').dataset.state === 'finished', 'AP finish');
     assert.equal($('playClearBanner').textContent, 'AllPerfect');
     assert.equal($('playRank').textContent, 'SSS');
-    $('playOpenResult').click();
-    $('playLoadChart').click();
+    $('playOpenDetails').click();
     input('playChartZoom', '100');
     input('playChartPan', '1');
     $('playChartCanvas').dispatchEvent(
@@ -322,13 +320,12 @@ async function until(test, message) {
     await until(() => $('playGame').dataset.state === 'finished', 'D finish');
     assert.equal($('playRank').textContent, 'D');
     assert(!$('playClearBanner'));
-    $('playOpenResult').click();
-    $('playLoadChart').click();
+    $('playOpenDetails').click();
     $('playChartCanvas').dispatchEvent(
       new w.MouseEvent('click', { bubbles: true, clientX: 120, clientY: 150 }),
     );
     assert($('playChartInfo').textContent.includes('100ms+'));
-    $('playReturn').click();
+    $('playQuit').click();
     assert(!$('playGame'));
     assert.equal(uiErrors.length, 0, uiErrors.map(String).join(';'));
     console.log(

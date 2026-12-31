@@ -240,6 +240,47 @@
       return {};
     }
   }
+  /* 6.21.4: 全连 / 满分 is kept beside the best score (a full combo may score less than a play with a miss).
+     Records from before know only the misses and the completion. */
+  const CLEARS = [null, 'FC', 'AP'];
+  function clearOf(entry) {
+    if (!entry) return null;
+    if (entry.clear !== undefined) return entry.clear;
+    return entry.miss === 0 ? (entry.completion >= 1 ? 'AP' : 'FC') : null;
+  }
+  const higher = (a, b) => (CLEARS.indexOf(a) > CLEARS.indexOf(b) ? a : b);
+  /** The parts of a key: '-custom' judgement windows are the player's own and compare with nothing else. */
+  function records(songId, chartId, all = readBest()) {
+    const start = songId + '|' + chartId + '|';
+    return Object.keys(all)
+      .filter((k) => k.startsWith(start) && all[k])
+      .map((k) => {
+        const [hash, mode] = k.slice(start.length).split('|');
+        return { hash, mode: mode?.startsWith('custom') ? 'custom' : mode, entry: all[k] };
+      });
+  }
+  /**
+   * What the library shows for a difficulty: highest score, completion, rank and 全连 / 满分 of this very
+   * chart (notes changed since then do not count), over 默认 and 专业模式; 自定义模式 only when there is no
+   * other. null: not played.
+   */
+  function summary(songId, chart, all = readBest()) {
+    const hash = bestKey({ songId, chartId: chart.id, chart, mode: '' }).split('|').at(-2),
+      list = records(songId, chart.id, all).filter((r) => r.hash === hash),
+      usual = list.filter((r) => r.mode !== 'custom'),
+      used = usual.length ? usual : list;
+    if (!used.length) return null;
+    const top = used.reduce((a, b) => (b.entry.completion > a.entry.completion ? b : a)),
+      graded = assessment({ score: top.entry.completion, maxScore: 1 });
+    return {
+      score: Math.max(...used.map((r) => r.entry.score)),
+      completion: top.entry.completion,
+      rank: graded.rank,
+      color: graded.color,
+      clear: used.reduce((c, r) => higher(c, clearOf(r.entry)), null),
+      mode: top.mode,
+    };
+  }
   /** The record for this play before it, and whether this play beats it (score, then fewer misses). */
   function recordBest(key, result, storage = root.localStorage) {
     const all = readBest(storage),
@@ -251,14 +292,15 @@
         maxCombo: result.maxCombo,
         miss: result.stats?.miss?.notes ?? 0,
         rank: assessment(result).rank,
+        clear: higher(assessment(result).clear, clearOf(previous)),
         at: Date.now(),
       },
       better =
         !previous ||
         entry.score > previous.score ||
         (entry.score === previous.score && entry.miss < previous.miss);
-    if (better) {
-      all[key] = entry;
+    if (better || entry.clear !== clearOf(previous)) {
+      all[key] = better ? entry : { ...previous, clear: entry.clear };
       const keys = Object.keys(all);
       if (keys.length > BEST_MAX)
         keys
@@ -283,6 +325,9 @@
     bestKey,
     readBest,
     recordBest,
+    records,
+    summary,
+    clearOf,
     MODE_NAMES,
   };
 })(typeof window === 'undefined' ? globalThis : window);

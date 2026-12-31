@@ -239,6 +239,7 @@
       lead = 0,
     },
   ) {
+    let g = canvas.getContext('2d'); // (6.21.4: another canvas while a video frame is drawn, see renderTo)
     const COLORS = { ...(SCHEMES[colors] || SCHEMES['blue-gold']), body: BODY },
       /* 6.17.12 光标描边: note id → the colour of the limb that plays it (left hand, elbow and knee on 3: the
        * left arm's; right likewise; head and belly white). */
@@ -260,7 +261,6 @@
               }),
           )
         : null,
-      g = canvas.getContext('2d'),
       tr = tracks(report),
       usesBody = tr.B.length > 0,
       usesHead = tr.H.length > 0,
@@ -281,11 +281,12 @@
      * The preview is painted at ZOOM_TEX of the texture, around its centre: with the default 键位状态提示区
      * (1.3 × the frame radius) the areas stick out of the preview's own picture, and must not be cut off.
      */
+    let texRatio = Math.min(2, root.devicePixelRatio || 1); // (a video is drawn from a finer one)
+    const screenTex = texRatio;
     const TEX = 720,
       ZOOM_TEX = 0.62,
       shift = (TEX * (1 - ZOOM_TEX)) / 2,
       inTex = ([x, y]) => [x * ZOOM_TEX + shift, y * ZOOM_TEX + shift],
-      texRatio = Math.min(2, root.devicePixelRatio || 1),
       tex = panel && root.document ? root.document.createElement('canvas') : null,
       tg = tex?.getContext('2d') || null;
     let map = null; // { cx, cy, k (px per metre), box }
@@ -1463,9 +1464,33 @@
         h = canvas.clientHeight || 360;
       if (canvas.width !== Math.round(w * ratio)) canvas.width = Math.round(w * ratio);
       if (canvas.height !== Math.round(h * ratio)) canvas.height = Math.round(h * ratio);
-      g.setTransform(ratio, 0, 0, ratio, 0, 0);
       const t = now();
       if (playing && t > last + 1.5) pause();
+      texture(screenTex);
+      picture(t, w, h, ratio);
+      onTime(t);
+      if (playing) frame = requestAnimationFrame(draw);
+    }
+    /* 6.21.4 演出视频: the picture at time t on another canvas, w × h units at `ratio` pixels each, seen from
+       the given camera ({ yaw, zoom }, see `camera`). What is on screen is not touched. */
+    function renderTo(target, t, { w, h, ratio = 1, camera = null }) {
+      const mine = [g, yaw, zoom];
+      texture(Math.min(w, h) * ratio >= 1000 ? 1.5 : Math.max(1, screenTex));
+      g = target;
+      if (camera) ({ yaw, zoom } = camera);
+      try {
+        picture(t, w, h, ratio);
+      } finally {
+        [g, yaw, zoom] = mine;
+      }
+    }
+    function texture(k) {
+      if (!tex || texRatio === k) return;
+      texRatio = k;
+      tex.width = tex.height = Math.round(TEX * k);
+    }
+    function picture(t, w, h, ratio) {
+      g.setTransform(ratio, 0, 0, ratio, 0, 0);
       const P = (p) => project(p, w, h);
       g.clearRect(0, 0, w, h);
       const sky = g.createLinearGradient(0, 0, 0, h);
@@ -1748,8 +1773,6 @@
       staminaBar(t, w);
       powerChart(t, w);
       face(t);
-      onTime(t);
-      if (playing) frame = requestAnimationFrame(draw);
     }
     function play() {
       if (playing) return;
@@ -1828,6 +1851,35 @@
             });
           } catch {}
         })();
+    }
+    /* 6.21.4 演出视频: the sound from `from` to `to` (chart seconds) as one buffer: the song with 正解音 and
+       节拍音, at the volumes set, as it is heard while playing at 1×. */
+    async function soundtrack(from, to, rate = 48000) {
+      const Offline = root.OfflineAudioContext || root.webkitOfflineAudioContext;
+      if (!Offline) return null;
+      if (!sound && !channels.length) return null;
+      const ctx = new Offline(2, Math.max(1, Math.ceil((to - from) * rate)), rate),
+        add = (buffer, when, gain, offset = 0) => {
+          const node = ctx.createBufferSource(),
+            level = ctx.createGain();
+          node.buffer = buffer;
+          level.gain.value = gain;
+          node.connect(level);
+          level.connect(ctx.destination);
+          node.start(Math.max(0, when), offset);
+        };
+      if (sound && to > 0 && from < sound.buffer.duration)
+        add(sound.buffer, -from, Math.max(0, Math.min(1, volume / 100)), Math.max(0, from));
+      for (const c of channels) {
+        const buffer = await channelBuffer(c),
+          late = root.DCBeatSound.delay(c.prefs) / 1000;
+        if (buffer)
+          for (const { time } of c.times) {
+            const when = time - from - late;
+            if (when >= 0 && time < to) add(buffer, when, c.prefs.volume / 100);
+          }
+      }
+      return ctx.startRendering();
     }
     /*
      * 6.18.19 准备: everything the first seconds of playing would otherwise work out between frames — the
@@ -1953,6 +2005,11 @@
       seek,
       draw,
       prepare,
+      renderTo,
+      soundtrack,
+      get camera() {
+        return { yaw, zoom };
+      },
       /** Where playing from the start begins (two beats before the first note when `lead` is given). */
       get begin() {
         return begin;

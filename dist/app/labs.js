@@ -328,6 +328,30 @@ async function playAnalysis(songId, chartId) {
     // 6.18.7: the song and 正解音 of the 3D stage go through the main volume, as in the editor
     volume: () => settings().volume,
     panel: () => handsPanel(target()),
+    // 6.21.4 演出视频: what is written on it, and where the file goes
+    download: (blob, name) => download(blob, name),
+    info: async () => {
+      const ch = target(),
+        file = ch.backgroundName
+          ? DCLocalLibrary.resolve(item, ch, ch.backgroundName, session.songs, assets)[0]
+          : null;
+      let cover = null;
+      try {
+        const record = file && (DCMedia.isStub(file.value) ? await DCMedia.read(file.key) : file.value);
+        if (record?.data)
+          cover = await createImageBitmap(new Blob([record.data], { type: record.mime || 'image/jpeg' }));
+      } catch {}
+      return {
+        title: item.song.title || '未命名歌曲',
+        artist: item.song.artist || '',
+        level: String(ch.level),
+        tier: C.LEVELS[ch.tier]?.name || '',
+        color: C.LEVELS[ch.tier]?.color || '#6b6480',
+        name: ch.name === item.song.title ? '' : ch.name || '',
+        creator: ch.creator || '',
+        cover,
+      };
+    },
     thanks: () => docsModal('THANKS.md', '致谢'),
     jump: async (id) => {
       $('modal').close();

@@ -13,7 +13,7 @@
     // 6.18.7: an optional component: its worker is made from the kept files (DCOptional.worker)
     worker ||= root.DCOptional
       ? await root.DCOptional.worker('hands')
-      : new Worker('js/chart/hands-worker.js?v=6.21.3');
+      : new Worker('js/chart/hands-worker.js?v=6.21.4');
     const id = ++asked,
       { bpm, timings, audioBeat, offset, mode } = chart,
       notes = chart.notes.map(({ id, lane, beat, end }) => ({ id, lane, beat, end: end ?? null }));
@@ -72,7 +72,7 @@
         : v26
           ? `<p class="field-hint">对照：大枫树·枫律 V26 原版只用双手，难点组 ${v26.hardGroups}、无法按到 ${v26.conflictGroups} 组；本窗口把超出双手的部分交给肘、身体和头之后，无法按到 ${s.conflictGroups} 组。</p>`
           : '';
-    return `<div class="modal-content hands-modal"><div class="hands-layout"><div class="hands-stage"><canvas id="handsCanvas" aria-label="3D 演出：机械臂按手序演示"></canvas><div class="hands-controls"><button type="button" id="handsPlay" class="primary">▶ 播放</button><input id="handsSeek" type="range" min="0" max="1000" value="0" aria-label="进度"><output id="handsClock">0:00</output><select id="handsSpeed" aria-label="速度"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option></select></div><p class="field-hint">左手${scheme(h)[0]}、右手${scheme(h)[1]}（可在设置 → 3D 演出里换配色或关闭光标描边）；虚线圈是肘、头、膝盖或肚子要按的音符。左右拖动画面转视角，双指捏合或滚轮缩放，双击复原。左上是累计体力，右上是模拟功率曲线（前 8 秒到后 2 秒）。${h.hasAudio ? '播放时按设置 → 声音 → 节拍音发出正解音（关闭节拍音则不发声）。' : '没有找到这首歌的音乐，只演示动作。'}</p></div><div class="hands-side"><p class="notice">实验室功能，结果只作参考，不写入谱面。双手的手序来自<b>大枫树·枫律 V26</b>（原算法设计 · 梅普露），肘、头、膝盖、肚子、保护套、假键和谱面错误由 DanceCube Studio 补充。<button type="button" class="link-button" id="handsThanks">致谢与改动说明</button></p><div class="hands-stats">${cells}</div>${compare}${
+    return `<div class="modal-content hands-modal"><div class="hands-layout"><div class="hands-stage"><canvas id="handsCanvas" aria-label="3D 演出：机械臂按手序演示"></canvas><div class="hands-controls"><button type="button" id="handsPlay" class="primary">▶ 播放</button><input id="handsSeek" type="range" min="0" max="1000" value="0" aria-label="进度"><output id="handsClock">0:00</output><select id="handsSpeed" aria-label="速度"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option></select><button type="button" id="handsFull" aria-pressed="false" disabled>⛶ 全屏</button><button type="button" id="handsExport" disabled>🎬 导出视频</button></div><p class="field-hint">左手${scheme(h)[0]}、右手${scheme(h)[1]}（可在设置 → 3D 演出里换配色或关闭光标描边）；虚线圈是肘、头、膝盖或肚子要按的音符。左右拖动画面转视角，双指捏合或滚轮缩放，双击复原。左上是累计体力，右上是模拟功率曲线（前 8 秒到后 2 秒）。${h.hasAudio ? '播放时按设置 → 声音 → 节拍音发出正解音（关闭节拍音则不发声）。' : '没有找到这首歌的音乐，只演示动作。'}</p></div><div class="hands-side"><p class="notice">实验室功能，结果只作参考，不写入谱面。双手的手序来自<b>大枫树·枫律 V26</b>（原算法设计 · 梅普露），肘、头、膝盖、肚子、保护套、假键和谱面错误由 DanceCube Studio 补充。<button type="button" class="link-button" id="handsThanks">致谢与改动说明</button></p><div class="hands-stats">${cells}</div>${compare}${
       report.problems.length
         ? `<p class="notice">谱面本身的问题 ${report.problems.length} 处：${report.problems
             .slice(0, 8)
@@ -97,6 +97,75 @@
     } catch {
       return null;
     }
+  }
+  /*
+   * 6.21.4 全屏: the stage with its controls fills the screen; the controls hide while it plays and nobody
+   * touches it. Where a page may not go full screen (iPhone), the stage fills the page instead.
+   */
+  function fullscreen(box, view) {
+    const button = document.getElementById('handsFull'),
+      dialog = box.closest('dialog');
+    let idle = 0;
+    const native = () => document.fullscreenElement === box,
+      on = () => native() || box.classList.contains('is-full');
+    function wake() {
+      box.classList.remove('is-idle');
+      clearTimeout(idle);
+      if (on())
+        idle = setTimeout(() => {
+          if (on() && view.playing) box.classList.add('is-idle');
+          else if (on()) wake();
+        }, 2500);
+    }
+    function show() {
+      if (!native()) box.classList.remove('is-full');
+      else box.classList.add('is-full');
+      paint();
+    }
+    function paint() {
+      button.setAttribute('aria-pressed', String(on()));
+      button.textContent = on() ? '✕ 退出全屏' : '⛶ 全屏';
+      wake();
+      if (!view.playing) view.draw();
+    }
+    async function enter() {
+      try {
+        if (!box.requestFullscreen) throw Error('unsupported');
+        await box.requestFullscreen();
+      } catch {
+        box.classList.add('is-full');
+        paint();
+      }
+    }
+    async function leave() {
+      if (native()) await document.exitFullscreen().catch(() => {});
+      box.classList.remove('is-full');
+      paint();
+    }
+    // Esc first leaves the full page, then closes the window
+    const cancel = (e) => {
+      if (!on()) return;
+      e.preventDefault();
+      leave();
+    };
+    const resized = root.ResizeObserver && new root.ResizeObserver(() => !view.playing && view.draw());
+    resized?.observe(document.getElementById('handsCanvas'));
+    document.addEventListener('fullscreenchange', show);
+    dialog?.addEventListener('cancel', cancel);
+    for (const type of ['pointermove', 'pointerdown', 'keydown']) box.addEventListener(type, wake);
+    return {
+      toggle: () => (on() ? leave() : enter()),
+      leave: async () => {
+        if (on()) await leave();
+      },
+      dispose() {
+        clearTimeout(idle);
+        resized?.disconnect();
+        document.removeEventListener('fullscreenchange', show);
+        dialog?.removeEventListener('cancel', cancel);
+        if (native()) document.exitFullscreen().catch(() => {});
+      },
+    };
   }
   function stage(h, report, sound, chart = null) {
     const canvas = document.getElementById('handsCanvas');
@@ -173,7 +242,8 @@
       .then(() => {
         prep.remove();
         if (!document.getElementById('handsPlay')) return;
-        playBtn.disabled = false;
+        for (const id of ['handsPlay', 'handsFull', 'handsExport'])
+          document.getElementById(id).disabled = false;
         playBtn.textContent = view.playing ? '❚❚ 暂停' : '▶ 播放';
       });
     // Simulated effort, worked out from the 3D poses (see DCHandsStage `effort`).
@@ -191,8 +261,21 @@
     seekBar.onpointerdown = () => (dragging = true);
     seekBar.onpointerup = seekBar.onpointercancel = seekBar.onchange = () => (dragging = false);
     document.getElementById('handsSpeed').onchange = (e) => view.setSpeed(+e.target.value);
-    const dialog = canvas.closest('dialog');
+    const dialog = canvas.closest('dialog'),
+      full = fullscreen(canvas.parentElement, view);
+    // 6.21.4 演出视频 (js/chart/hands-video.js)
+    let exporting = null;
+    document.getElementById('handsFull').onclick = full.toggle;
+    document.getElementById('handsExport').onclick = async () => {
+      if (exporting) return exporting.close();
+      await full.leave();
+      if (!canvas.isConnected) return;
+      exporting = root.DCHandsVideo.panel(canvas.parentElement, view, h, () => (exporting = null));
+      document.querySelector('.hands-export')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    };
     const stop = () => {
+      exporting?.close();
+      full.dispose();
       view.destroy();
       dialog?.removeEventListener('close', stop);
     };

@@ -36,6 +36,7 @@ const OPTIONAL = [
   'js/chart/hands.js',
   'js/chart/hands-worker.js',
   'js/chart/hands-stage.js',
+  'js/chart/hands-video.js',
   'js/chart/hands-view.js',
 ];
 function build() {

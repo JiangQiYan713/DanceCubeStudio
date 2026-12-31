@@ -2394,3 +2394,168 @@ button.pub-id {
 button.pub-id:hover {
   text-decoration-style: solid;
 }
+
+/* 6.21.4 试玩成绩 on the right of each difficulty */
+.lib-charts .lib-best {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-content: end;
+  gap: 0 6px;
+  flex: none;
+  margin-left: auto;
+  text-align: right;
+}
+.lib-charts .lib-best > b {
+  min-width: 0;
+  padding: 0;
+  background: none;
+  font-size: 19px;
+  font-weight: 850;
+  line-height: 1.2;
+  text-shadow: 0 1px 2px #0006;
+}
+.lib-best > strong {
+  font-variant-numeric: tabular-nums;
+}
+.lib-best > strong,
+.lib-best > small,
+.lib-best > b:only-of-type:not(:has(+ i)) {
+  grid-column: 1 / -1;
+}
+.lib-clear {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #65dfff;
+  color: #10202a;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 750;
+}
+.lib-clear[data-clear='AP'] {
+  background: linear-gradient(100deg, #ffda75, #ff9ad5);
+  color: #2a1420;
+}
+.lib-charts {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+}
+html[data-device='phone'] .lib-charts {
+  grid-template-columns: 1fr;
+}
+
+/* 6.21.4 3D 演出：全屏与导出视频 */
+.hands-controls {
+  flex-wrap: wrap;
+}
+.hands-controls input[type='range'] {
+  min-width: 120px;
+}
+.hands-stage.is-full {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  background: #0c0f18;
+}
+.hands-stage.is-full canvas#handsCanvas {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  aspect-ratio: auto;
+  border-radius: 0;
+  touch-action: none;
+}
+.hands-stage.is-full > .field-hint,
+.hands-stage.is-full .hands-export {
+  display: none;
+}
+.hands-stage.is-full .hands-controls {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  margin: 0;
+  padding: 28px max(16px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px))
+    max(16px, env(safe-area-inset-left, 0px));
+  background: linear-gradient(transparent, #06070fd9);
+  color: #fff;
+  transition: opacity 0.3s;
+}
+.hands-stage.is-full.is-idle {
+  cursor: none;
+}
+.hands-stage.is-full.is-idle canvas {
+  cursor: none;
+}
+.hands-stage.is-idle .hands-controls {
+  opacity: 0;
+  pointer-events: none;
+}
+.hands-stage.exporting > canvas {
+  opacity: 0.35;
+  pointer-events: none;
+}
+.hands-export {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--panel2);
+}
+.hands-export-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.hands-export-head h4 {
+  margin: 0;
+}
+.hands-export-head button {
+  width: 40px;
+  padding: 0;
+}
+.hands-stage .hands-export canvas {
+  justify-self: center;
+  width: min(100%, 480px);
+  max-height: 46vh;
+  aspect-ratio: 16 / 9;
+  cursor: default;
+}
+.hands-stage .hands-export canvas[data-shape='portrait'] {
+  width: auto;
+  height: 46vh;
+  aspect-ratio: 9 / 16;
+}
+.hands-export fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.hands-export label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.hands-export label[hidden] {
+  display: none;
+}
+.hands-export .hands-export-check {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hands-export-check input {
+  width: auto;
+}
+.hands-export progress {
+  width: 100%;
+  height: 10px;
+}
+.hands-export p {
+  margin: 0;
+}
